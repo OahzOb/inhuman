@@ -271,6 +271,18 @@ data class SettingsUiState(
 	 */
 	val timeHints: TimeHintPolicy = TimeHintPolicy.DEFAULT,
 	/**
+	 * Whether the app opens straight into a new conversation.
+	 *
+	 * Off by default: the conversation list is the app's home, and a launch that
+	 * writes a conversation row (and a temporary workspace) on every start would
+	 * fill the list with threads nobody typed into. The launch path reopens the
+	 * newest blank conversation with the default assistant, so switching this on
+	 * does not accumulate empty rows.
+	 */
+	val startInNewChat: Boolean = false,
+	/** The default assistant's name, for the startup row. */
+	val defaultAssistantName: String = "",
+	/**
 	 * The global SSH-tool switch.
 	 *
 	 * Off by default. Turning it on makes `ssh_exec` available to assistants
@@ -504,6 +516,7 @@ class SettingsViewModel(
 				secure.get(SecureStore.KEY_TIME_HINTS_MODE),
 				secure.get(SecureStore.KEY_TIME_HINTS_GAP_MINUTES),
 			),
+			startInNewChat = secure.startInNewChat(),
 			sshToolEnabled = secure.get(SecureStore.KEY_SSH_TOOL_ENABLED) == "1",
 			downloadEnabled = secure.get(SecureStore.KEY_DOWNLOAD_TOOL_ENABLED) == "1",
 			sshLimits = SshLimits.fromStored(
@@ -547,6 +560,7 @@ class SettingsViewModel(
 		loadRules()
 		loadKnownHosts()
 		refreshBackupFolder()
+		refreshDefaultAssistant()
 	}
 
 	/**
@@ -1167,6 +1181,31 @@ class SettingsViewModel(
 	fun setSurfaceFamily(family: com.inhuman.core.design.SurfaceFamily) {
 		secure.put(SecureStore.KEY_SURFACE_FAMILY, family.name)
 		_state.value = _state.value.copy(surfaceFamily = family)
+	}
+
+	/** Where the next launch lands; see [SettingsUiState.startInNewChat]. */
+	fun setStartInNewChat(enabled: Boolean) {
+		secure.setStartInNewChat(enabled)
+		_state.value = _state.value.copy(startInNewChat = enabled)
+		Diag.i("ui", "start in new conversation set to $enabled")
+	}
+
+	/**
+	 * Read the default assistant's name for the startup row.
+	 *
+	 * Read on screen entry rather than observed: the default moves on the
+	 * assistants screen, so the only stale value that matters is the one read
+	 * after coming back here -- and a flow would add a second observer for one
+	 * line of text.
+	 */
+	fun refreshDefaultAssistant() {
+		viewModelScope.launch {
+			val name = runCatching { agents.defaultAgent()?.name }
+				.onFailure { Diag.w("agent", "default assistant read failed", it) }
+				.getOrNull()
+				.orEmpty()
+			_state.value = _state.value.copy(defaultAssistantName = name)
+		}
 	}
 
 	private fun readToolRoundLimit(): Int =

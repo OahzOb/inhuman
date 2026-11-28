@@ -179,6 +179,21 @@ class SecureStore(
 		put(KEY_NEW_CONVERSATION_CONTINUOUS, if (enabled) "1" else "0")
 	}
 
+	/**
+	 * Whether the app opens straight into a new conversation.
+	 *
+	 * **Off unless stored as `"1"`.** The conversation list is the app's home --
+	 * search, delete, the workshop entry and the backup reminder all live there --
+	 * so landing on a chat is a preference, not the default. It is where the app
+	 * starts, not what a conversation may do: no tool, approval or workspace
+	 * boundary reads this.
+	 */
+	fun startInNewChat(): Boolean = get(KEY_START_IN_NEW_CHAT) == "1"
+
+	fun setStartInNewChat(enabled: Boolean) {
+		put(KEY_START_IN_NEW_CHAT, if (enabled) "1" else "0")
+	}
+
 	private fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
 	private fun unb64(text: String): ByteArray = Base64.decode(text, Base64.NO_WRAP)
@@ -264,6 +279,15 @@ class SecureStore(
 		 * cannot each invent one.
 		 */
 		const val KEY_NEW_CONVERSATION_CONTINUOUS = "chat.new_conversation_continuous"
+
+		/**
+		 * Whether the app opens straight into a new conversation.
+		 *
+		 * **Off unless stored as "1".** Not a secret, but this is the app's only
+		 * small key-value store; the [startInNewChat] helper owns the default so
+		 * the launch path and the settings switch cannot disagree.
+		 */
+		const val KEY_START_IN_NEW_CHAT = "chat.start_in_new_chat"
 
 		/**
 		 * Whether the anonymous Bilibili read tools exist at all.

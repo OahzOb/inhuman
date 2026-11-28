@@ -359,6 +359,18 @@ interface MessageDao {
 	suspend fun all(conversationId: String): List<MessageEntity>
 
 	/**
+	 * How many messages a conversation holds.
+	 *
+	 * The launch path uses "zero" to tell a conversation that only exists as a row
+	 * from one that was written in -- a scene's greeting counts, so a scene is
+	 * never mistaken for blank. A count rather than `all(...).isEmpty()`, because
+	 * loading a long transcript to answer a yes/no question would read every tool
+	 * result in it.
+	 */
+	@Query("SELECT COUNT(*) FROM messages WHERE conversationId = :conversationId")
+	suspend fun countFor(conversationId: String): Int
+
+	/**
 	 * The columns the branch walk needs, for several conversations at once.
 	 *
 	 * Global search has to know which branch is displayed before it can keep a
@@ -584,6 +596,24 @@ interface AgentDao {
 
 	@Query("DELETE FROM agents WHERE id = :id AND isDefault = 0")
 	suspend fun delete(id: String)
+
+	/**
+	 * Clear the default flag everywhere.
+	 *
+	 * The other half of [markDefault]: SQLite cannot say "exactly one row
+	 * carries this flag" in one update, so the two statements run in one
+	 * transaction in `AgentRepository.setDefault`. A crash in between would
+	 * leave either no default (`defaultAgent()` null, and every fallback that
+	 * reads it broken) or two (the delete guard protecting the wrong row).
+	 * There is deliberately no unique index on the column -- adding one would
+	 * make the *order* of the two writes the thing that keeps the schema valid.
+	 */
+	@Query("UPDATE agents SET isDefault = 0 WHERE isDefault = 1")
+	suspend fun clearDefault()
+
+	/** Put the default flag on one row; see [clearDefault] for the transaction. */
+	@Query("UPDATE agents SET isDefault = 1 WHERE id = :id")
+	suspend fun markDefault(id: String)
 }
 
 /**

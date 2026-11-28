@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Checkbox
@@ -251,6 +252,7 @@ fun AgentsScreen(
 							?: stringResource(R.string.agents_provider_fallback),
 						modelLabel = viewModel.modelDisplayName(agent.model),
 						onEdit = { viewModel.edit(agent) },
+						onMakeDefault = { viewModel.setDefault(agent) },
 						onDelete = if (agent.isDefault) null else { { pendingDelete = agent } },
 					)
 					Hairline()
@@ -333,6 +335,7 @@ private fun AgentRow(
 	providerName: String,
 	modelLabel: String,
 	onEdit: () -> Unit,
+	onMakeDefault: () -> Unit,
 	onDelete: (() -> Unit)?,
 ) {
 	Column(
@@ -388,6 +391,23 @@ private fun AgentRow(
 							onEdit()
 						},
 					)
+					// The default assistant is what a new conversation starts
+					// with, so moving it belongs on the row rather than in the
+					// editor: choosing a default is a statement about this
+					// assistant *relative to the others*, and the list is where
+					// the others are visible. Reversible, so no confirmation.
+					if (!agent.isDefault) {
+						DropdownMenuItem(
+							text = { Text(stringResource(R.string.agents_make_default)) },
+							leadingIcon = {
+								Icon(Icons.Outlined.Check, contentDescription = null)
+							},
+							onClick = {
+								menu = false
+								onMakeDefault()
+							},
+						)
+					}
 					onDelete?.let { delete ->
 						DropdownMenuItem(
 							text = { Text(stringResource(R.string.common_delete)) },

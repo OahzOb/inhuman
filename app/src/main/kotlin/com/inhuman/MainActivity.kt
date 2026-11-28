@@ -45,6 +45,7 @@ import com.inhuman.core.data.ConversationRepository
 import com.inhuman.core.data.DataPaths
 import com.inhuman.core.data.db.ConversationEntity
 import com.inhuman.core.data.db.Database
+import com.inhuman.core.data.db.SessionMode
 import com.inhuman.core.data.secret.SecureStore
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.InhumanTheme
@@ -57,6 +58,7 @@ import com.inhuman.core.design.surfaceColors
 import com.inhuman.core.design.WideDialog
 import com.inhuman.ui.ConversationsScreen
 import com.inhuman.ui.ConversationsViewModel
+import com.inhuman.ui.NewConversation
 import com.inhuman.ui.agents.AgentsScreen
 import com.inhuman.ui.agents.AgentsViewModel
 import com.inhuman.ui.backup.BackupReminderStore
@@ -80,6 +82,7 @@ import com.inhuman.web.BilibiliReadProvider
 import com.inhuman.web.LocalWebProviders
 import com.inhuman.web.WebToolProviders
 import com.inhuman.web.WebViewPageRenderer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -147,6 +150,16 @@ class MainActivity : ComponentActivity() {
 			pendingConversationId.value =
 				intent?.getStringExtra(TurnNotifications.EXTRA_CONVERSATION_ID)
 		}
+		/*
+		 * A launch, as opposed to a recreation: rotation and a restored process
+		 * both arrive here with a saved bundle, and only a genuinely new start
+		 * may open the "start a new conversation" landing. Read here rather than
+		 * remembered as `rememberSaveable` in the root, because adding another
+		 * saveable slot in the middle of that composition would shift the
+		 * positional keys of every slot after it and map restored values to the
+		 * wrong variables.
+		 */
+		val freshLaunch = savedInstanceState == null
 		// Parsed on every create, not only the first: a share must survive the
 		// activity being recreated (rotation, process death) while its
 		// destination picker is open. `onSharedConsumed` clears the action and
@@ -173,6 +186,7 @@ class MainActivity : ComponentActivity() {
 				// is an overload ambiguity rather than a shadowing warning.
 				InhumanRoot(
 					secure = secure,
+					freshLaunch = freshLaunch,
 					onThemePaletteChange = { themePalette = it },
 					onThemeModeChange = { themeMode = it },
 					onSurfaceFamilyChange = { surfaceFamily = it },
@@ -215,6 +229,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun InhumanRoot(
 	secure: SecureStore,
+	/** True only when this activity was started, not recreated. */
+	freshLaunch: Boolean,
 	onThemePaletteChange: (ThemePalette) -> Unit,
 	onThemeModeChange: (ThemeMode) -> Unit,
 	onSurfaceFamilyChange: (SurfaceFamily) -> Unit,
@@ -252,14 +268,26 @@ private fun InhumanRoot(
 	// Off the main thread and after the first frame: it lists a directory and
 	// runs one query, and nothing on screen depends on it. Silence is the
 	// expected outcome on a healthy install, which is why nothing is shown.
+	//
+	// The launch below waits for this to finish. The sweep decides which
+	// directories are orphans from a snapshot of the tables; a conversation
+	// created while that snapshot is being taken would have its brand-new (and
+	// still empty) directory listed as an orphan and deleted underneath it.
+	// Waiting costs a few milliseconds once, and only when the launch is about
+	// to create something.
+	val startupSweep = remember { CompletableDeferred<Unit>() }
 	LaunchedEffect(Unit) {
-		withContext(Dispatchers.IO) {
-			runCatching { repository.sweepOrphanedWorkspaces() }
-				.onFailure { Diag.w("workspace", "orphan sweep failed", it) }
-			// Start the "never backed up" clock on this launch. Nothing is
-			// written; this only makes the first reminder measurable.
-			runCatching { backupReminders.ensureTracking(System.currentTimeMillis()) }
-				.onFailure { Diag.w("backup", "reminder clock failed", it) }
+		try {
+			withContext(Dispatchers.IO) {
+				runCatching { repository.sweepOrphanedWorkspaces() }
+					.onFailure { Diag.w("workspace", "orphan sweep failed", it) }
+				// Start the "never backed up" clock on this launch. Nothing is
+				// written; this only makes the first reminder measurable.
+				runCatching { backupReminders.ensureTracking(System.currentTimeMillis()) }
+					.onFailure { Diag.w("backup", "reminder clock failed", it) }
+			}
+		} finally {
+			startupSweep.complete(Unit)
 		}
 	}
 
@@ -333,6 +361,42 @@ private fun InhumanRoot(
 			openConversationId = pendingConversation
 			onDeepLinkConsumed()
 		}
+	}
+
+	/*
+	 * Landing: with *start a new conversation* on, a plain cold start goes
+	 * straight into a conversation with the default assistant.
+	 *
+	 * Every other kind of launch names its own destination -- a notification
+	 * names a conversation, a share names the workspace to copy into, a sign-in
+	 * callback needs Settings -- and creating a conversation first would leave a
+	 * blank row behind each of them. So those launches win, and this one only
+	 * runs when there is nothing else to open.
+	 */
+	LaunchedEffect(Unit) {
+		// A recreation is not a launch: rotation and a restored process keep the
+		// screen the user was on (`openConversationId` is `rememberSaveable`),
+		// and starting a conversation there would be a second one.
+		if (!freshLaunch) return@LaunchedEffect
+		if (deepLinkedConversation != null || shared != null || oauthCallback != null) {
+			return@LaunchedEffect
+		}
+		if (openConversationId != null) return@LaunchedEffect
+		if (!secure.startInNewChat()) return@LaunchedEffect
+		// Never create a conversation while the startup sweep is still deciding
+		// which workspace directories are orphans: see the note on the sweep.
+		startupSweep.await()
+		val started = withContext(Dispatchers.IO) {
+			runCatching {
+				startupConversation(
+					repository = repository,
+					agents = agents,
+					secure = secure,
+					title = context.getString(R.string.chat_title_fallback),
+				)
+			}.onFailure { Diag.w("conv", "launch: start failed", it) }.getOrNull()
+		}
+		if (started != null) openConversationId = started
 	}
 
 	// A share while a chat is the visible screen goes straight into that chat's
@@ -909,6 +973,71 @@ private fun ShareDestinationDialog(
 			}
 		}
 	}
+}
+
+/**
+ * The conversation a launch with *start a new conversation* opens.
+ *
+ * Reopens the conversation that is already there and blank, and only creates one
+ * when that is not an option. Without the reuse every launch would write a
+ * conversation row and a temporary workspace: someone who opened the app to read
+ * yesterday's thread would find a blank "New conversation" on the list after
+ * every launch, and the list would slowly fill with rows nobody typed into.
+ *
+ * Off the main thread: it reads the assistants, the conversation list, one
+ * message count and -- when creating -- writes a workspace row and a
+ * conversation row.
+ *
+ * A null return means "leave the list on screen": there is no assistant to
+ * start with (only reachable if the seeded default was somehow lost), or the
+ * read failed. The launch is a convenience; failing it must not also fail the
+ * app's home screen.
+ */
+private suspend fun startupConversation(
+	repository: ConversationRepository,
+	agents: AgentRepository,
+	secure: SecureStore,
+	title: String,
+): String? {
+	val assistant = runCatching { NewConversation.assistant(agents.all()) }
+		.onFailure { Diag.w("conv", "launch: assistant read failed", it) }
+		.getOrNull()
+		?: return null
+	// Only the newest conversation is considered: if the user has left an old
+	// blank conversation behind, reopening it would look like the app restored
+	// something they had abandoned. The one a previous launch created is the
+	// first row, because creation touches `updatedAt`.
+	val newest = runCatching {
+		repository.all().firstOrNull()?.let { conversation ->
+			NewConversation.Candidate(
+				id = conversation.id,
+				agentId = conversation.agentId,
+				hasMessages = repository.messageCount(conversation.id) > 0,
+			)
+		}
+	}.onFailure { Diag.w("conv", "launch: conversation read failed", it) }
+		.getOrNull()
+	NewConversation.reuse(listOfNotNull(newest), assistant.id)?.let { return it }
+
+	val created = runCatching {
+		repository.create(
+			title = title,
+			agent = assistant,
+			sessionMode = if (secure.newConversationContinuous()) {
+				SessionMode.CONTINUOUS
+			} else {
+				SessionMode.CLASSIC
+			},
+		)
+	}.onFailure { Diag.w("conv", "launch: create failed", it) }
+		.getOrNull()
+		?: return null
+	Diag.i(
+		"conv",
+		"launch: created id=${Diag.shortId(created.id)} " +
+			"agent=${Diag.shortId(created.agentId)}",
+	)
+	return created.id
 }
 
 /**

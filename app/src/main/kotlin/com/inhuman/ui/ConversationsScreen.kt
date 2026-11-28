@@ -363,9 +363,29 @@ fun ConversationsScreen(
 				viewModel.openSceneDialog()
 			},
 			onDismiss = { showCreateSheet = false },
-			onConversation = { workspaceId ->
+			// The sheet's two conversation entries are different questions. "New
+			// conversation" has already answered which assistant (the default);
+			// a permanent workspace usually holds work a particular assistant
+			// continues, and the assistant cannot be changed after the
+			// conversation exists, so choosing the workspace keeps the question.
+			onConversation = {
 				showCreateSheet = false
-				viewModel.startNewConversation(workspaceId, onOpenConversation)
+				viewModel.startNewConversation(onCreated = onOpenConversation)
+			},
+			onWorkspaceConversation = { workspaceId ->
+				showCreateSheet = false
+				viewModel.startNewConversation(
+					workspaceId = workspaceId,
+					onCreated = onOpenConversation,
+					chooseAssistant = true,
+				)
+			},
+			onChooseAssistant = {
+				showCreateSheet = false
+				viewModel.startNewConversation(
+					onCreated = onOpenConversation,
+					chooseAssistant = true,
+				)
 			},
 			onNewWorkspace = {
 				showCreateSheet = false
@@ -649,7 +669,12 @@ private fun CreateSheet(
 	onContinuousChange: (Boolean) -> Unit,
 	onImportBundle: () -> Unit,
 	onDismiss: () -> Unit,
-	onConversation: (String?) -> Unit,
+	/** Start with the default assistant in a new temporary workspace. */
+	onConversation: () -> Unit,
+	/** Start in an existing permanent workspace; asks which assistant. */
+	onWorkspaceConversation: (String) -> Unit,
+	/** Start with a different assistant (or none) than the default. */
+	onChooseAssistant: () -> Unit,
 	onNewScene: () -> Unit,
 	onNewWorkspace: () -> Unit,
 	onOpenWorkshop: () -> Unit,
@@ -674,7 +699,7 @@ private fun CreateSheet(
 				.fillMaxWidth()
 				.padding(horizontal = 24.dp)
 				.padding(bottom = 24.dp)
-				// The sheet now has seven choices plus the continuous-session
+				// The sheet now has eight choices plus the continuous-session
 				// disclosure. On a 360x640 phone at 1.5x font that can exceed the
 				// sheet's height, so the content scrolls rather than clipping the
 				// last choice.
@@ -720,7 +745,7 @@ private fun CreateSheet(
 						CreateChoice(
 							title = workspace.name,
 							detail = stringResource(R.string.home_create_permanent_workspace),
-							onClick = { onConversation(workspace.id) },
+							onClick = { onWorkspaceConversation(workspace.id) },
 						)
 					}
 					Spacer(Modifier.height(8.dp))
@@ -741,8 +766,17 @@ private fun CreateSheet(
 				CreateChoice(
 					title = stringResource(R.string.home_create_new_conversation),
 					detail = stringResource(R.string.home_create_new_conversation_detail),
-					onClick = { onConversation(null) },
+					onClick = onConversation,
 					leadingIcon = Icons.Filled.Add,
+				)
+				// "New conversation" uses the default assistant. This row is the
+				// deliberate exception, and the only way to start with another
+				// assistant or with none.
+				CreateChoice(
+					title = stringResource(R.string.home_create_choose_assistant),
+					detail = stringResource(R.string.home_create_choose_assistant_detail),
+					onClick = onChooseAssistant,
+					leadingIcon = Icons.Outlined.Person,
 				)
 				// Beside "New conversation" rather than under a second heading:
 				// both start an empty temporary workspace, and the only

@@ -79,7 +79,6 @@ import com.inhuman.core.data.WorkspaceChange
 import com.inhuman.core.data.db.AgentEntity
 import com.inhuman.core.data.db.ApprovalDecision
 import com.inhuman.core.data.db.ConversationEntity
-import com.inhuman.core.data.db.Database
 import com.inhuman.core.data.db.MessageEntity
 import com.inhuman.core.data.db.MessageTurnRow
 import com.inhuman.core.data.db.ProviderKinds
@@ -692,8 +691,12 @@ class ChatViewModel(
 			// The conversation's own settings win over the agent's, because a
 			// conversation may have been switched to a different model after it
 			// started. The agent supplies the defaults it was created with.
+			//
+			// The fallback is the *current* default assistant, not the seeded
+			// row's id: the default can be moved, and the seed becomes an
+			// ordinary (deletable) assistant once it has been.
 			agent = c?.agentId?.let { agents.byId(it) }
-				?: agents.byId(Database.DEFAULT_AGENT_ID)
+				?: agents.defaultAgent()
 			// The scene's frozen persona is conversation state. Decoded here
 			// rather than per call so the projection and the sampling values
 			// read one object; a first turn with no snapshot pins one.
@@ -4237,7 +4240,7 @@ class ChatViewModel(
 			val assistant = runCatching {
 				agent
 					?: current.agentId?.let { agents.byId(it) }
-					?: agents.byId(Database.DEFAULT_AGENT_ID)
+					?: agents.defaultAgent()
 			}.getOrNull()
 
 			runCatching {

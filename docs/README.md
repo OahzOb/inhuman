@@ -225,6 +225,7 @@ repository root; `…/` stands for `src/main/kotlin/com/inhuman/`.
 | Workspace `AGENTS.md` pinned per conversation; reload and its cache cost | `app/…/ui/chat/WorkspaceInstructions.kt`, [`03-ai-provider.md`](03-ai-provider.md), [`06-agent-loop-ui.md`](06-agent-loop-ui.md) |
 | The wire-only time hint on user messages; mode and gap threshold | `app/…/ui/chat/TimeHints.kt`, `ChatViewModel.buildWireHistory`, [`06-agent-loop-ui.md`](06-agent-loop-ui.md) |
 | Assistants, tool picker, prompt import (device file or workspace file) | `app/…/ui/agents/AgentsScreen.kt`, `AgentsViewModel.kt`, `PromptImport.kt`, `PromptImportDialogs.kt` |
+| Which assistant a new conversation starts with; the startup landing | `app/…/ui/NewConversation.kt`, `ConversationsViewModel.startNewConversation`, `MainActivity.startupConversation`, `SettingsScreen.kt` (13 / Startup), `AgentRepository.setDefault` |
 | Workspaces, lifetime, promotion, absolute path | `app/…/ui/workspaces/`, `core/db/…/ConversationRepository.kt` |
 | Conversation list, pinning, delete confirmation | `app/…/ui/ConversationsScreen.kt`, `ConversationsViewModel.kt` |
 | Browsing, import, export, preview | `app/…/ui/files/FilesScreen.kt`, `FilesViewModel.kt` |

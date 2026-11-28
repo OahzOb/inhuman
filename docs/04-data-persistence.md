@@ -458,10 +458,24 @@ tool defaults to "not yet" rather than "already permitted".
   for the whole transcript, rather than roughly two queries per message
   (`:122-147`).
 
-`AgentDao` (`:156-182`): `ORDER BY isDefault DESC, updatedAt DESC`; `delete` is
+`AgentDao`: `ORDER BY isDefault DESC, updatedAt DESC`; `delete` is
 `WHERE id = :id AND isDefault = 0`, so the default assistant is protected in SQL
 as well as in `AgentRepository.delete`. `defaultAgent()` is named that way
-because KSP rejects `default` as a Java keyword (`:168-173`).
+because KSP rejects `default` as a Java keyword.
+
+**The flag is movable.** `clearDefault()` then `markDefault(id)` run inside one
+writer transaction in `AgentRepository.setDefault`
+(`db.useWriterConnection { it.immediateTransaction { … } }`: room-ktx's
+`withTransaction` is Android-only, and this module is plain JVM so its tests run
+without a device). There is deliberately no unique index on the column -- the
+transaction, not a constraint, is what keeps exactly one default -- and an id
+that no longer exists returns without clearing anything. `AgentRepository.save`
+copies the *stored* flag over the draft's, because the editor round-trips the
+whole entity and a draft opened before the move would otherwise write the old
+flag back and leave two defaults. The delete guard follows the flag, so moving
+it makes the previous holder (including the seeded `default-agent` row)
+deletable; both `ChatViewModel` fallbacks that used to hardcode
+`Database.DEFAULT_AGENT_ID` read `defaultAgent()` for that reason.
 
 ### The branch walk and the order rule
 

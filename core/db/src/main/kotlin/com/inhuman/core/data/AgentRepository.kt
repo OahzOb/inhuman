@@ -1,5 +1,7 @@
 package com.inhuman.core.data
 
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
 import com.inhuman.core.ai.ChatProvider
 import com.inhuman.core.ai.RemoteModel
 import com.inhuman.core.ai.model.ModelCapability
@@ -50,12 +52,53 @@ class AgentRepository(
 
 	suspend fun defaultAgent(): AgentEntity? = db.agents().defaultAgent()
 
-	suspend fun save(agent: AgentEntity) = db.agents().upsert(agent)
+	/**
+	 * Make [id] the default assistant.
+	 *
+	 * The default is what "new conversation" starts with unless the user picks
+	 * another assistant, and what the launch screen starts when *start a new
+	 * conversation* is on. Exactly one row carries the flag; this and the seed
+	 * are its only writers.
+	 *
+	 * The transaction is the writer-connection form, not
+	 * `RoomDatabase.withTransaction`: that helper is room-ktx (Android-only),
+	 * and this module is plain JVM so its tests can run without a device --
+	 * `ConversationRepository.transaction` uses the same call.
+	 */
+	suspend fun setDefault(id: String) {
+		db.useWriterConnection { transactor ->
+			transactor.immediateTransaction {
+				// An id that no longer exists must not clear the flag first: the
+				// user can tap a row that a delete (or a restored backup) already
+				// removed, and ending with no default would break the one rule
+				// this method exists to keep.
+				if (db.agents().byId(id) == null) return@immediateTransaction
+				db.agents().clearDefault()
+				db.agents().markDefault(id)
+			}
+		}
+	}
+
+	/**
+	 * Insert or update an assistant, leaving the default flag where it is.
+	 *
+	 * The editor round-trips the whole entity, so a draft opened before the
+	 * default moved would otherwise write the old flag back and leave two rows
+	 * claiming it. That is not cosmetic: `defaultAgent()`, the delete guard and
+	 * the "which assistant starts a conversation" answer all read it.
+	 */
+	suspend fun save(agent: AgentEntity) {
+		val existing = db.agents().byId(agent.id)
+		db.agents().upsert(
+			if (existing == null) agent else agent.copy(isDefault = existing.isDefault),
+		)
+	}
 
 	suspend fun delete(agent: AgentEntity) {
 		// The default cannot be deleted: a conversation with no assistant to
 		// attach to has no instructions at all, and the UI would have nothing
-		// to fall back to when starting one.
+		// to fall back to when starting one. The protection follows the flag,
+		// so moving the default makes the previous holder deletable.
 		if (agent.isDefault) return
 		db.agents().delete(agent.id)
 	}

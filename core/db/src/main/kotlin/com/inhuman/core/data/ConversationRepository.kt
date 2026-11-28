@@ -116,6 +116,16 @@ class ConversationRepository(
 	suspend fun all(): List<ConversationEntity> = db.conversations().all()
 
 	/**
+	 * How many messages a conversation holds.
+	 *
+	 * Used by the launch path to tell a conversation that was written in from one
+	 * that only exists as a row -- a scene's greeting counts as a message, so a
+	 * scene is never mistaken for blank.
+	 */
+	suspend fun messageCount(conversationId: String): Int =
+		db.messages().countFor(conversationId)
+
+	/**
 	 * The token and tool rows the Usage overview counts.
 	 *
 	 * Read-only, and deliberately derived rather than a lifetime ledger. The

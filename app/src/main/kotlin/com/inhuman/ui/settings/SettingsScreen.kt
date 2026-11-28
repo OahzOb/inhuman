@@ -160,6 +160,10 @@ fun SettingsScreen(
 		viewModel.completeOAuth(callback)
 		onOAuthConsumed()
 	}
+	// The default assistant is moved on the assistants screen, and this view
+	// model outlives a trip there, so the startup row re-reads it on entry
+	// instead of showing the name it saw the first time Settings opened.
+	LaunchedEffect(Unit) { viewModel.refreshDefaultAssistant() }
 	// The system owns the per-app locale. An empty list means the default,
 	// which InhumanApp has already set to Chinese on first launch.
 	val localeManager = context.getSystemService(LocaleManager::class.java)
@@ -287,10 +291,16 @@ fun SettingsScreen(
 		stringResource(R.string.settings_time_body),
 		stringResource(R.string.settings_keywords_time),
 	)
+	val startText = SettingsSectionText(
+		stringResource(R.string.settings_section_start),
+		stringResource(R.string.settings_start_title),
+		stringResource(R.string.settings_start_summary_list),
+		stringResource(R.string.settings_keywords_start),
+	)
 	val sectionTexts = listOf(
 		modelsText, webText, runtimeText, limitsText, usageText, backupText,
 		approvalsText, diagnosticsText, localText, displayText, languageText,
-		timeText,
+		timeText, startText,
 	)
 	val anySectionMatches = sectionTexts.any { matches(it) }
 
@@ -1778,6 +1788,49 @@ fun SettingsScreen(
 							}
 						}
 					}
+				}
+			}
+
+			SettingsFold(
+				code = stringResource(R.string.settings_section_start),
+				initiallyExpanded = query.isNotBlank(),
+				visible = matches(startText),
+				title = stringResource(R.string.settings_start_title),
+				summary = if (state.startInNewChat) {
+					stringResource(R.string.settings_start_summary_new_chat)
+				} else {
+					stringResource(R.string.settings_start_summary_list)
+				},
+			) {
+				Column(
+					modifier = Modifier
+						.widthIn(max = Layout.ReadableMeasure)
+						.fillMaxWidth(),
+					verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed),
+				) {
+					SwitchRow(
+						title = stringResource(R.string.settings_start_new_chat_title),
+						body = stringResource(R.string.settings_start_new_chat_body),
+						checked = state.startInNewChat,
+						onCheckedChange = viewModel::setStartInNewChat,
+					)
+					// The one fact that makes the switch concrete: which
+					// assistant a launch would start with, and where to change
+					// it. The setting and the assistant list are two screens, and
+					// "new conversation" that does not say *whose* conversation is
+					// a switch the user has to test to understand.
+					Text(
+						text = if (state.defaultAssistantName.isBlank()) {
+							stringResource(R.string.settings_start_default_unknown)
+						} else {
+							stringResource(
+								R.string.settings_start_default_assistant,
+								state.defaultAssistantName,
+							)
+						},
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
 				}
 			}
 		}

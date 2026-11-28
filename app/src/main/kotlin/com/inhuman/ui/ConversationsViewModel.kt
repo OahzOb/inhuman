@@ -409,17 +409,21 @@ class ConversationsViewModel(
 	/**
 	 * Begin creating a conversation.
 	 *
-	 * Opens the assistant picker rather than creating immediately. Which
-	 * assistant is the first real decision about a conversation and the only one
-	 * that cannot be changed afterwards without losing the instructions the
-	 * transcript was produced under.
+	 * Starts with the default assistant. Which assistant a conversation belongs
+	 * to is the first real decision about it, and the user has already answered
+	 * that question once, on the assistants screen -- asking again on every new
+	 * conversation made the answer a chore. [chooseAssistant] is the deliberate
+	 * request to answer it again: the picker is still the only way to start with
+	 * a non-default assistant, or with none.
 	 *
 	 * @param workspaceId an existing permanent workspace, or null for a new
 	 *   temporary one.
+	 * @param chooseAssistant ask which assistant instead of using the default.
 	 */
 	fun startNewConversation(
 		workspaceId: String? = null,
 		onCreated: (String) -> Unit = {},
+		chooseAssistant: Boolean = false,
 	) {
 		pendingWorkspaceId = workspaceId
 		viewModelScope.launch {
@@ -447,11 +451,11 @@ class ConversationsViewModel(
 					create(null, workspaceId, onCreated)
 				}
 
-				available.size == 1 -> {
-					// One assistant is not a choice. Asking anyway was a tap
-					// that only confirmed there was nothing to decide.
+				// One assistant is not a choice, and neither is the default when
+				// the user did not ask to pick one.
+				available.size == 1 || !chooseAssistant -> {
 					pendingWorkspaceId = null
-					create(available.first(), workspaceId, onCreated)
+					create(NewConversation.assistant(available), workspaceId, onCreated)
 				}
 
 				else -> _state.update { it.copy(choosingAgent = available) }

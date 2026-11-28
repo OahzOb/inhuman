@@ -175,7 +175,9 @@
 	<string name="home_create_no_workspaces">No permanent workspaces yet.</string>
 	<string name="home_create_permanent_workspace">Permanent workspace</string>
 	<string name="home_create_new_conversation">New conversation</string>
-	<string name="home_create_new_conversation_detail">Start in a temporary workspace.</string>
+	<string name="home_create_new_conversation_detail">Start with the default assistant in a temporary workspace.</string>
+	<string name="home_create_choose_assistant">Choose an assistant…</string>
+	<string name="home_create_choose_assistant_detail">Start with a different assistant, or with none.</string>
 	<string name="home_create_choose_workspace_detail">Start a conversation in an existing workspace.</string>
 	<string name="home_create_new_workspace_detail">Create a shared folder for files.</string>
 	<string name="home_start_assistant_title">Start with which assistant?</string>
@@ -466,6 +468,14 @@
 	<string name="settings_time_summary_gap">After %1$d min</string>
 	<string name="settings_time_summary_every">Every message</string>
 	<string name="settings_time_summary_off">Never</string>
+	<string name="settings_section_start">13 / Startup</string>
+	<string name="settings_start_title">Startup</string>
+	<string name="settings_start_summary_list">Opens the conversation list</string>
+	<string name="settings_start_summary_new_chat">Opens a new conversation</string>
+	<string name="settings_start_new_chat_title">Open a new conversation on launch</string>
+	<string name="settings_start_new_chat_body">Start a conversation with the default assistant instead of landing on the list. A blank conversation left by an earlier launch is reopened rather than duplicated, so the list does not fill with rows nobody typed into; shares, notification taps and sign-in callbacks still open their own destination.</string>
+	<string name="settings_start_default_assistant">Default assistant: %1$s. Change it from the assistant list: ⋮ → Set as default.</string>
+	<string name="settings_start_default_unknown">No assistant is available yet.</string>
 
 
 	<!-- Settings: dialogs, provider editor, diagnostics, approval rows. -->
@@ -728,6 +738,8 @@
 	<string name="agents_save_failed">Could not save the assistant: %1$s</string>
 	<string name="agents_delete_failed">Could not delete the assistant: %1$s</string>
 	<string name="agents_default">DEFAULT</string>
+	<string name="agents_make_default">Set as default</string>
+	<string name="agents_default_failed">Could not change the default assistant: %1$s</string>
 	<string name="agents_thinking_suffix"> · thinking</string>
 	<string name="agents_effort_suffix"> (%1$s)</string>
 	<string name="agents_new_title">New assistant</string>
@@ -1664,6 +1676,7 @@
 	<string name="settings_keywords_display">layout compact comfortable font size display suggestions theme palette colour color dark light accent ember moss indigo plum surface graphite paper warm slate sepia</string>
 	<string name="settings_keywords_language">language Chinese English</string>
 	<string name="settings_keywords_time">time hint timezone gap</string>
+	<string name="settings_keywords_start">startup launch new conversation home default assistant where the app opens</string>
 	<!-- The one built-in workshop: a permanent workspace where the agent gets the
 	     role-play authoring helpers, the scene-proposal tool and the app
 	     configuration read/draft helpers. App-owned: it cannot be renamed or

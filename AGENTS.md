@@ -675,6 +675,15 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   app default, not the ceiling, so omitting a parameter cannot select the maximum.
   The four keys under `ssh.*` are written only by Settings. Do not expose the
   ceiling itself as a tool argument.
+- **The default assistant is a flag with one writer.** `agents.isDefault` decides
+  which assistant "New conversation" starts with and which one a launch opens,
+  and it is also the delete guard. `AgentRepository.setDefault` clears every flag
+  and sets one inside a single writer transaction; `AgentRepository.save` copies
+  the stored flag over the draft's, and no editor field writes it. A stale draft
+  writing the old flag back would leave two defaults, and the guard would then
+  protect the wrong row. Because the guard follows the flag, the seeded
+  `default-agent` row becomes deletable once the flag moves -- so nothing may
+  hardcode `Database.DEFAULT_AGENT_ID`; read `defaultAgent()`.
 - **Every assistant `tool_calls` block needs tool results on the wire.** A
   process death while approval/consent is open leaves the assistant row without
   results; `closeDanglingCalls` inserts `[interrupted]` results in the request

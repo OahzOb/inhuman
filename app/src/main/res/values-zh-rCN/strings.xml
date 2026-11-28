@@ -164,7 +164,9 @@
 	<string name="home_create_no_workspaces">还没有永久工作区。</string>
 	<string name="home_create_permanent_workspace">永久工作区</string>
 	<string name="home_create_new_conversation">新建对话</string>
-	<string name="home_create_new_conversation_detail">在临时工作区里开始。</string>
+	<string name="home_create_new_conversation_detail">用默认助手在临时工作区里开始。</string>
+	<string name="home_create_choose_assistant">选择助手…</string>
+	<string name="home_create_choose_assistant_detail">用别的助手开始，或者不使用助手。</string>
 	<string name="home_create_choose_workspace_detail">在现有工作区里开始对话。</string>
 	<string name="home_create_new_workspace_detail">创建一个可以共享文件的工作区。</string>
 	<string name="home_start_assistant_title">用哪个助手开始？</string>
@@ -450,6 +452,14 @@
 	<string name="settings_time_summary_gap">间隔 ≥ %1$d 分钟</string>
 	<string name="settings_time_summary_every">每条都加</string>
 	<string name="settings_time_summary_off">不加</string>
+	<string name="settings_section_start">13 / 启动</string>
+	<string name="settings_start_title">启动</string>
+	<string name="settings_start_summary_list">停在对话列表</string>
+	<string name="settings_start_summary_new_chat">直接进入新对话</string>
+	<string name="settings_start_new_chat_title">启动时直接新建对话</string>
+	<string name="settings_start_new_chat_body">打开 app 时用默认助手开始一段新对话，而不是停在对话列表。上次启动留下、还没写过的空对话会被复用，列表里不会堆空行；分享、通知和登录回调仍按各自的路径打开。</string>
+	<string name="settings_start_default_assistant">默认助手：%1$s。在助手列表里点 ⋮ → 设为默认可以更换。</string>
+	<string name="settings_start_default_unknown">还没有可用的助手。</string>
 
 
 	<!-- 设置：对话框、服务商编辑器、诊断、审批行。 -->
@@ -709,6 +719,8 @@
 	<string name="agents_save_failed">保存助手失败：%1$s</string>
 	<string name="agents_delete_failed">删除助手失败：%1$s</string>
 	<string name="agents_default">默认</string>
+	<string name="agents_make_default">设为默认</string>
+	<string name="agents_default_failed">设为默认助手失败：%1$s</string>
 	<string name="agents_thinking_suffix"> · 思考</string>
 	<string name="agents_effort_suffix">（%1$s）</string>
 	<string name="agents_new_title">新建助手</string>
@@ -1635,6 +1647,7 @@
 	<string name="settings_keywords_display">布局 紧凑 舒适 字体 字号 显示 建议回复 配色 主题 颜色 深色 浅色 余烬 苔绿 靛蓝 紫檀 底材 石墨 纸 暖色 冷灰 棕墨 米纸</string>
 	<string name="settings_keywords_language">语言 中文 英文</string>
 	<string name="settings_keywords_time">时间 提示 时区 间隔</string>
+	<string name="settings_keywords_start">启动 启动时 新对话 落点 默认助手 startup launch new conversation home</string>
 	<!-- 唯一的内置工坊：一个永久工作区，助手在这里获得 RP 写作辅助、场景提案工具，
 	     以及 app 配置的读取/草稿辅助。它属于应用本身：不能重命名，也不能删除。 -->
 	<string name="workshop_name">工坊</string>

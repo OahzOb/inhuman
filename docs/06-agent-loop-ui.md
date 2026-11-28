@@ -1624,6 +1624,27 @@ rendering fact.
 FAB on a phone and a top-bar "+" on a tablet, chosen by
 `prefersFabForPrimaryAction()` (`:110-111`, `:126-150`).
 
+**New conversations start with the default assistant.** "New conversation" no
+longer opens the assistant picker: the picker is the **Choose an assistant…**
+row beside it (and the workspace rows, below), which is the only way to start
+with a non-default assistant or with none at all. The default is the row with
+`agents.isDefault`, movable from the assistant list's row menu (**Set as
+default**); exactly one row carries it, `AgentRepository.setDefault` is its only
+writer besides the seed, and `save` preserves the stored flag so an editor draft
+opened before the move cannot write a second default. Deleting the previous
+default becomes possible once the flag has moved off it -- the SQL guard follows
+the flag, not the seeded id -- which is why the two `ChatViewModel` fallbacks
+that used to hardcode `Database.DEFAULT_AGENT_ID` now read `defaultAgent()`.
+
+Settings → **13 / Startup** (off by default) makes a cold start open a
+conversation with the default assistant instead of the list. The launch reopens
+the newest conversation when it is still blank and belongs to that assistant
+(`NewConversation.reuse`) and otherwise creates one; a notification, a share or
+a sign-in callback keeps its own destination and never creates a conversation
+first. The launch waits for the startup workspace sweep (`startupSweep`),
+because the sweep decides which directories are orphans from a snapshot of the
+tables taken before the new workspace row exists.
+
 Deleting a conversation asks first, and the **file count is fetched before the
 question is shown** (`ConversationsViewModel.kt:118`, read at
 `ConversationsScreen.kt:187`) so the dialog can name what goes with the
@@ -1660,6 +1681,14 @@ verbatim system prompt, optional model, optional free-text effort, thinking flag
 `toolsJson`, timestamps, `isDefault`. The editor is a `WideDialog` with
 `LongTextField` for the prompt, model chips including "provider default",
 thinking as one row of level chips with "off", and the tool picker.
+
+**The default assistant is moved from the list, not the editor.** Every row
+without the badge offers **Set as default** in its overflow menu; the badge
+moves, the previous holder becomes an ordinary (deletable) assistant, and no
+field inside the editor writes the flag. A card-only assistant can be made the
+default, but its card applies only in a role-play scene: an ordinary
+conversation started with it uses its system prompt, and a card-only assistant
+may have none.
 
 **The prompt can also be imported from a file.** `Import` first asks for the
 source: the device picker, or a workspace file. The workspace branch is a
@@ -1742,12 +1771,15 @@ workspace is a container for files and conversations, not a conversation
 property:
 
 - **Create** is the single creation entry on the home screen: a FAB on a phone, a
-  top-bar button on a tablet. It opens a three-row sheet — **New conversation**
-  (temporary workspace), **New workspace** (hands off to the Workspaces screen and
-  its name dialog), and **Choose a workspace** (a second-level list of permanent
-  workspaces). Choosing one carries its `workspaceId` through the assistant
-  picker; the conversation row is then inserted in that workspace. Each row has
-  one short description, and there is no workspace list on the first level.
+  top-bar button on a tablet. It opens a sheet — **New conversation** (the default
+  assistant, temporary workspace), **Choose an assistant…** (the picker, for a
+  non-default assistant or none), **New role-play scene**,
+  **Workshop**, **Import conversation bundle**, **New workspace** (hands off to
+  the Workspaces screen and its name dialog), and **Choose a workspace** (a
+  second-level list of permanent workspaces). Choosing a workspace carries its
+  `workspaceId` through the assistant picker; the conversation row is then
+  inserted in that workspace. Each row has one short description, and there is
+  no workspace list on the first level.
 - **Workspaces** is reachable directly from the home top bar (the folder icon on
   a phone, the text action on a tablet); it lists permanent workspaces with name,
   conversation count, and update time. The home top bar no longer has an overflow

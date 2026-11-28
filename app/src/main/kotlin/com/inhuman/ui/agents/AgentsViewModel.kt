@@ -955,6 +955,33 @@ class AgentsViewModel(
 		}
 	}
 
+	/**
+	 * Make [agent] the assistant a new conversation starts with.
+	 *
+	 * No confirmation: the choice is reversible from the same menu, it deletes
+	 * nothing, and the row's badge is the feedback. A failure is reported through
+	 * the list's error row like every other write on this screen.
+	 */
+	fun setDefault(agent: AgentEntity) {
+		if (agent.isDefault) return
+		Diag.i("agent", "set default id=${Diag.shortId(agent.id)}")
+		viewModelScope.launch {
+			runCatching { repository.setDefault(agent.id) }
+				.onFailure { failure ->
+					Diag.w("agent", "set default failed id=${Diag.shortId(agent.id)}", failure)
+					_state.update {
+						it.copy(
+							error = context.getString(
+								R.string.agents_default_failed,
+								failure.message ?: failure::class.simpleName ?: "unknown error",
+							),
+						)
+					}
+				}
+				.onSuccess { Diag.i("agent", "default moved id=${Diag.shortId(agent.id)}") }
+		}
+	}
+
 	fun delete(agent: AgentEntity) {
 		Diag.i("agent", "delete id=${Diag.shortId(agent.id)}")
 		viewModelScope.launch {
