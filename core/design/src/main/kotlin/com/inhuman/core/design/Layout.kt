@@ -223,11 +223,12 @@ object Layout {
 		/**
 		 * Inside a collapsed header, above and below its label.
 		 *
-		 * Purely visual: the header's touch target comes from
-		 * `minimumInteractiveComponentSize`, not from this padding. The old
-		 * comment claimed "a 14sp label plus this is past 40dp" -- it is 30dp,
-		 * arithmetic nobody re-checked while the most-tapped rows on the
-		 * screen sat at under half the recommended target.
+		 * Purely visual: the row's height is the label plus this padding, which
+		 * is ~30dp. It was raised to Material's 48dp minimum in B42 and brought
+		 * back down by the owner's decision -- a transcript with several tool
+		 * sections read as a stack of tall bars, with the label floating in the
+		 * middle of each. The tap target is knowingly below 48dp; `docs/07` B42
+		 * records the tradeoff so it is not "fixed" a third time.
 		 */
 		val CollapsedPadding: Dp = 5.dp
 	}

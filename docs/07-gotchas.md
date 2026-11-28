@@ -1724,7 +1724,7 @@ confirmed working earlier in this same session for the file-tools message, so
 the regression is in the emulator's input layer, not in the app). The pure
 half is tested; the rendering half is the honest gap.
 
-### B42. The most-tapped rows in the transcript were under half the recommended touch target — **FIXED**
+### B42. The most-tapped rows in the transcript were under half the recommended touch target — **FIXED, THEN DELIBERATELY UNDONE**
 
 Measured against Material's 48dp minimum: a collapsed section header
 (`CollapsibleSection`) was ~30dp of touch and the turn usage line (`UsageLine`)
@@ -1734,17 +1734,30 @@ justified that number with arithmetic that did not hold: "a 14sp label plus
 this is past 40dp" is 30dp, and the wrong claim is what kept the row small
 (this repository's C-section standard: the comment was the bug).
 
-Both rows now call `minimumInteractiveComponentSize()`, which supplies the
+Both rows then called `minimumInteractiveComponentSize()`, which supplied the
 48dp target without re-inflating the visual padding A17 compressed, and the
-`Layout.kt` comment states what the padding is for. The same pass removed two
+`Layout.kt` comment stated what the padding is for. The same pass removed two
 explicit `Modifier.height(28.dp)` presses in `WireSheet` and gave the
 read-aloud progress slider a `contentDescription` (an unnamed scrub control
 reads as decoration to TalkBack).
 
+**Revised 2026-11-28 by the owner's decision: the 48dp inflation came back
+out.** A transcript with several tool sections read as a stack of tall bars —
+each label floated in the middle of an otherwise empty 48dp band — and the
+one-line usage readout, a footnote by weight, took a band under every reply.
+The compact shape was preferred, so the headers are ~30dp again and the usage
+line ~26dp. The tradeoff is explicit rather than a silent reversion: both tap
+targets are below 48dp, which is the cost of the density. Do not re-add
+`minimumInteractiveComponentSize()` here without asking the owner; if the small
+target ever becomes a real complaint, the fix is a larger *visual* row (which
+is what they asked to remove), not an invisible inflation.
+
 **Verified by build and the unit suite only.** Touch-target height is
 measurable in principle, but it needs a transcript with a collapsed section,
 which needs a driven message — blocked by the same emulator input failure as
-B41, so this is claimed as a framework guarantee, not as a measurement.
+B41, so that pass was claimed as a framework guarantee, not as a measurement.
+The 2026-11-28 revision was measured on a demo-mode turn instead: a collapsed
+tool header reports 31dp and the usage line 26dp (the pre-B42 heights).
 
 ### B43. Fixed-width text columns clipped at large font scale
 

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,10 +117,15 @@ fun CollapsibleSection(
 		Row(
 			modifier = Modifier
 				.fillMaxWidth()
-				// The most-tapped row on the screen measured ~30dp tall against
-				// a 48dp recommendation; this supplies the missing target size
-				// without re-inflating the visual padding A17 compressed.
-				.minimumInteractiveComponentSize()
+				// Compact on purpose, and this is the second decision on it.
+				//
+				// B42 raised these rows to Material's 48dp minimum and that fixed
+				// a real problem -- the header was ~30dp of touch for the row a
+				// reader taps most. What it also did was make a turn with several
+				// tool sections read as a stack of tall bars, with the label
+				// floating in the middle of each; the owner preferred the compact
+				// shape, so the minimum came back out (docs/07 B42 records the
+				// tradeoff). Do not re-inflate it without asking.
 				.clickable { expanded = !expanded }
 				.padding(
 					horizontal = 8.dp,
