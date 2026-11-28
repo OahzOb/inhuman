@@ -107,6 +107,12 @@ Confirmed by `README.md:17-29` and by the code:
   provider, choose a configured Qwen Token Plan provider and model, or enter a
   separate Qwen-compatible endpoint and key. A missing or unsupported backend
   leaves that tool absent rather than failing at call time.
+- Three **local audio tools** need no backend at all: `audio_info` reports a
+  recording's duration, format and cut precision, `audio_silences` finds its
+  pauses, and `edit_audio` cuts the named spans into a new file without
+  re-encoding. They are ordinary workspace tools — free, offline, and absent
+  whenever the workspace fence fails — and they do not do speaker separation
+  ([proposals/audio-editing.md](proposals/audio-editing.md)). With the optional offline pack imported, `transcribe_segments` reads the recording on the device and returns numbered lines with times, so "cut from this line to that line" needs no paid backend.
 - Chat runs against a provider profile: the built-in DeepSeek endpoint, a
   custom OpenAI-compatible HTTPS endpoint, Anthropic Messages, Google Gemini, or
   OpenAI Responses. Each assistant chooses a profile, and a conversation copies it at

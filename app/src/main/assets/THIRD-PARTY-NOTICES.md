@@ -437,6 +437,25 @@ service is contacted.
 
 Copyright 2008 ZXing authors
 
+## sherpa-onnx (optional, local build only)
+
+The optional on-device speech recognizer is `sherpa-onnx` 2.0.3
+(<https://github.com/k2-fsa/sherpa-onnx>), licensed under the Apache License,
+Version 2.0. Its Android AAR is **not checked in**: `tools/fetch-sherpa-aar.ps1`
+downloads the release asset, verifies its SHA-256, drops every ABI except
+arm64-v8a and writes `app/libs/sherpa-onnx-2.0.3-arm64.aar`. A build without
+that file simply has no engine. The app does not modify the library; the engine
+adapter loads it unmodified through its own JNI.
+
+The model weights are **not distributed with the app**. The supported pack is
+the Zipformer2 CTC small Chinese model published as
+`csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01`
+(<https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01>),
+whose model card declares the Apache License, Version 2.0. The user imports the
+pack by hand, the import verifies every file against hashes compiled into the
+app, and the pack keeps the model's own name and license in its manifest.
+No other model is shipped or offered.
+
 ---
 
 End of third-party notices.

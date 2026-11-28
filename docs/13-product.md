@@ -195,7 +195,7 @@
 
 ### 4. 工具与审批
 
-- 共 46 个工具：11 个文件/文档工具、1 个 PDF 视觉读取工具、1 个 DeepSeek OCR 扫描件读取工具（`read_scanned`，需显式选择、会上传文件、按页计费）、时间、1 个本地 JavaScript 计算工具、1 个工具缺口报告工具（`unavailable_tools`）、2 个付费联网工具、2 个本机 web 工具（`web_search_local` / `web_fetch_local`，免费、默认关闭）、1 个 URL 下载工具（`download_url`，默认关闭、按对话授权）、10 个 B 站只读工具、决策、转写、4 个媒体工具（图片、视频、视频状态、语音）、7 个远程工具 + 1 个只读主机清单工具（`ssh_hosts`）、1 个后续建议工具；其中 10 个按调用计费。扫描版 PDF 可用 `read_pdf_vision`（需显式选择、按页计费）交给当前视觉模型转写，或用 `read_scanned` 走 DeepSeek OCR。另有几个不占可选清单、随条件自动出现的辅助工具：持续会话的只读 `recall`；以及**工坊**里非场景对话附带的十二个辅助——`rp_format`、`rp_validate`（仅当该对话已有读文件工具时）、`rp_create_scene`（只准备场景提案，用户点击才创建），`app_list_assistants`、`app_read_assistant`、`app_propose_assistant`、`app_list_instructions`、`app_read_instruction`、`app_propose_instruction`（读用户配置、准备草稿，草稿只打开已有编辑器），和 `app_list_prompts`、`app_read_prompt`、`app_propose_prompt`（读提示词库、准备一条提示词草稿，只有用户点提案卡上的“存入提示词库”才写入）。它们不可选择、不扩大能力、不花额外请求，也不计入 46 个可选工具。
+- 共 50 个工具：11 个文件/文档工具、1 个 PDF 视觉读取工具、1 个 DeepSeek OCR 扫描件读取工具（`read_scanned`，需显式选择、会上传文件、按页计费）、时间、1 个本地 JavaScript 计算工具、1 个工具缺口报告工具（`unavailable_tools`）、2 个付费联网工具、2 个本机 web 工具（`web_search_local` / `web_fetch_local`，免费、默认关闭）、1 个 URL 下载工具（`download_url`，默认关闭、按对话授权）、10 个 B 站只读工具、决策、转写、3 个本地音频工具（`audio_info` / `audio_silences` / `edit_audio`，免费、无网络、不需要任何后端）、1 个本机转写工具（`transcribe_segments`，需要用户导入离线语音包）、4 个媒体工具（图片、视频、视频状态、语音）、7 个远程工具 + 1 个只读主机清单工具（`ssh_hosts`）、1 个后续建议工具；其中 10 个按调用计费。扫描版 PDF 可用 `read_pdf_vision`（需显式选择、按页计费）交给当前视觉模型转写，或用 `read_scanned` 走 DeepSeek OCR。另有几个不占可选清单、随条件自动出现的辅助工具：持续会话的只读 `recall`；以及**工坊**里非场景对话附带的十二个辅助——`rp_format`、`rp_validate`（仅当该对话已有读文件工具时）、`rp_create_scene`（只准备场景提案，用户点击才创建），`app_list_assistants`、`app_read_assistant`、`app_propose_assistant`、`app_list_instructions`、`app_read_instruction`、`app_propose_instruction`（读用户配置、准备草稿，草稿只打开已有编辑器），和 `app_list_prompts`、`app_read_prompt`、`app_propose_prompt`（读提示词库、准备一条提示词草稿，只有用户点提案卡上的“存入提示词库”才写入）。它们不可选择、不扩大能力、不花额外请求，也不计入 50 个可选工具。
 - 每个会改变状态的工具都带“可回退/不可回退”标记；付费工具带“付费”标记；远程工具带“远程”标记。
 - 审批默认全部“自由”；用户可以在三个层面收紧：全局、按助手、按路径；同时生效时取最严。
 - “询问”是用户可选项：可以把任意工具设成询问；默认不问是为了不打断会话，不是禁止用户收紧。
@@ -218,6 +218,7 @@
 - 可选的 B 站只读登录：设置里扫码后，助手可以读视频字幕（带每句起始时间，可按时间窗分段读）、B 站自己的 AI 总结，以及第 2 页以后的评论（第 10 个工具 `bili_transcript`）。只保存读接口需要的两个 Cookie，**不保存发评论用的写令牌**，不进备份/诊断、可随时断开；未登录时这个工具不出现。它不读历史、收藏、关注或私信——那些属于账号数据，不是公开内容。
 - 图片生成、视频生成、语音合成、音频转写和决策分类是**逐项可配置**的付费媒体工具：可以沿用助手的服务商、选择已配置的通义 Token Plan 服务商与模型（语音合成/音频转写也可以用已配置的 DeepSeek 服务商，它的 ASR/TTS 接口不需要模型），或单独填写兼容 API 和密钥；按调用计费。后端不支持该能力、缺密钥或未配置时，这些工具**不出现在清单里**，而不是一行灰色。
 - 聊天菜单里的手动媒体入口（生成图片/视频、语音合成、决策、转写音频）和对应的对话框同样带 `PAID` 标记与计费说明；披露不等于审批，是否先问仍由用户的审批规则决定。
+- 录音剪辑（免费、本机）：传一段录音进工作区后，助手可以先读它的时长与格式（`audio_info`）、找出里面的停顿（`audio_silences`），再按时间段把不要的部分剪掉、写成一个新文件（`edit_audio`）。剪是**流复制**，PCM WAV 样本级精确、MP4/M4A 与 OGG/Opus 按编码帧对齐并在结果里报告实际落点；不重编码、不改原始文件、不联网、不花钱，源文件可随时 Rewind 回去。导入**离线语音包**（设置 → 离线语音包，约 26 MB，需手动下载后导入）之后，助手还能在本机把录音转写成**带时间的编号行**（`transcribe_segments`，免费、离线），用来按行选段再交给 `edit_audio`；它仍然**不区分说话人**。设计记录与实测见 `docs/proposals/audio-editing.md`。
 - 付费和远程能力都不会因为“默认不审批”而被隐藏；披露和审批是两件事。
 
 ### 6. 数据、安全与恢复

@@ -714,6 +714,11 @@ fun SettingsScreen(
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)
 
+				// The optional on-device pack. It is a separate row from the
+				// paid backends above because it is the opposite kind of
+				// thing: free, offline, and a file the user imports by hand.
+				OfflineAsrSection()
+
 				// Anonymous Bilibili reads. Unlike the paid backends above
 				// there is no key to configure and no bill to disclose; what
 				// needs saying is that the app itself now contacts a
@@ -3529,6 +3534,7 @@ private fun ApprovalRulesSection(
 		includeDownload = downloadEnabled,
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
+		includeOfflineAsr = AppCapabilities.offlineAsrReady,
 		includePdfVision = true,
 		mediaConfigured = mediaConfigured,
 	)

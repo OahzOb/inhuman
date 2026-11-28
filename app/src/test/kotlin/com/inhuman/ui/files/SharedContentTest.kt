@@ -13,21 +13,34 @@ import org.junit.Test
 class SharedContentTest {
 
 	@Test
-	fun `text, images and files are accepted`() {
+	fun `text, images, audio and files are accepted`() {
 		assertTrue(isShareableMime("text/plain"))
 		assertTrue(isShareableMime("image/jpeg"))
 		assertTrue(isShareableMime("application/pdf"))
+		// A recording shared from a voice-memo or recorder app is the main way
+		// one gets into a workspace, and the workspace is where the editing
+		// tools look for it.
+		assertTrue(isShareableMime("audio/mpeg"))
+		assertTrue(isShareableMime("audio/mp4"))
+		assertTrue(isShareableMime("audio/opus"))
 		// Parameters are legal in a MIME type and do not change the family.
 		assertTrue(isShareableMime("text/plain; charset=utf-8"))
 	}
 
 	@Test
-	fun `a catch-all, media and nothing are refused`() {
+	fun `a catch-all, video and nothing are refused`() {
 		assertFalse(isShareableMime("*/*"))
 		assertFalse(isShareableMime("video/mp4"))
-		assertFalse(isShareableMime("audio/mpeg"))
 		assertFalse(isShareableMime(null))
 		assertFalse(isShareableMime("  "))
+	}
+
+	@Test
+	fun `an unnamed audio share keeps an extension the tools accept`() {
+		assertEquals("shared.m4a", sharedFileName("audio/mp4", null, null))
+		assertEquals("shared.mp3", sharedFileName("audio/mpeg", null, null))
+		assertEquals("shared.wav", sharedFileName("audio/wav", null, null))
+		assertEquals("shared.opus", sharedFileName("audio/opus", null, null))
 	}
 
 	@Test

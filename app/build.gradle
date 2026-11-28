@@ -11,12 +11,27 @@ if (keystorePropertiesFile.exists()) {
 	keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// The on-device ASR runtime (sherpa-onnx) is a ~31 MB arm64-only native
+// library that is deliberately not checked in: tools/fetch-sherpa-aar.ps1
+// downloads the upstream AAR, drops the other three ABIs, and writes it here.
+// Without it the app still builds and runs; the two offline transcription
+// tools are then absent rather than present and failing (BuildConfig.HAS_SHERPA
+// is false, and app/src/sherpa/kotlin is not compiled at all).
+def sherpaAar = file('libs/sherpa-onnx-2.0.3-arm64.aar')
+def hasSherpa = sherpaAar.exists()
+
 android {
 	namespace = 'com.inhuman'
 	compileSdk = 37
 
 	defaultConfig {
 		applicationId = 'com.inhuman'
+		// Temporary: -PaudioPocSuffix builds the same app under a second
+		// package id, so instrumented tests can run on a device that already
+		// has a differently-signed com.inhuman installed. Off by default.
+		if (project.hasProperty('audioPocSuffix')) {
+			applicationIdSuffix = '.poc'
+		}
 		// 34 rather than lower: the app's own crypto (Keystore-backed API-key
 		// storage) and the file APIs it leans on are all present by then, and
 		// there is no reason to carry compatibility shims for older platforms
@@ -26,9 +41,39 @@ android {
 		versionCode = 85
 		versionName = '0.35.0'
 
+		// Says whether the local engine is in this build; see the note above
+		// the android block. The tools that need it check this, not the model.
+		buildConfigField 'boolean', 'HAS_SHERPA', hasSherpa.toString()
+		// The AAR carries arm64-v8a only, and the debug emulator images are
+		// x86_64. Restricting here keeps the APK from claiming ABIs it cannot
+		// actually run the engine on.
+		if (hasSherpa) {
+			ndk { abiFilters 'arm64-v8a' }
+		}
+
 		// Instrumented tests exist for questions a JVM test cannot answer --
 		// today, the cost of decompressing a session log on a real device.
 		testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+	}
+
+	// The engine adapter lives in its own source directory so a build without
+	// the AAR never tries to resolve com.k2fsa.sherpa.onnx.
+	if (hasSherpa) {
+		sourceSets {
+			main {
+				kotlin.srcDir 'src/sherpa/kotlin'
+			}
+		}
+	}
+
+	// Optional local assets for the on-device engine test: the pack zip and a
+	// real recording. Neither is committed, and the test skips without them.
+	if (project.hasProperty('offlineAsrAssets')) {
+		sourceSets {
+			androidTest {
+				assets.srcDir(file(project.property('offlineAsrAssets')))
+			}
+		}
 	}
 
 	signingConfigs {
@@ -72,6 +117,9 @@ android {
 
 	buildFeatures {
 		compose = true
+		// BuildConfig.HAS_SHERPA is how the UI and the tool list learn whether
+		// this build carries the offline engine.
+		buildConfig = true
 	}
 }
 
@@ -150,6 +198,12 @@ dependencies {
 	// Model-authored JavaScript runs in the platform's isolated V8 sandbox:
 	// no fetch/require/process and a heap ceiling, not a WebView.
 	implementation libs.androidx.javascriptengine
+
+	// See the hasSherpa note above: a local, arm64-only binary that is fetched
+	// by tools/fetch-sherpa-aar.ps1 rather than committed.
+	if (hasSherpa) {
+		implementation files(sherpaAar)
+	}
 
 	debugImplementation libs.androidx.compose.ui.tooling
 

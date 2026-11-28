@@ -501,6 +501,7 @@ private fun AgentEditor(
 		includeDownload = downloadEnabled,
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
+		includeOfflineAsr = AppCapabilities.offlineAsrReady,
 		includePdfVision = true,
 		mediaConfigured = mediaConfiguredTools,
 	)
@@ -1399,6 +1400,7 @@ private fun PromptPreview(
 		includeDownload = downloadEnabled,
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
+		includeOfflineAsr = AppCapabilities.offlineAsrReady,
 		includePdfVision = true,
 		mediaConfigured = mediaConfiguredTools,
 	)
@@ -1702,6 +1704,7 @@ private fun AssistantRulesSection(
 		includeDownload = downloadEnabled,
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
+		includeOfflineAsr = AppCapabilities.offlineAsrReady,
 		includePdfVision = true,
 		mediaConfigured = mediaConfiguredTools,
 	)

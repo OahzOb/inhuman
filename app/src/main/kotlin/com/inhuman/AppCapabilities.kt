@@ -32,8 +32,30 @@ object AppCapabilities {
 	var sandboxError: String? = null
 		private set
 
+	/**
+	 * Whether the optional on-device recognition pack is present.
+	 *
+	 * This is a **configuration** gate, not a fence: it answers "is the model
+	 * imported", which the user can change while the process runs, so unlike
+	 * the two checks above it is re-recorded after an import or a removal. A
+	 * pack that is present is not re-hashed on every launch -- the import
+	 * verified it and it lives in app-private storage -- so this is a cheap
+	 * size check; the tool re-verifies before it spends a minute decoding.
+	 *
+	 * Default false: a screen that composes before the start-up check offers no
+	 * offline transcription rather than assuming one.
+	 */
+	@Volatile
+	var offlineAsrReady: Boolean = false
+		private set
+
 	fun record(report: WorkspaceSelfCheck.Report) {
 		workspaceReport = report
+	}
+
+	/** Called at start-up and again after the pack is imported or removed. */
+	fun recordOfflineAsr(ready: Boolean) {
+		offlineAsrReady = ready
 	}
 
 	/** Result of the platform JavaScript sandbox probe. */

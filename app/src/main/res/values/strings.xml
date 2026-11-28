@@ -674,6 +674,9 @@
 	<string name="files_open_with_chooser">Open with</string>
 	<string name="files_no_app">No app can open this file.</string>
 	<string name="files_preview_binary">(binary or larger than the read limit — open it with another app)</string>
+	<string name="files_audio_play">Play</string>
+	<string name="files_audio_stop">Stop</string>
+	<string name="files_audio_failed">Could not play this file. Use “Open with…” instead.</string>
 	<string name="files_search">Search files</string>
 	<string name="files_search_close">Close search</string>
 	<string name="files_search_placeholder">Search this folder</string>
@@ -957,6 +960,11 @@
 	<string name="tool_blurb_video_status">Check a video task and save it when finished</string>
 	<string name="tool_blurb_speak">Convert text to an audio file in the workspace</string>
 	<string name="tool_blurb_transcribe">Transcribe an audio file from the workspace</string>
+	<string name="tool_blurb_transcribe_segments">Transcribe a recording on this device into numbered lines with times</string>
+
+	<string name="tool_blurb_audio_info">Read an audio file\'s duration, format and cut precision</string>
+	<string name="tool_blurb_audio_silences">Find the pauses in an audio file, for choosing cut points</string>
+	<string name="tool_blurb_edit_audio">Cut spans out of an audio file into a new file</string>
 	<string name="tool_blurb_ssh_hosts">List the remote machines shared with this conversation</string>
 	<string name="tool_blurb_ssh_list">List one remote directory</string>
 	<string name="tool_blurb_ssh_read_file">Read a remote text file</string>
@@ -1183,6 +1191,18 @@
 	<string name="chat_copy_reply">Copy reply</string>
 	<string name="settings_speech_title">Reply read-aloud</string>
 	<string name="settings_speech_body">The speaker on a finished reply reads it with the speech backend configured above. That backend is paid per request; a reply is synthesized once per voice and cached, so replaying it is free. These controls apply to the transcript, not to the speak tool.</string>
+	<string name="settings_offline_asr_title">Offline speech pack</string>
+	<string name="settings_offline_asr_body">Transcription that runs on this phone: no network, no bill. The model is not bundled with the app; import the pack file from the release page to enable it.</string>
+	<string name="settings_offline_asr_status_missing">Not installed. Import a pack to transcribe recordings on this device.</string>
+	<string name="settings_offline_asr_status_ready">Installed (%1$s). Transcription runs on this device.</string>
+	<string name="settings_offline_asr_status_runtime_missing">This build has no on-device engine (built without the runtime library).</string>
+	<string name="settings_offline_asr_status_damaged">The installed pack failed its integrity check: %1$s</string>
+	<string name="settings_offline_asr_import">Import pack…</string>
+	<string name="settings_offline_asr_remove">Remove</string>
+	<string name="settings_offline_asr_working">Importing and checking the pack…</string>
+	<string name="settings_offline_asr_installed">Installed: %1$s</string>
+	<string name="settings_offline_asr_open_failed">Could not open the picked file.</string>
+
 	<string name="settings_speech_auto_read">Read new replies aloud</string>
 	<string name="settings_speech_auto_read_body">After each turn finishes, play the final answer automatically. Enabling this accepts the per-request billing described above.</string>
 	<string name="settings_speech_voice">Read-aloud voice</string>

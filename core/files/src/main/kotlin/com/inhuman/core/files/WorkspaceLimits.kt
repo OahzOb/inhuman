@@ -16,6 +16,21 @@ data class WorkspaceLimits(
 	val maxWriteBytes: Long = 4L shl 20,           // 4 MiB
 
 	/**
+	 * Largest single file the **user** may import into the workspace.
+	 *
+	 * Separate from [maxWriteBytes] on purpose. That one is the ceiling on what
+	 * the model may write, and 4 MiB of text or a document is already generous.
+	 * A recording the user hands in is a different actor and a different size
+	 * class -- a ten-minute voice memo is about 10 MB -- and sharing one number
+	 * between the two is exactly what made a real recording un-importable.
+	 *
+	 * Still bounded: the workspace total, the free-space reserve and
+	 * `WorkspaceTransfer`'s quota check all apply unchanged, and the model's own
+	 * writes do not get this ceiling.
+	 */
+	val maxImportBytes: Long = 64L shl 20,         // 64 MiB
+
+	/**
 	 * Most entries one `list_files` call may return.
 	 *
 	 * This is a safety limit as much as a performance one: without it, an agent

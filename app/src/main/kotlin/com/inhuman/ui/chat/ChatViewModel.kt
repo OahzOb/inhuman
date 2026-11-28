@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.inhuman.TurnConcurrency
 import com.inhuman.sandbox.JavaScriptTool
 import com.inhuman.sandbox.SandboxRuntime
+import com.inhuman.ui.chat.audio.AudioEditTool
+import com.inhuman.ui.chat.audio.AudioInfoTool
+import com.inhuman.ui.chat.audio.AudioSilencesTool
+import com.inhuman.ui.chat.audio.AudioTranscriptTool
 import com.inhuman.ui.common.formatBytes
 import com.inhuman.ui.documents.AndroidPdfBackend
 import com.inhuman.ui.ssh.SshHostStore
@@ -1160,7 +1164,11 @@ class ChatViewModel(
 		val workspace = repository.workspace(entity)
 		val transfer = WorkspaceTransfer(workspace)
 		val outcome = withContext(Dispatchers.IO) {
-			transfer.import("attachments/" + transfer.uniqueName(displayName), open = open)
+			transfer.import(
+				"attachments/" + transfer.uniqueName(displayName),
+				maxBytes = workspace.limits.maxImportBytes,
+				open = open,
+			)
 		}
 		val path = when (outcome) {
 			is WorkspaceTransfer.Outcome.Ok -> outcome.relativePath
@@ -6679,6 +6687,21 @@ class ChatViewModel(
 
 		return buildList {
 			addAll(fileTools)
+			// Local audio tools. Independent of `gatedByMediaConfig` on purpose:
+			// they spend nothing and reach no network, so trimming a recording
+			// must work for a user who has configured no ASR or TTS at all.
+			workspace?.let { ws ->
+				add(AudioInfoTool(ws))
+				add(AudioSilencesTool(ws))
+				// On-device transcription: a configuration gate, so the tool is
+				// registered only when the pack is present and this binary
+				// carries the engine. The pickers hide the row through
+				// ToolCatalog.visible(includeOfflineAsr = ...); absent, not
+				// present-and-failing, is the same rule the media tools follow.
+				if (AppCapabilities.offlineAsrReady) {
+					add(AudioTranscriptTool(ws, context))
+				}
+			}
 			// Scanned PDFs: render pages and ask the turn's own vision model.
 			// Absent unless the model can see, the host implemented it, and the
 			// user selected it -- the tool spends one extra provider request
@@ -7037,6 +7060,9 @@ class ChatViewModel(
 							includeLocalSearch = localSearchEnabled(),
 							includeLocalFetch = localFetchEnabled(),
 							includePdfVision = true,
+							// Not a picker: keep the row so the gap report can name it
+							// as a configuration the user can fix.
+							includeOfflineAsr = true,
 						),
 					)
 				}

@@ -177,10 +177,19 @@ holds six ceilings, all enforced by the tools rather than asked of the model:
 | --- | --- | --- |
 | `maxReadBytes` | 1 MiB (`:13`) | `readText` |
 | `maxWriteBytes` | 4 MiB (`:16`) | `writeText`, and incrementally in `WorkspaceTransfer.import` |
+| `maxImportBytes` | 64 MiB (`:31`) | the user's own import paths, passed to `WorkspaceTransfer.import` |
 | `maxListEntries` | 500 (`:24`) | `listEntries` |
 | `maxTotalBytes` | 256 MiB (`:27`) | `checkQuota` |
 | `maxFileCount` | 5,000 (`:30`) | `checkQuota` |
 | `reservedFreeBytes` | 64 MiB (`:33`) | `checkFreeSpace` |
+
+`maxImportBytes` is separate from `maxWriteBytes` on purpose. The 4 MiB ceiling
+is what the **model** may write in one call, and it is generous for text and
+documents; a recording the user hands in is a different actor and a different
+size class (a ten-minute voice memo is ~10 MB). User-initiated imports -- the
+Files picker, the share target, the chat menu's "transcribe audio file" -- pass
+`maxImportBytes`, while every tool write keeps the 4 MiB ceiling. Sharing one
+number between them is what made a real recording un-importable.
 
 The quota is per **workspace**, not per conversation. Conversations sharing a
 permanent workspace share these ceilings, and deleting one of them frees no

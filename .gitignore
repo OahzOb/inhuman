@@ -42,3 +42,5 @@ _research/android-sandbox/out/
 # leave lying around in a repository either.
 .tmp/
 
+# The offline ASR runtime is a local binary; tools/fetch-sherpa-aar.ps1 fetches it.
+app/libs/*.aar

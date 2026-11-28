@@ -183,6 +183,18 @@ object ToolCatalog {
 		 */
 		val gatedByMediaConfig: Boolean = false,
 		/**
+		 * Whether the tool needs the optional on-device recognition pack.
+		 *
+		 * `transcribe_segments` runs a downloaded model on the phone: free, no
+		 * network, but only once the user has imported the pack in Settings and
+		 * the binary actually carries the engine. Both halves are a
+		 * **configuration** gate, not a capability switch, so while either is
+		 * missing the row is absent from every picker and the gap report still
+		 * names it as "needs configuration" (see `visible`'s
+		 * [includeOfflineAsr]) -- the same shape as [gatedByMediaConfig].
+		 */
+		val gatedByOfflineAsr: Boolean = false,
+		/**
 		 * Whether this tool only works while a Bilibili account is linked.
 		 *
 		 * The host hides it while the login is absent: a row that cannot run is
@@ -378,6 +390,29 @@ object ToolCatalog {
 			paid = true,
 			workspaceBound = true,
 		),
+		// The local audio tools. They deliberately do not carry
+		// `gatedByMediaConfig`: they never call a paid backend, so a user with no
+		// ASR or TTS configured can still trim a recording. Putting them behind
+		// the media gate would make a configuration step look like a capability.
+		Entry(
+			"audio_info",
+			"Read an audio file's duration, format and cut precision",
+			mutates = false,
+			workspaceBound = true,
+		),
+		Entry(
+			"audio_silences",
+			"Find the silent spans in an audio file, for choosing cut points",
+			mutates = false,
+			workspaceBound = true,
+		),
+		Entry(
+			"transcribe_segments",
+			"Transcribe a recording on this device into numbered lines with times",
+			mutates = false,
+			workspaceBound = true,
+			gatedByOfflineAsr = true,
+		),
 		Entry(
 			"ssh_hosts",
 			"List the remote machines the user shared with this conversation",
@@ -478,6 +513,12 @@ object ToolCatalog {
 			gatedByMediaConfig = true,
 			mutates = true,
 			paid = true,
+			workspaceBound = true,
+		),
+		Entry(
+			"edit_audio",
+			"Cut spans out of an audio file into a new file",
+			mutates = true,
 			workspaceBound = true,
 		),
 		Entry("write_file", "Create or replace a file", mutates = true, workspaceBound = true),
@@ -606,6 +647,17 @@ object ToolCatalog {
 		 * being a checkbox that does nothing.
 		 */
 		mediaConfigured: Set<String>? = null,
+		/**
+		 * Whether the on-device recognition pack is verified and installed.
+		 *
+		 * Off means `transcribe_segments` is absent from every picker, request
+		 * and approval table rather than offered and inert -- the rule
+		 * §1.2.1 applies to remote tools, for the same reason. It is a
+		 * configuration gate like [mediaConfigured], so the gap report passes
+		 * `true` and reports it as "needs configuration": the user fixes it by
+		 * importing the pack in Settings.
+		 */
+		includeOfflineAsr: Boolean = false,
 	): List<Entry> =
 		all.filter { entry ->
 			(includeSsh || !(entry.remote || entry.gatedBySsh)) &&
@@ -618,6 +670,7 @@ object ToolCatalog {
 				(includeLocalSearch || !entry.gatedByLocalSearch) &&
 				(includeLocalFetch || !entry.gatedByLocalFetch) &&
 				(includePdfVision || entry.name != PDF_VISION_TOOL) &&
+				(includeOfflineAsr || !entry.gatedByOfflineAsr) &&
 				(mediaConfigured == null || !entry.gatedByMediaConfig ||
 					entry.name in mediaConfigured)
 		}
@@ -685,7 +738,16 @@ object ToolCatalog {
 	 * switched on as a side effect of "select all".
 	 */
 	fun everythingExplicit(includeSuggestions: Boolean = false): List<String> =
-		visible(includeSsh = false, includeSuggestions = includeSuggestions)
+		visible(
+			includeSsh = false,
+			includeSuggestions = includeSuggestions,
+			// A configuration gate must not change what "everything" means: the
+			// media tools are materialised too even when no backend is set up,
+			// because the picker hides unavailable rows and the stored list
+			// records intent. Importing the offline pack later must not need the
+			// list rewritten.
+			includeOfflineAsr = true,
+		)
 			// Opt-in tools are chosen one by one, never inherited by "select
 			// all": the point of the flag is that a new paid or external tool
 			// does not enter an existing assistant because someone ticked an

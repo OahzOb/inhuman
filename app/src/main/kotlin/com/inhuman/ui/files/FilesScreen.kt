@@ -622,6 +622,9 @@ fun FilesScreen(
 	state.preview?.let { preview ->
 		val markdown = isMarkdownName(preview.name)
 		val image = preview.mimeType.startsWith("image/")
+		// A recording is previewed by playing it, not by printing a megabyte of
+		// compressed bytes. The player is the same one read-aloud uses.
+		val audio = isAudioFile(preview.name, preview.mimeType)
 		// Rendered is the default: the point of saving a note as .md is that it
 		// is readable, not that its asterisks are visible. Source stays one tap
 		// away for the cases where the raw file is what matters (a fence that
@@ -656,7 +659,12 @@ fun FilesScreen(
 							},
 						) { Text(stringResource(R.string.files_open_with_ellipsis)) }
 					}
-					if (image) {
+					if (audio) {
+						AudioPreview(
+							workspaceId = state.workspaceId,
+							relativePath = preview.relativePath,
+						)
+					} else if (image) {
 						PreviewImage(
 							absolutePath = state.absolutePath,
 							relativePath = preview.relativePath,

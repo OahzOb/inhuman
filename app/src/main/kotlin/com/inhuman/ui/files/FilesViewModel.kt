@@ -345,36 +345,37 @@ class FilesViewModel(
 				val ws = workspace() ?: return@launch
 				val entry = _state.value.entries.firstOrNull { it.relativePath == path }
 				val mime = entry?.mimeType ?: "text/plain"
-				val text = withContext(Dispatchers.IO) {
-					val f = (ws.resolve(path) as? SessionWorkspace.Resolution.Ok)?.file ?: return@withContext null
-					if (f.length() > ws.limits.maxReadBytes) return@withContext null
-					runCatching { f.readText() }
-						.onFailure { Diag.w("files", "preview read failed path=$path", it) }
-						.getOrNull()
+				// An audio file is not text: reading up to a megabyte of AAC into
+				// a String produces nothing worth showing and costs a read for
+				// nothing. Its preview is a player, so the text read is skipped.
+				val audio = isAudioFile(path, mime)
+				val text = if (audio) {
+					""
+				} else {
+					withContext(Dispatchers.IO) {
+						val f = (ws.resolve(path) as? SessionWorkspace.Resolution.Ok)?.file
+							?: return@withContext null
+						if (f.length() > ws.limits.maxReadBytes) return@withContext null
+						runCatching { f.readText() }
+							.onFailure { Diag.w("files", "preview read failed path=$path", it) }
+							.getOrNull()
+					}
 				}
-				val editable = text != null &&
+				val editable = !audio &&
+					text != null &&
 					!text.contains('\u0000') &&
 					(mime.startsWith("text/") || isTextExtension(path))
 				_state.value = _state.value.copy(
-					preview = if (text != null) {
-						FilePreview(
-							name = path.substringAfterLast('/'),
-							relativePath = path,
-							text = text,
-							mimeType = mime,
-							editable = editable,
-						)
-					} else {
-						// Not text, or too big. Reported rather than opened as
-						// mojibake, which looks like a corrupt file.
-						FilePreview(
-							name = path.substringAfterLast('/'),
-							relativePath = path,
-							text = context.getString(R.string.files_preview_binary),
-							mimeType = mime,
-							editable = false,
-						)
-					},
+					preview = FilePreview(
+						name = path.substringAfterLast('/'),
+						relativePath = path,
+						// Not text, or too big, is reported rather than opened as
+						// mojibake, which looks like a corrupt file. Audio is
+						// neither: the player below the title is the preview.
+						text = text ?: context.getString(R.string.files_preview_binary),
+						mimeType = mime,
+						editable = editable,
+					),
 				)
 			}
 		}
@@ -592,7 +593,9 @@ class FilesViewModel(
 			} else {
 				"${_state.value.currentPath}/$name"
 			}
-			val outcome = withContext(Dispatchers.IO) { transfer.import(target) { open() } }
+			val outcome = withContext(Dispatchers.IO) {
+				transfer.import(target, maxBytes = ws.limits.maxImportBytes) { open() }
+			}
 			when (outcome) {
 				is WorkspaceTransfer.Outcome.Failed -> {
 					Diag.w("files", "import failed target=$target reason=${outcome.reason}")

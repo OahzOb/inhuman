@@ -36,13 +36,23 @@ data class SharedContent(
  *
  * Deliberately not a catch-all wildcard: an exported catch-all would let any
  * app hand the workspace arbitrary content under any type. The application
- * family is broad because "a file" has no narrower common type, but audio and
- * video are not part of the requested entry.
+ * family is broad because "a file" has no narrower common type.
+ *
+ * Audio is accepted because a recording is the one thing a user most often
+ * shares *into* this app (a voice memo, a class recording) and the workspace
+ * is where the editing tools look for it. Video stays out: no tool consumes it,
+ * the files are an order of magnitude larger, and "one item, copied now" is the
+ * boundary rather than a general media inbox. Accepting audio does not widen
+ * anything else: the item is still read once, copied through
+ * `WorkspaceTransfer` with the import ceiling, and never referenced.
  */
 internal fun isShareableMime(mimeType: String?): Boolean {
 	val mime = mimeType?.substringBefore(';')?.trim()?.lowercase() ?: return false
 	if (mime.isEmpty() || mime == "*/*") return false
-	return mime == "text/plain" || mime.startsWith("image/") || mime.startsWith("application/")
+	return mime == "text/plain" ||
+		mime.startsWith("image/") ||
+		mime.startsWith("application/") ||
+		mime.startsWith("audio/")
 }
 
 /**
@@ -70,6 +80,14 @@ internal fun sharedFileName(
 		"image/heic" -> "heic"
 		"application/pdf" -> "pdf"
 		"application/zip" -> "zip"
+		// An unnamed audio share has to land with an extension the tools will
+		// accept: .bin would be a file nothing can transcribe or play.
+		"audio/mpeg" -> "mp3"
+		"audio/mp4", "audio/x-m4a", "audio/aac" -> "m4a"
+		"audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+		"audio/ogg" -> "ogg"
+		"audio/opus" -> "opus"
+		"audio/flac", "audio/x-flac" -> "flac"
 		else -> "bin"
 	}
 	return "shared.$extension"
@@ -97,7 +115,7 @@ fun sharedContentFrom(context: Context, intent: Intent?): SharedContent? {
  * Copy the shared item into the conversation's workspace root.
  *
  * Returns true on success. The file uses the same `WorkspaceTransfer.import`
- * path as an ordinary import, so the 4 MiB per-file ceiling, total quota, file
+ * path as an ordinary import, so the import ceiling, total quota, file
  * count, free-space reserve and " (2)" collision rule all apply. The URI is
  * read immediately: the share grant is transient, and keeping it for later
  * would be a broken file rather than a copied one.
@@ -126,7 +144,7 @@ suspend fun saveSharedContent(
 			ByteArrayInputStream(content.text.orEmpty().toByteArray(Charsets.UTF_8))
 		}
 	}
-	when (val outcome = transfer.import(name) { opener() }) {
+	when (val outcome = transfer.import(name, maxBytes = workspace.limits.maxImportBytes) { opener() }) {
 		is WorkspaceTransfer.Outcome.Ok -> {
 			Diag.i("share", "saved path=${outcome.relativePath} bytes=${outcome.bytes}")
 			true

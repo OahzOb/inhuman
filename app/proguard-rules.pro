@@ -67,3 +67,14 @@
 -dontwarn okio.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
+
+# --- sherpa-onnx, loaded by reflection --------------------------------------
+# The engine adapter allocates the recognizer without its constructor and
+# hands in the native pointer from the private `newFromFile` method (see
+# SherpaEngine.kt): R8 must not rename or strip the class, its native methods
+# or the fields the adapter writes.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+-dontwarn com.k2fsa.**

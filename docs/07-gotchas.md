@@ -2100,3 +2100,47 @@ staying as history.
     a fresh emulator boot cleared it. When a drive stops typing mid-session,
     check the injection layer before reading the app's code (B41's composer
     check was blocked by exactly this).
+
+### A33. `edit_audio` copies coded packets, so it reports where the cut landed
+
+`edit_audio` writes a new file instead of modifying one, and it never re-encodes:
+PCM WAV is spliced sample-exactly, everything else is a `MediaMuxer` stream copy.
+Two things about that are load-bearing.
+
+**A container cut cannot be sample-exact.** A coded frame is 20-32 ms (an AAC
+frame at 48 kHz is 1024/48000 = 21.3 ms), so the tool snaps each boundary to a
+packet and reports the applied spans and the largest error. Silently moving a
+cut by one frame teaches the model the wrong thing about the file, and a "cut at
+14.0 s" that is really 14.021 s is not a bug worth hiding.
+
+**The next span must start after the last written packet, not after the span's
+nominal end.** The first version advanced the output timeline by
+`end - start` per span. The last packet written for a span starts *before* its
+end, so the next span's first packet was rebased into the past -- and
+`MPEG4Writer` answers a non-increasing timestamp by failing the whole audio
+track (`writeSampleData` then throws, stop() returns -1007, and the file is
+unusable). The fix is to rebase against the last packet actually written plus
+one frame. `AudioRewriteAndroidTest` pins the MP4 and OGG paths on a device; a
+JVM test cannot catch this because the failure lives in the platform muxer.
+
+### A34. This Zipformer pack's `tokens` are vocabulary bytes, and its times come from endpoints
+
+The offline recognizer is a streaming Zipformer CTC with a **byte-level BPE** vocabulary.
+`sherpa-onnx`'s `OnlineRecognizerResult.tokens` for it is vocabulary syntax, not text: the
+first transcript the app produced was a page of `ƌŊōƌĶŋ`, and it looked like an encoding
+bug because it was one. `result.text` is correct. The two cannot be aligned by a fixed
+mapping (the vocabulary symbols are not bytes with a constant offset, and a character can
+span tokens), so the app does **not** use `tokens` at all: it feeds the engine one second
+at a time, closes a segment when `isEndpoint` says speech paused, and uses that segment's
+`result.text` with `SegmentSlicer` spreading its characters over the segment's duration.
+Row times are approximate inside a segment; a cut is expected to snap out of the last
+second with `audio_silences`. If a future pack has textual tokens, replacing the slicer
+with per-token times is an improvement, not a bug fix.
+
+Two smaller traps in the same path. The AAR (2.0.3) exposes **only** `AssetManager`
+constructors, but its JNI has a private `newFromFile(config)`; `SherpaTranscriber` allocates
+the recognizer without its constructor and hands in the pointer, so R8 must keep the
+library whole (`app/proguard-rules.pro`) and an AAR upgrade must re-check that method
+exists. And a pack is verified against hashes compiled into the app, never against the
+manifest inside the zip: the zip comes from a manual download, so its own manifest proves
+nothing.

@@ -8,6 +8,7 @@ import com.inhuman.core.data.BackupRepository
 import com.inhuman.core.files.WorkspaceSelfCheck
 import com.inhuman.diagnostics.AppDiagnostics
 import com.inhuman.sandbox.SandboxRuntime
+import com.inhuman.ui.chat.audio.OfflineAsr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +40,10 @@ class InhumanApp : Application() {
 		AppDiagnostics.install(this)
 		runWorkspaceSelfCheck()
 		runSandboxSelfCheck()
+		// A configuration answer, not a fence: the offline recognition pack is
+		// either imported or it is not, and the two offline-aware tools and the
+		// settings row read this.
+		AppCapabilities.recordOfflineAsr(OfflineAsr.installed(this))
 		// Before any repository opens Room. A staged backup import replaces the
 		// database file, which is only safe while no connection is open.
 		BackupRepository.applyPendingRestore(this)

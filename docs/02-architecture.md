@@ -362,6 +362,28 @@ and prints the **mean brightness** of the frame: `screencap` reports success
 even on an all-black framebuffer, so a sleeping or locked device would otherwise
 pass silently (`tools/build-and-shot.ps1:113-141`).
 
+**The offline speech engine is a local binary, not a dependency.** `tools/fetch-sherpa-aar.ps1`
+downloads the sherpa-onnx AAR, verifies its SHA-256, keeps arm64-v8a only and writes
+`app/libs/sherpa-onnx-2.0.3-arm64.aar` (gitignored). Without it the app builds and runs with
+`BuildConfig.HAS_SHERPA = false` and no offline transcription tools. Run the script (with a
+proxy if needed) before a build that should include the engine; it also drops the Gradle
+configuration cache, because the build branches on the file's presence.
+
+**Instrumented tests on a phone that already has the app installed.** `adb
+install -r` refuses a differently signed build
+(`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), and uninstalling the user's copy would
+delete their data. Build the same app under a second package id instead:
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest -PaudioPocSuffix=1
+# packages become com.inhuman.poc / com.inhuman.poc.test; run with am instrument
+```
+
+The switch is `applicationIdSuffix = '.poc'` behind `project.hasProperty`,
+off by default, so a normal build is untouched. On MIUI the first install of a
+new package still needs the "USB 安装" confirmation; `uiautomator dump` +
+`input tap` on the "继续安装" button is enough when nobody is holding the phone.
+
 Both screen sizes must actually be run — the matrix is in
 [06-agent-loop-ui.md](06-agent-loop-ui.md) § "Window ratios, not just width".
 The phone case is not a smaller copy of the tablet case, and one emulator at a

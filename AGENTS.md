@@ -773,6 +773,26 @@ Rules: `docs/07-gotchas.md` A22, mechanism: `docs/03-ai-provider.md`.
   gitignored scratch session file. Do not commit that file, a cookie, or a
   fixture containing one.
 
+- **The audio tools are local, and they report what they actually did.**
+  `audio_info`, `audio_silences` and `edit_audio` never carry
+  `gatedByMediaConfig`: they spend nothing and reach no network, so a user with
+  no ASR or TTS configured can still trim a recording. `edit_audio` writes a new
+  file (the source is never modified), never re-encodes, and reports the applied
+  spans plus the largest boundary error, because a container cut snaps to a coded
+  frame — see `docs/07-gotchas.md` A33. PCM WAV is sample-exact; MP3 can be read
+  but not written (`MediaMuxer` has no MP3 output, so it is refused rather than
+  silently re-encoded). Output is capped at 64 MiB per call and goes through the
+  ordinary quota and free-space checks via a `.part` file and a rename, and the
+  copy/decode loops check cancellation so "stop" stops instead of finishing the
+  file. The design record, including measured device costs and the parts that are
+  still proposed, is `docs/proposals/audio-editing.md`. The optional on-device recognizer adds
+  `transcribe_segments`: the runtime AAR is **not** in git (tools/fetch-sherpa-aar.ps1 fetches
+  and slims it, so a checkout without it builds with no engine), the 26 MB model pack is
+  imported by the user and checked against hashes compiled into the app, and the tool is
+  absent unless both are present (`ToolCatalog.gatedByOfflineAsr`). The pack loader reaches
+  the AAR's private JNI `newFromFile` by reflection: see `docs/07-gotchas.md` A34 before
+  touching `app/src/sherpa/`, and keep the AAR's classes unshrunk for the same reason.
+
 ---
 
 ## Verification before calling something done

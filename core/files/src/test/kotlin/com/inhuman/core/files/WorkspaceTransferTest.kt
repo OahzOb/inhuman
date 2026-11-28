@@ -59,6 +59,29 @@ class WorkspaceTransferTest {
 	}
 
 	@Test
+	fun `the import ceiling is larger than the write ceiling`() {
+		// The two are separate on purpose: 4 MiB is what the model may write in
+		// one go, while a recording the user hands in is a different actor and
+		// a different size class. Sharing one number is what made a ten-minute
+		// voice memo un-importable.
+		val limits = WorkspaceLimits(maxWriteBytes = 4, maxImportBytes = 8)
+		val ws = openWorkspace(limits)
+		val transfer = transfer(ws)
+
+		assertTrue(
+			"the user's import ceiling is the one the import path passes",
+			transfer.import("memo.m4a", maxBytes = ws.limits.maxImportBytes) { bytes(5) }
+				is WorkspaceTransfer.Outcome.Ok,
+		)
+		assertTrue(
+			"the import ceiling still refuses something larger",
+			transfer.import("too-big.m4a", maxBytes = ws.limits.maxImportBytes) { bytes(9) }
+				is WorkspaceTransfer.Outcome.Failed,
+		)
+		assertEquals(64L shl 20, WorkspaceLimits().maxImportBytes)
+	}
+
+	@Test
 	fun `a failed import does not delete the file that was already there`() {
 		val ws = openWorkspace()
 		val transfer = transfer(ws)

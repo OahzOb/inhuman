@@ -80,6 +80,7 @@ internal fun conversationToolPlan(
 		includeDownload = downloadEnabled,
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
+		includeOfflineAsr = AppCapabilities.offlineAsrReady,
 		includePdfVision = true,
 		mediaConfigured = mediaConfigured,
 	)

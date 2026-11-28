@@ -689,6 +689,32 @@ the user can act on. `ToolCatalogMediaConfigTest` and `MediaAvailabilityTest`
 pin both halves -- the mismatch hides a working tool or offers an inert one, and
 neither shows up as a failure anywhere else.
 
+**The local audio tools are deliberately not media tools.** `audio_info`,
+`audio_silences` and `edit_audio` are ordinary workspace-bound tools: no key, no
+endpoint, no network, no bill, so they carry neither `gatedByMediaConfig` nor the
+`PAID` badge and they are registered whenever the workspace exists (a failed
+fence check removes them with every other workspace tool). `audio_info` copies
+its metadata out of `MediaExtractor` (or `Wav.facts` for PCM), `audio_silences`
+decodes once and reduces it to one RMS value per 20 ms -- the levels, not the
+samples, are what it keeps, so a one-hour file does not become 300 MB of PCM --
+and `edit_audio` copies coded packets: PCM WAV is spliced sample-exactly, while
+MP4/M4A and OGG/Opus cut on coded-frame boundaries and report the applied spans
+plus the largest error. MP3 input is readable but not writable: `MediaMuxer` has
+no MP3 output, so the tool refuses rather than silently re-encoding it.
+`docs/proposals/audio-editing.md` is the design record, including the measured
+costs and the parts that are still proposed (transcript-guided and off-device
+transcription).
+
+**A third way to transcribe is local.** `transcribe_segments` is not a media tool either: it
+runs the optional downloaded pack on the phone, so it is free and offline and returns numbered
+lines with times (which is what a cut needs). It is gated by `gatedByOfflineAsr`: absent from
+every picker until the build carries the runtime and the user has imported a verified pack,
+with `visible(includeOfflineAsr = ...)` as the one switch, and the gap report keeps naming it
+as "needs configuration" because the user can fix it in Settings. The engine's own endpoint
+detection supplies the segment times; `tokens` from this byte-level BPE model is vocabulary
+syntax rather than text, which is why the adapter uses `result.text` and a proportional slicer
+instead of per-token times (`docs/07-gotchas.md` A34).
+
 **Speech and transcription have two service families.** The DeepSeek profile
 kind advertises `Speech` as well as `Chat`, so `Assistant` mode on a DeepSeek
 profile and `Provider` mode on a DeepSeek profile resolve those two tools to
