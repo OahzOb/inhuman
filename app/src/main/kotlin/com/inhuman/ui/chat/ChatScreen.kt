@@ -4795,7 +4795,17 @@ private fun WorkspaceSwitchDialog(
 		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 			if (ui.pendingTarget == null) {
 				Text(
-					text = stringResource(R.string.chat_workspace_switch_note),
+					text = stringResource(
+						// A conversation with no messages drops its pinned block
+						// on the switch, so the new workspace's AGENTS.md is read
+						// with the first message. Saying "not read automatically"
+						// there would be exactly wrong.
+						if (ui.untouched) {
+							R.string.chat_workspace_switch_note_empty
+						} else {
+							R.string.chat_workspace_switch_note
+						},
+					),
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)

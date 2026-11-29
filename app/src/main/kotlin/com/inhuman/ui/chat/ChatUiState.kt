@@ -455,6 +455,11 @@ data class WorkspaceTarget(
  * workspace is a non-empty temporary one: leaving it needs a decision (keep it
  * as a permanent workspace, or delete it) before the switch may run. The counts
  * are measured before the question is asked, because they are part of it.
+ *
+ * [untouched] means the conversation has no messages yet. It changes what the
+ * switch does to the pinned `AGENTS.md` block (the new workspace's file is read
+ * on the first message instead of keeping the old block), so the sheet's note
+ * has to say which of the two rules applies rather than describing only one.
  */
 data class WorkspaceSwitchUi(
 	val currentId: String,
@@ -463,6 +468,8 @@ data class WorkspaceSwitchUi(
 	val pendingTarget: WorkspaceTarget? = null,
 	val pendingFiles: Int = 0,
 	val pendingBytes: Long = 0,
+	/** True when the conversation has never sent a message. */
+	val untouched: Boolean = false,
 	/** True while the repository work runs; the sheet stops accepting taps. */
 	val busy: Boolean = false,
 	val error: String? = null,

@@ -362,10 +362,17 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   still exists are kept -- inert while the conversation is elsewhere, usable again
   after switching back. `SnapshotStore.restore` and the rewind gate both compare
   that tag: a restore would replace the whole workspace tree with the old folder's.
-  Staged attachments are cancelled, and `workspaceInstructions` is not re-read (the
-  pinned block describes the old folder; the chat menu's reload is the separate
-  action). A role-play scene has no switch entry and no workspace surface at all.
-  `docs/07-gotchas.md` A35, design: `docs/proposals/workspace-switch.md`.
+  Staged attachments are cancelled. `workspaceInstructions` is kept for a
+  conversation that has already had a turn (the pinned block describes that
+  transcript; the chat menu's reload is the separate action) and **dropped for one
+  with no messages**, in the same UPDATE as the pointer, so its first request pins
+  the new workspace's `AGENTS.md` -- the switch itself never reads or pins the
+  file. A conversation with no messages is also **deleted when it is left**
+  (`ConversationRepository.deleteIfUntouched`): the row and its empty temporary
+  workspace go, but a role-play scene and a conversation whose temporary workspace
+  holds files are kept, and the caller must refuse while a turn is streaming or
+  queued. A role-play scene has no switch entry and no workspace surface at all.
+  `docs/07-gotchas.md` A35/A36, design: `docs/proposals/workspace-switch.md`.
 - **Follow-ups are `suggest_replies`, a tool that ends its own turn.** The tool
   is in the main turn's tool set, `paid = true`, and `endsTurn = true`: the
   engine executes it, persists the result and stops, so the turn does not spend

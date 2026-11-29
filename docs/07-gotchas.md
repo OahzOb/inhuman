@@ -2181,16 +2181,57 @@ safety property:
    and become rewind points again after switching back.
 
 The rest of the contract, each of which a "simplification" would break: staged
-attachments are cancelled (they are relative paths inside the workspace being
-left); `conversations.workspaceInstructions` is **not** re-read (the pinned block
-belongs to the conversation, not to the workspace it currently points at, so it
-keeps describing the old folder; reloading it is the chat menu's separate
-action); a scene has no switch entry and no workspace surface; and a temporary
-workspace whose owner no longer points at it counts as stale, which is how a
-half-done switch converges on the next launch.
+attachments are cancelled **and their copies deleted** (dropping the chips alone
+would leave pictures no message refers to in a workspace that stays), except when
+the user chose **Keep** -- that answer asks to save the folder's contents, so the
+copy stays as an ordinary file; `conversations.workspaceInstructions` is **kept for a conversation that
+has had a turn** (the pinned block belongs to that transcript and its cache
+prefix, so it keeps describing the old folder; reloading it is the chat menu's
+separate action) and **dropped for one with no messages**, in the same UPDATE as
+the pointer -- that is the only case where the block can only describe the folder
+being left, and the first request then pins the new one; a scene has no switch
+entry and no workspace surface; and a temporary workspace whose owner no longer
+points at it counts as stale, which is how a half-done switch converges on the
+next launch.
 
 The tag rewrite flushed out a Windows trap in the same store: `writeAtomically`
 used `File.renameTo`, which **fails when the target already exists** on Windows, so
 a second write to the same path reported "could not create a rollback snapshot".
 It now uses `Files.move(..., REPLACE_EXISTING, ATOMIC_MOVE)` with a plain-replace
 fallback.
+
+### A36. An untouched conversation deletes itself when it is left, with its empty temporary workspace
+
+Creating a conversation opens it, and Back used to leave the row and its temporary
+workspace behind: every "New conversation" that was closed without typing became a
+blank row in the list and an empty directory on disk. `ChatViewModel.discardIfUntouched`
+is now called from every path that really leaves the chat -- the screen's Back, the
+system Back handler, opening another conversation, and a notification deep link --
+and `ConversationRepository.deleteIfUntouched` decides. Four rules, each of which
+an "obvious" simplification gets wrong:
+
+- **No messages at all**, checked in the repository rather than from the caller's
+  state. A view model that has just been left may not have loaded the transcript
+  yet, and an empty in-memory list is not evidence of an empty row. The count is
+  the only test there is: a conversation whose only turn was rewound to nothing
+  also counts as untouched, and what that removes is an empty transcript.
+- **A role-play scene is kept** even with no messages. A scene is created content
+  (card, title, frozen persona) and may legitimately have no greeting row; it is
+  not a blank conversation.
+- **A temporary workspace with files is kept.** Files can be imported through the
+  Files screen without a message being sent; an automatic delete is the one delete
+  nobody confirms, and taking those files is the one irreversible outcome it must
+  not produce. A permanent workspace is never deleted, so its files are safe and
+  only the empty conversation row goes.
+- **The caller's guards are part of the rule.** `isStreaming`, `isCompacting`, a
+  non-empty queue and a non-empty composer draft all refuse the delete:
+  `startSend` sets `isStreaming` before the user row is persisted, so without the
+  first three Send-then-Back could delete a turn in flight, and the draft is
+  memory-only (the composer has no stored copy), so deleting the row on the way
+  out would throw away text the user typed without ever asking. The hook is the
+  navigation action, never a composition `DisposableEffect`: a rotation disposes
+  the screen without leaving the conversation, and the view model (and a running
+  turn) must survive it.
+
+Deleting the conversation goes through the ordinary `delete`, so the files-before-rows
+order, the permanent-workspace rule and the startup sweep all still apply.

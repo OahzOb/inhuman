@@ -211,6 +211,23 @@ class FilesViewModel(
 		val id = conversationId?.let { id ->
 			withContext(Dispatchers.IO) { repository.conversation(id)?.entity?.workspaceId }
 		} ?: workspaceId ?: return null
+		// The conversation moved while this screen's view model was alive. The
+		// current folder and every cached listing belong to the workspace being
+		// left: open at the new root instead of at a path that may not exist
+		// there (or, worse, listing the old folder's rows under the new header
+		// while the new tree is walked). This is the Files half of the same rule
+		// that clears the pinned `AGENTS.md` block for an untouched switch.
+		if (conversationId != null && workspaceId != null && id != workspaceId) {
+			entryCache.clear()
+			_state.value = _state.value.copy(
+				currentPath = "",
+				entries = emptyList(),
+				// Built from the old id until refresh() sets it again; a stale
+				// document URI would point a "play/open" action at the folder
+				// the conversation has left.
+				workspaceId = null,
+			)
+		}
 		workspaceId = id
 		return repository.workspace(id)
 	}
@@ -241,6 +258,13 @@ class FilesViewModel(
 
 	fun refresh() {
 		viewModelScope.launch {
+			// Resolve first: resolving may discover that the conversation has
+			// been moved to another workspace, which resets the path and the
+			// cached listings to the new root. Reading the path before that
+			// would walk the old folder and then discard the result because the
+			// path no longer matches.
+			val ws = workspace()
+			val id = workspaceId
 			// A path seen before shows its last listing while the disk is
 			// walked again; only a first visit loads into the spinner. The
 			// unconditional `loading = true` here is what made every revisit
@@ -251,8 +275,6 @@ class FilesViewModel(
 			} ?: run {
 				_state.value = _state.value.copy(loading = true, error = null)
 			}
-			val ws = workspace()
-			val id = workspaceId
 			if (ws == null || id == null) {
 				Diag.w("files", "refresh: workspace not found")
 				_state.value = _state.value.copy(

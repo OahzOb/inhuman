@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -443,6 +444,9 @@ class ConversationRepositoryTest {
 	fun `a switch tags the old snapshots instead of dropping them, and they stay inert`() = runBlocking {
 		val conversation = repository.create(title = "Snapshots")
 		val target = repository.createWorkspace("Project")
+		// A conversation with a turn: its pinned block describes that turn, so
+		// a switch must not drop it (the empty case is the next test).
+		repository.appendMessage(message("snap-user", conversation.id, null, "user", "hello", 1L), null)
 		val turn = "turn-1"
 		assertTrue(repository.captureStartCheckpoint(conversation, turn))
 		val turnDir = SnapshotStore.turnDir(paths.rollbackDir(conversation.id), turn)
@@ -472,6 +476,28 @@ class ConversationRepositoryTest {
 		assertFalse(repository.hasStartCheckpoint(conversation.id, turn))
 		repository.switchWorkspace(moved, conversation.workspaceId, null)
 		assertTrue(repository.hasStartCheckpoint(conversation.id, turn))
+	}
+
+	@Test
+	fun `a switch drops the pinned block of a conversation that never sent`() = runBlocking {
+		val conversation = repository.create(title = "Blank")
+		val target = repository.createWorkspace("Project")
+		// What a rewind to empty, or a manual reload, leaves on a row with no
+		// messages: a block describing a transcript that no longer exists.
+		repository.setWorkspaceInstructions(conversation.id, "rules for the old folder")
+
+		val result = repository.switchWorkspace(
+			conversation,
+			target.id,
+			ConversationRepository.LeaveWorkspace.Delete,
+		)
+
+		assertEquals(target.id, result?.workspace?.id)
+		val moved = repository.conversationEntity(conversation.id)!!
+		assertEquals(target.id, moved.workspaceId)
+		// Dropped in the same UPDATE as the pointer, so the first request reads
+		// the new workspace's AGENTS.md instead of the old folder's rules.
+		assertNull(moved.workspaceInstructions)
 	}
 
 	@Test
@@ -530,6 +556,72 @@ class ConversationRepositoryTest {
 		)
 		assertEquals(before?.workspaceId, repository.conversationEntity(conversation.id)?.workspaceId)
 		assertTrue(paths.workspaceDir(conversation.workspaceId).exists())
+	}
+
+	@Test
+	fun `an untouched conversation is deleted when it is abandoned`() = runBlocking {
+		val conversation = repository.create(title = "Blank")
+		val workspace = conversation.workspaceId
+
+		assertTrue(repository.deleteIfUntouched(conversation.id))
+
+		assertNull(repository.conversationEntity(conversation.id))
+		assertNull(repository.workspaceRecord(workspace))
+		assertFalse(paths.workspaceDir(workspace).exists())
+	}
+
+	@Test
+	fun `a conversation with a message is not abandoned`() = runBlocking {
+		val conversation = repository.create(title = "Used")
+		repository.appendMessage(
+			message("used-user", conversation.id, null, "user", "hello", 1L),
+			null,
+		)
+
+		assertFalse(repository.deleteIfUntouched(conversation.id))
+		assertNotNull(repository.conversationEntity(conversation.id))
+	}
+
+	@Test
+	fun `an untouched conversation with files in its temporary workspace is kept`() = runBlocking {
+		val conversation = repository.create(title = "Imported")
+		val file = File(paths.workspaceDir(conversation.workspaceId), "notes.txt")
+		file.writeText("the user put this here")
+
+		// Files can arrive through the Files screen without a message being
+		// sent; an automatic delete must not take them.
+		assertFalse(repository.deleteIfUntouched(conversation.id))
+		assertNotNull(repository.conversationEntity(conversation.id))
+		assertEquals("the user put this here", file.readText())
+	}
+
+	@Test
+	fun `a scene with no messages is not abandoned`() = runBlocking {
+		// A scene is created content, not a blank conversation: it may have no
+		// greeting at all and must still be there when the user comes back.
+		val conversation = repository.create(
+			title = "Scene",
+			sceneJson = """{"setting":"a drowned library"}""",
+			rpSnapshotJson =
+				"""{"systemPrompt":"You are the Archivist.","characterName":"Archivist","card":"{}"}""",
+		)
+
+		assertFalse(repository.deleteIfUntouched(conversation.id))
+		assertNotNull(repository.conversationEntity(conversation.id))
+	}
+
+	@Test
+	fun `an untouched conversation in a permanent workspace leaves the workspace alone`() = runBlocking {
+		val workspace = repository.createWorkspace("Project")
+		val material = File(paths.workspaceDir(workspace.id), "material.txt")
+		material.writeText("stays")
+		val conversation = repository.create(title = "Blank", workspaceId = workspace.id)
+
+		assertTrue(repository.deleteIfUntouched(conversation.id))
+
+		assertNull(repository.conversationEntity(conversation.id))
+		assertNotNull(repository.workspaceRecord(workspace.id))
+		assertEquals("stays", material.readText())
 	}
 
 	@Test

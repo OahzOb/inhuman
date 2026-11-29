@@ -4371,12 +4371,24 @@ class ChatViewModel(
 						isWorkshop = workspace.kind == WorkspaceKinds.WORKSHOP,
 					)
 				}
+			// The row is the authority: the screen's list is empty while it is
+			// still loading, and the note has to describe what the switch will
+			// actually do with the pinned block, not what the screen happens to
+			// hold.
+			val untouched = runCatching {
+				withContext(Dispatchers.IO) { repository.messageCount(conversationId) == 0 }
+			}.getOrDefault(false)
 			_state.update { current ->
 				current.copy(
 					workspaceSwitch = WorkspaceSwitchUi(
 						currentId = current.workspaceId.orEmpty(),
 						currentIsPermanent = current.workspaceIsPermanent,
 						targets = targets,
+						// An untouched conversation loses its pinned block on
+						// the switch, so the sheet has to say so instead of
+						// promising that the new workspace's AGENTS.md is
+						// ignored.
+						untouched = untouched,
 					),
 				)
 			}
@@ -4479,6 +4491,10 @@ class ChatViewModel(
 	private fun performWorkspaceSwitch(target: WorkspaceTarget, leave: LeaveWorkspace?) {
 		val entity = conversation ?: return
 		if (_state.value.isStreaming) return
+		// Captured before the switch: these are the copies to delete once the
+		// conversation has actually moved. A failed switch leaves both the chips
+		// and the files alone.
+		val staged = _state.value.pendingAttachments
 		_state.update { current ->
 			current.workspaceSwitch?.let {
 				current.copy(workspaceSwitch = it.copy(busy = true, error = null))
@@ -4506,6 +4522,14 @@ class ChatViewModel(
 				return@launch
 			}
 			conversation = repository.conversationEntity(conversationId) ?: conversation
+			// "Cancels staged images" is the chip's ×, not just dropping the
+			// chips: the copies are still in the workspace being left, and a
+			// permanent one would keep pictures no message refers to. The
+			// exception is `Keep`: that answer asks to save the folder's
+			// contents, and the staged copy is one of them.
+			if (leave !is LeaveWorkspace.Keep) {
+				discardStagedFiles(entity.workspaceId, staged)
+			}
 			_state.update {
 				it.copy(
 					workspaceSwitch = null,
@@ -4522,6 +4546,102 @@ class ChatViewModel(
 			)
 			if (switched.cleanupPending) {
 				_state.update { it.copy(error = context.getString(R.string.chat_workspace_switch_cleanup)) }
+			}
+		}
+	}
+
+	/**
+	 * Delete the workspace copies of staged images a switch is cancelling.
+	 *
+	 * The switch note promises the images are cancelled, and the composer's × is
+	 * the same gesture: it removes the file too. Clearing only the chips left
+	 * them in `attachments/` of a workspace that stays -- unreferenced bytes that
+	 * count against the quota and look like something the user kept. The old
+	 * workspace row is checked first so a temporary workspace the switch deleted
+	 * is not recreated by `repository.workspace` (opening one creates its
+	 * directory).
+	 *
+	 * Not called for [LeaveWorkspace.Keep]: that answer is the user asking to
+	 * keep the folder's contents, and the staged copy is one of them. It stays
+	 * there as an ordinary file, no longer a chip.
+	 */
+	private suspend fun discardStagedFiles(
+		workspaceId: String,
+		attachments: List<PendingAttachment>,
+	) {
+		if (attachments.isEmpty()) return
+		withContext(Dispatchers.IO) {
+			if (repository.workspaceRecord(workspaceId) == null) return@withContext
+			val workspace = runCatching { repository.workspace(workspaceId) }.getOrNull()
+				?: return@withContext
+			for (attachment in attachments) {
+				runCatching {
+					(workspace.resolve(attachment.relativePath) as? SessionWorkspace.Resolution.Ok)
+						?.file?.delete()
+				}.onFailure {
+					Diag.w(
+						"attach",
+						"discard staged failed path=${attachment.relativePath}",
+						it,
+					)
+				}
+			}
+		}
+	}
+
+	/**
+	 * Delete this conversation if the user is leaving it without ever writing.
+	 *
+	 * Called by the host from every path that actually leaves the chat -- the
+	 * screen's Back, the system Back, opening another conversation, and a
+	 * notification deep link -- and deliberately **not** from a composition
+	 * dispose: a rotation disposes the screen without leaving the conversation,
+	 * and the view model (with a turn that may still be running) survives it.
+	 *
+	 * The guards here are the view model's half of the rule. A send sets
+	 * `isStreaming` before its user row is persisted, so without them a user who
+	 * taps Send and immediately leaves could have the conversation deleted while
+	 * the row was still being written. A typed-but-unsent draft is the other
+	 * half: the composer is memory-only, so deleting the row on the way out
+	 * would throw the text away without ever having asked. The repository's
+	 * [com.inhuman.core.data.ConversationRepository.deleteIfUntouched] reads the
+	 * rows for the rest: messages, role-play, and the files a temporary
+	 * workspace may hold.
+	 */
+	fun discardIfUntouched() {
+		val state = _state.value
+		if (state.isStreaming || state.isCompacting) return
+		if (state.queued.isNotEmpty()) return
+		// Text in the composer is user content, not a blank conversation. The
+		// draft lives only in this view model, which outlives the screen, so
+		// keeping the row keeps the draft while the activity lives.
+		if (state.input.isNotBlank()) return
+		// A loaded transcript is the cheap refusal; an empty one may only mean
+		// the load has not finished, and the repository decides that case.
+		if (state.messages.isNotEmpty()) return
+		viewModelScope.launch {
+			// Not cancellable: backing out of the chat and immediately finishing
+			// the activity clears this view model, and a delete torn in half
+			// between its file work and its rows would leave a conversation
+			// pointing at a directory that is gone. The repository's order
+			// already converges on a retry; this keeps it from needing one.
+			val deleted = withContext(NonCancellable + Dispatchers.IO) {
+				runCatching { repository.deleteIfUntouched(conversationId) }
+					.onFailure {
+						Diag.w(
+							"conv",
+							"abandoned delete failed conv=${Diag.shortId(conversationId)}",
+							it,
+						)
+					}
+					.getOrDefault(false)
+			}
+			if (deleted) {
+				Diag.i(
+					"conv",
+					"deleted untouched conv=${Diag.shortId(conversationId)} " +
+						"workspace=${Diag.shortId(workspaceId)}",
+				)
 			}
 		}
 	}

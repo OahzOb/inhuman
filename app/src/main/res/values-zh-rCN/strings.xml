@@ -985,7 +985,8 @@
 	<string name="chat_workspace_switch">切换工作区…</string>
 	<string name="chat_workspace_switch_detail">当前：%1$s</string>
 	<string name="chat_workspace_switch_title">切换工作区</string>
-	<string name="chat_workspace_switch_note">切换会清掉这段对话的回滚点，并取消暂存的图片；新工作区的 AGENTS.md 不会自动读入。</string>
+	<string name="chat_workspace_switch_note">切换会取消暂存的图片，并让之前的回滚点在切回来之前不可用；这段对话继续使用已固定的 AGENTS.md。</string>
+	<string name="chat_workspace_switch_note_empty">切换会取消暂存的图片。这段对话还没有消息，新工作区的 AGENTS.md 会在第一条消息时重新读入。</string>
 	<string name="chat_workspace_switch_new_temp">新建临时工作区</string>
 	<string name="chat_workspace_switch_empty">还没有永久工作区。</string>
 	<string name="chat_workspace_switch_failed">切换工作区失败</string>

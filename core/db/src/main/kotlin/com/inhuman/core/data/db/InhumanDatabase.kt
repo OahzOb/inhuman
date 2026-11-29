@@ -167,9 +167,25 @@ interface ConversationDao {
 	 * around it -- the row must move before the old temporary workspace is
 	 * deleted, or a failure would leave the conversation pointing at a directory
 	 * that is already gone.
+	 *
+	 * [dropInstructions] clears `workspaceInstructions` in the same statement.
+	 * It is used for a conversation that has no messages, which has never had a
+	 * system message to keep stable and whose pinned block can only describe a
+	 * workspace it is leaving. A second UPDATE would leave a window in which the
+	 * row points at the new workspace while the old block still says the old
+	 * folder's rules, and a process death there would make that permanent.
 	 */
-	@Query("UPDATE conversations SET workspaceId = :workspaceId, updatedAt = :now WHERE id = :id")
-	suspend fun setWorkspace(id: String, workspaceId: String, now: Long)
+	@Query(
+		"UPDATE conversations SET workspaceId = :workspaceId, updatedAt = :now, " +
+			"workspaceInstructions = CASE WHEN :dropInstructions THEN NULL " +
+			"ELSE workspaceInstructions END WHERE id = :id",
+	)
+	suspend fun setWorkspace(
+		id: String,
+		workspaceId: String,
+		now: Long,
+		dropInstructions: Boolean,
+	)
 
 	@Query("UPDATE conversations SET pinned = :pinned WHERE id = :id")
 	suspend fun setPinned(id: String, pinned: Boolean)

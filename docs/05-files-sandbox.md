@@ -38,10 +38,14 @@ workspace it was captured in** before the row moves: a point from another
 workspace is not offered here (a restore would replace this workspace's tree
 with the old folder's), stays on disk, and becomes usable again if the
 conversation switches back. Deleting the old temporary workspace deletes its
-tagged points with it. Staged attachments are cancelled, and the switch
-deliberately does not re-read the new workspace's root `AGENTS.md` -- the
-pinned block stays the one the conversation started with. Role-play scenes
-have no switch entry and no workspace surface at all.
+tagged points with it. Staged attachments are cancelled, and the switch leaves
+the pinned `AGENTS.md` block alone **only for a conversation that has already had
+a turn**: that text belongs to the transcript and its cache prefix. A
+conversation with no messages has never pinned one for a request, so any block it
+carries is dropped with the pointer and its first request reads the new
+workspace's root `AGENTS.md` (the pin is taken then, never by the switch). A
+brand-new conversation that is left untouched is deleted rather than kept as an
+empty row. Role-play scenes have no switch entry and no workspace surface at all.
 
 The absolute directory is shown in Files → Workspace location and on the
 Workspace detail screen, with a copy action. **Open in Files app** opens the
@@ -276,7 +280,10 @@ the file, renders the block and stores it in
 `conversations.workspaceInstructions`; the system message (`docs/06`) then uses
 the stored string, never a fresh read. Editing the file therefore does not
 change an existing conversation -- new conversations pin the current version,
-and the chat menu's **Reload AGENTS.md** replaces the pin deliberately.
+and the chat menu's **Reload AGENTS.md** replaces the pin deliberately. The pin
+is only taken by a request: a conversation that still has no messages has none,
+and switching its workspace drops any stale block it was carrying so the first
+message reads the new folder (a conversation with a turn keeps its block).
 
 Only the root name matches; `docs/AGENTS.md` is an ordinary file. The read goes
 through `SessionWorkspace.resolve`, so a symlink is refused like any other agent

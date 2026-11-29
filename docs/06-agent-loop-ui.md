@@ -1018,6 +1018,14 @@ system message, so the next request is one deliberate cold start
 ([03-ai-provider.md](03-ai-provider.md)); an edit alone now costs nothing in the
 conversation where it was made, and a new conversation is cold anyway.
 
+**A workspace switch does not re-read the block** ([05-files-sandbox.md](05-files-sandbox.md),
+[07-gotchas.md](07-gotchas.md) A35): a conversation with a turn keeps the text it
+pinned, because that text describes its transcript and its cache prefix. A
+conversation with **no messages** is the exception: it has never pinned one for a
+request, so the switch clears the row (`workspaceInstructions` is dropped in the
+same UPDATE as `workspaceId`) and the first message pins the new workspace's
+file. The switch itself never writes a pin.
+
 ### Workshop context
 
 A non-scene conversation in the built-in workshop gets one more system
@@ -1638,12 +1646,16 @@ that used to hardcode `Database.DEFAULT_AGENT_ID` now read `defaultAgent()`.
 
 Settings → **13 / Startup** (off by default) makes a cold start open a
 conversation with the default assistant instead of the list. The launch reopens
-the newest conversation when it is still blank and belongs to that assistant
-(`NewConversation.reuse`) and otherwise creates one; a notification, a share or
-a sign-in callback keeps its own destination and never creates a conversation
-first. The launch waits for the startup workspace sweep (`startupSweep`),
-because the sweep decides which directories are orphans from a snapshot of the
-tables taken before the new workspace row exists.
+the newest conversation when it is still blank, belongs to that assistant, is
+**not a scene** and owns a **temporary workspace** (`NewConversation.reuse`), and
+otherwise creates one. Those last two checks are not decoration: a scene whose
+card has no greeting is also "blank", and a blank conversation in a permanent
+workspace would start the launch in that workspace -- the workshop included --
+instead of a fresh scratch folder. A notification, a share or a sign-in callback
+keeps its own destination and never creates a conversation first. The launch
+waits for the startup workspace sweep (`startupSweep`), because the sweep decides
+which directories are orphans from a snapshot of the tables taken before the new
+workspace row exists.
 
 Deleting a conversation asks first, and the **file count is fetched before the
 question is shown** (`ConversationsViewModel.kt:118`, read at

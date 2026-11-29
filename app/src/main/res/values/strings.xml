@@ -1006,7 +1006,8 @@
 	<string name="chat_workspace_switch">Switch workspace…</string>
 	<string name="chat_workspace_switch_detail">Currently %1$s</string>
 	<string name="chat_workspace_switch_title">Switch workspace</string>
-	<string name="chat_workspace_switch_note">Switching clears this conversation\'s rewind points and cancels staged images; the new workspace\'s AGENTS.md is not read automatically.</string>
+	<string name="chat_workspace_switch_note">Switching cancels staged images and puts earlier rewind points on hold until you switch back; this conversation keeps its pinned AGENTS.md.</string>
+	<string name="chat_workspace_switch_note_empty">Switching cancels staged images. This conversation has no messages yet, so the new workspace\'s AGENTS.md is read in with your first message.</string>
 	<string name="chat_workspace_switch_new_temp">New temporary workspace</string>
 	<string name="chat_workspace_switch_empty">No permanent workspaces yet.</string>
 	<string name="chat_workspace_switch_failed">Could not switch workspace</string>

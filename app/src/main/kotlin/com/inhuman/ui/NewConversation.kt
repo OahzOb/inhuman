@@ -41,14 +41,33 @@ object NewConversation {
 	 * same assistant keeps at most one such row; reopening one the user made
 	 * deliberately is harmless, because they would have started typing in it.
 	 *
+	 * ## What "blank" has to mean
+	 *
+	 * "No messages" is necessary but not sufficient, and each of the other two
+	 * checks is a case that was found the hard way:
+	 *
+	 * - **[Candidate.isScene]**. A scene normally starts with a greeting row, but
+	 *   a card may have no greeting at all, and reopening a story as the app's
+	 *   "new conversation" is not a blank chat -- the persona, title and frozen
+	 *   card are content.
+	 * - **[Candidate.isTemporaryWorkspace]**. A blank conversation can live in a
+	 *   permanent workspace (created from the workspace screen, left behind by a
+	 *   killed process before it could be swept). Reusing it would silently start
+	 *   the launch in that workspace -- the workshop included -- instead of the
+	 *   fresh temporary one a new conversation means.
+	 *
 	 * [candidates] is newest first, and [Candidate.hasMessages] is answered from
-	 * the message table rather than from the row: a role-play scene starts with
-	 * a greeting message and is therefore not blank.
+	 * the message table rather than from the row.
 	 */
 	fun reuse(candidates: List<Candidate>, defaultAgentId: String?): String? {
 		if (defaultAgentId == null) return null
 		return candidates
-			.firstOrNull { !it.hasMessages && it.agentId == defaultAgentId }
+			.firstOrNull {
+				!it.hasMessages &&
+					!it.isScene &&
+					it.isTemporaryWorkspace &&
+					it.agentId == defaultAgentId
+			}
 			?.id
 	}
 
@@ -57,5 +76,9 @@ object NewConversation {
 		val id: String,
 		val agentId: String?,
 		val hasMessages: Boolean,
+		/** True for a scene or a conversation carrying a frozen scene persona. */
+		val isScene: Boolean = false,
+		/** True when the conversation owns its temporary workspace. */
+		val isTemporaryWorkspace: Boolean = false,
 	)
 }

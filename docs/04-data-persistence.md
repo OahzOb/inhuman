@@ -347,8 +347,12 @@ workspace being left, the row moves, then the old temporary workspace is promote
 or deleted (its tagged turns go with it). `turn/meta.json` carries that
 `workspace` tag: a checkpoint from another workspace is not offered and
 `SnapshotStore.restore` refuses it, while switching back makes it usable again.
-`workspaceInstructions` is deliberately not touched: the pinned `AGENTS.md` block
-belongs to the conversation, not to the workspace it currently points at.
+`workspaceInstructions` is kept for a conversation that already had a turn: the
+pinned `AGENTS.md` block belongs to the transcript, not to the workspace it
+currently points at. A conversation with **no messages** is the exception: the
+block is cleared in the same UPDATE as the pointer, because it can only describe
+a folder the conversation is leaving and there is no system message to keep
+stable; the first request then pins the new workspace's file.
 
 The lifetime rule is in the row, not the directory:
 

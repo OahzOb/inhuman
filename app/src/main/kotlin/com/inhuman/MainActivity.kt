@@ -348,9 +348,22 @@ private fun InhumanRoot(
 	/** A proposed `AGENTS.md` waiting for the Files screen. Same one-shot rule. */
 	var pendingInstructionEdit by remember { mutableStateOf<InstructionEditRequest?>(null) }
 
+	// Called when the chat screen is really being left. The chat branch assigns
+	// it; the system Back handler and the deep-link effect are composed before
+	// that branch and cannot close over its view model. It is not a
+	// `DisposableEffect`: a rotation disposes the screen but does not leave the
+	// conversation, and the view model (and a running turn) must survive it.
+	var chatLeave: () -> Unit by remember { mutableStateOf({}) }
+
 	val pendingConversation = deepLinkedConversation
 	LaunchedEffect(pendingConversation) {
 		if (pendingConversation != null) {
+			// A deep link that replaces an open chat leaves that conversation
+			// behind exactly like Back does, so an untouched one is discarded
+			// here too.
+			if (openConversationId != null && openConversationId != pendingConversation) {
+				chatLeave()
+			}
 			showSettings = false
 			showAgents = false
 			showFiles = false
@@ -543,6 +556,7 @@ private fun InhumanRoot(
 			showAgents -> showAgents = false
 			showSettings -> showSettings = false
 			openConversationId != null -> {
+				chatLeave()
 				openConversationId = null
 				val origin = chatOriginWorkspaceId
 				chatOriginWorkspaceId = null
@@ -749,11 +763,17 @@ private fun InhumanRoot(
 				}
 			}
 			val vm: ChatViewModel = viewModel(key = "chat-$id", factory = factory)
+			// The real "leaving this conversation" hook. Back below, the system
+			// Back handler, the deep link and `onOpenConversation` all use it;
+			// an untouched conversation is deleted by it (see
+			// `ChatViewModel.discardIfUntouched`).
+			chatLeave = { vm.discardIfUntouched() }
 			ChatScreen(
 				viewModel = vm,
 				focusMessageId = chatFocusMessageId,
 				onFocusConsumed = { chatFocusMessageId = null },
 				onBack = {
+					vm.discardIfUntouched()
 					openConversationId = null
 					chatFocusMessageId = null
 					val origin = chatOriginWorkspaceId
@@ -769,6 +789,9 @@ private fun InhumanRoot(
 				onOpenSettings = { showSettings = true },
 				onOpenFiles = { showFiles = true },
 				onOpenConversation = { newId ->
+					// Leaving this conversation for another one (a new scene, a
+					// new conversation from the menu) is still leaving it.
+					vm.discardIfUntouched()
 					openConversationId = newId
 					chatFocusMessageId = null
 				},
@@ -985,8 +1008,8 @@ private fun ShareDestinationDialog(
  * every launch, and the list would slowly fill with rows nobody typed into.
  *
  * Off the main thread: it reads the assistants, the conversation list, one
- * message count and -- when creating -- writes a workspace row and a
- * conversation row.
+ * message count and one workspace row, and -- when creating -- writes a
+ * workspace row and a conversation row.
  *
  * A null return means "leave the list on screen": there is no assistant to
  * start with (only reachable if the seeded default was somehow lost), or the
@@ -1006,13 +1029,20 @@ private suspend fun startupConversation(
 	// Only the newest conversation is considered: if the user has left an old
 	// blank conversation behind, reopening it would look like the app restored
 	// something they had abandoned. The one a previous launch created is the
-	// first row, because creation touches `updatedAt`.
+	// first row, because creation touches `updatedAt`. The row alone is not
+	// enough to call it reusable: a no-greeting scene and a blank conversation
+	// in a permanent workspace are both "no messages" and neither is a new chat
+	// (`NewConversation.reuse`).
 	val newest = runCatching {
 		repository.all().firstOrNull()?.let { conversation ->
+			val workspace = repository.workspaceRecord(conversation.workspaceId)
 			NewConversation.Candidate(
 				id = conversation.id,
 				agentId = conversation.agentId,
 				hasMessages = repository.messageCount(conversation.id) > 0,
+				isScene = conversation.sceneJson.isNotBlank() ||
+					conversation.rpSnapshotJson.isNotBlank(),
+				isTemporaryWorkspace = workspace != null && !workspace.isPermanent,
 			)
 		}
 	}.onFailure { Diag.w("conv", "launch: conversation read failed", it) }

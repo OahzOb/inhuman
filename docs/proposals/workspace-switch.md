@@ -1,6 +1,6 @@
 # 对话内切换工作区 — 设计提案
 
-> **状态：提案（2026-11-29），已拍板，未实现。**
+> **状态：提案（2026-11-29），已拍板，已实现（P0）。**
 >
 > 一句话：让一段已经开始的对话可以**重新指向**另一个工作区（包括工坊），而不是只能新建对话；
 > 离开临时工作区时由用户决定「保存为永久 / 删除并切换」。切换不算能力变化，但工作区同时是
@@ -9,7 +9,8 @@
 >
 > **拍板结果（2026-11-29，§9）**：场景对话不切换，并且 **RP 对用户不出现「工作区」这个概念**；
 > 目标列表包含「新建临时工作区」；非空临时的默认按钮是「保存为永久工作区」；历史附件不复制，
-> 删除时如实告知。
+> 删除时如实告知。**同日追加**：没有任何消息的对话切换工作区时丢掉旧的 `AGENTS.md` 固定块，
+> 新工作区的文件在第一条消息时读入（§3.6）；这种从没写过字的对话在离开时自动删除（§3.10）。
 >
 > 关联：`docs/13-product.md` §3（工作区）、`docs/05-files-sandbox.md`（围栏与配额）、
 > `docs/04-data-persistence.md`（`conversations.workspaceId`）、`docs/07-gotchas.md`
@@ -27,8 +28,11 @@
   - **临时 → 别处**：工作区为空（文件数 0、没有暂存附件）就直接切；有东西就三选一
     「保存为永久工作区 / 删除并切换 / 取消」。
   - **永久 → 别处**：不删东西，直接切。
-  - **不重新注入新工作区的 `AGENTS.md`**：`conversations.workspaceInstructions` 里那段旧文本
-    继续留在 system 消息里，缓存前缀不变。
+  - **已有消息的对话不重新注入新工作区的 `AGENTS.md`**：`conversations.workspaceInstructions`
+    里那段旧文本继续留在 system 消息里，缓存前缀不变。**还没有任何消息**的对话是例外：它从没为
+    一次请求固定过块，切换时把块丢掉，新工作区的 `AGENTS.md` 在第一条消息时读入。
+  - **从没写过字的对话在离开时自动删除**（§3.10）：这不是切换的一部分，但同一次改动里补上，
+    因为「新建 → 什么都不发 → 切走 / 退出」正是空对话最常见的两种归宿。
 - **必须一起做的四件事**（否则是数据问题，不是体验问题）：
   1. 切换时给**这条对话已有的回滚快照打上工作区标签**——快照记录的是它被捕获时那个工作区的
      相对路径，跨工作区回退会用旧文件覆盖新目录，所以标签让它们在新工作区不可用（切回去又能用）；
@@ -36,7 +40,7 @@
   3. 老临时工作区的删除要在**对话行改指之后**做，且启动清扫的「孤儿」规则要扩展成
      「属主还在、但已经不再指向它的临时工作区也算孤儿」，否则删一半失败会留下永不回收的目录；
   4. 切换进/出**工坊**会在下一轮改变 system 消息里的 `Workshop context` 段和宿主附加工具
-     （工坊的十二个辅助），所以那一次会付一次冷启动——这与「不重读 `AGENTS.md`」不冲突，
+     （工坊的十二个辅助），所以那一次会付一次冷启动——这与「有消息时不重读 `AGENTS.md`」不冲突，
      但要写进说明里。
 - **建议先不做**：场景对话的切换（§3.7，已定不做）、历史附件的跨工作区复制（§8，已定不做）。
 
@@ -99,7 +103,10 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 2. **把回滚目录挪开**：`filesDir/rollback/<conversation>` 重命名为
    `…/<conversation>.switching`。这不是删除，只是先让它离开原位——切换失败时能原样挪回，
    不需要重建快照。
-3. **改指向**：一条 `UPDATE conversations SET workspaceId = ?, updatedAt = ? WHERE id = ?`。
+3. **改指向**：一条 `UPDATE conversations SET workspaceId = ?, updatedAt = ?,
+   workspaceInstructions = CASE WHEN ? THEN NULL ELSE workspaceInstructions END WHERE id = ?`。
+   没有消息的对话在同一条语句里丢掉旧的指令块（§3.6）；分成两条写会留下「已经指向新目录、块还
+   在说旧目录」的窗口，进程在那时死掉就会把窗口变成永久状态。
 4. **处理旧工作区**（仅当旧的是**本对话的**临时工作区）：
    - `Keep` → 调 `promoteWorkspace`（只改行；目录名是 id，不动），然后切到目标；
    - `Delete` → 先删目录、再删 `workspaces` 行，与 `delete(conversation)`
@@ -142,24 +149,35 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 
 ### 3.5 附件、Files、历史文件
 
-- **暂存附件**：`PendingAttachment` 是工作区相对路径，切换时清空（文案说明：这些图会取消）。
+- **暂存附件**：`PendingAttachment` 是工作区相对路径，切换时清空**并删掉文件**（和输入框里
+  那个 × 一样）；旧工作区是永久、或选了「删除并切换」时，只清空列表会把没人引用的图片留在
+  `attachments/` 里占配额。例外是「保存为永久工作区」：那等于让用户保留这个文件夹的内容，
+  暂存的副本作为普通文件留下，只是不再是待发附件。
 - **历史附件**：`messages.attachmentsJson` 里的路径指向旧工作区；旧工作区被删后这些图打不开。
   这是删除的代价，确认框里写明；不自动复制到新工作区（§8）。
 - **Files**：它按对话解析工作区，但 ViewModel 以 `files-<conversationId>` 为 key 存在
-  Activity 的 store 里，切换后再进 Files 会复用旧实例。实现时要么把 key 里加上
-  `workspaceId`，要么让 `FilesViewModel` 在进入时重新解析一次工作区。
+  Activity 的 store 里，切换后再进 Files 会复用旧实例。现在的实现是每次 `refresh()` 都重读
+  对话行的工作区；发现 id 变了就把路径重置到根目录、清掉旧工作区的目录缓存和
+  `state.workspaceId`，否则会在走新目录时先显示旧目录的行，或停在一个新工作区里不存在的
+  路径上报错。
 - **导出 / 系统文件管理器 / DocumentsProvider**：全部按 `workspaceId` 寻址，自动跟着新
   工作区走，不需要改动。
 
-### 3.6 `AGENTS.md`：不重读（按 owner 的要求）
+### 3.6 `AGENTS.md`：有消息的对话不重读，空对话重读（2026-11-29 追加）
 
 - `conversations.workspaceInstructions` 是**对话级**的固定块（schema v21）：第一次请求时抓
-  当前工作区的根 `AGENTS.md`，之后不重读。切换**不改它**，system 消息前缀不变，不付冷启动。
+  当前工作区的根 `AGENTS.md`，之后不重读。**已经有消息**的对话切换时**不改它**，system 消息
+  前缀不变，不付冷启动。
 - 代价必须写在说明里：那段文本描述的是**旧**工作区。如果它写着「资料在 `xxx/旧目录`」，
-  模型会拿它解释新目录。聊天菜单里的**重新读取 AGENTS.md** 仍是唯一的显式刷新入口，
+  模型会拿它解释新目录。聊天菜单里的**重新读取 AGENTS.md** 仍是这个对话的显式刷新入口，
   用户想更新就点它（会付一次冷启动）。
-- 备选（本提案不采纳）：切换时自动重读，或切换时清空。两者都要改 system 消息，等于一次
-  冷启动，与 owner 的要求相反。
+- **没有任何消息**的对话是例外：它还没为任何一次请求固定过块，行上残留的旧块只可能来自
+  回滚到空或手动重读，描述的是一个已经不属于它的目录。切换在改指向的同一条 UPDATE 里把块
+  清成 NULL，第一条消息按正常路径从新工作区固定。这不需要额外读文件，也不涉及冷启动——
+  这个对话还没有可以保持稳定的前缀。
+- 备选（不采纳）：切换时立即读取并固定新块。它把「第一次请求时 pin」提前到切换时，用户在
+  切换之后、发第一条消息之前对 `AGENTS.md` 的修改就会被忽略，而本来没有任何前缀需要保护。
+  切换也仍然不读文件（预览不 pin 的规则不变）。
 
 ### 3.7 场景对话：不切换，而且不出现「工作区」这个概念（已定）
 
@@ -198,6 +216,26 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 永远不会被回收。规则改成：临时工作区满足 `ownerConversationId == null`、
 属主不存在、**或属主对话的 `workspaceId` 已经不是它** 时算孤儿。
 
+### 3.10 从没写过字的对话，离开时自动删除（2026-11-29 追加）
+
+「新建对话」点下去就已经建了行和临时工作区，所以「新建 → 什么都不发 → 返回」会留下一排空的
+“新对话”和一个空目录。`ChatViewModel.discardIfUntouched` 在真正离开对话时调用
+（返回列表、系统返回、切到另一段对话、通知跳转），由
+`ConversationRepository.deleteIfUntouched` 判定：
+
+- **一条消息都没有**，以数据库为准，不信调用方内存里的列表；
+- **角色扮演场景不删**：场景是用户创建的内容（卡、标题、冻结人设），可以没有开场白行；
+- **临时工作区里有文件就不删**：Files 可以在没发消息时导入文件，自动删除是唯一没有确认的
+  删除，不能带走它们；永久工作区本来就不会随对话删除，只删空行；
+- 调用方的 `isStreaming` / `isCompacting` / 非空队列 / **非空输入框草稿**是规则的一半：
+  `startSend` 先置 `isStreaming` 再持久化用户行，少了这些门，发完立刻返回会把在途回合的对话
+  删掉；草稿只存在内存里（composer 没有持久副本），删掉对话等于把用户刚打的字一起丢掉。
+  挂点是导航动作，不是 composition 的 `DisposableEffect`：旋转会销毁界面但并没有离开对话。
+
+删除走普通的 `delete`，所以「文件先、行后」、永久工作区规则和启动清扫都不变。这是产品行为
+（`docs/13-product.md` §3），不是切换机制的一部分；放在这里是因为空对话的两种结局（切走、
+退出）本来就该一起定义。
+
 ---
 
 ## 4. UI
@@ -206,8 +244,9 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
   工作区」附近），标题「切换工作区…」；临时工作区时它和「保存为永久工作区」相邻，前者是
   「换个地方」，后者是「留在这里」。
 - 选择器：底部 sheet，列表项是永久工作区（工坊带自己的名字），当前项打勾；底部
-  「新建临时工作区」（若采纳）。一张说明句：**切换会清掉这段对话的回滚点，并取消暂存的图片；
-  新工作区的 `AGENTS.md` 不会自动读入。**
+  「新建临时工作区」。一张说明句，按对话有没有消息分两种：有消息时是「切换会取消暂存的图片，
+  之前的回滚点在切回来之前不可用；这段对话继续使用已固定的 `AGENTS.md`」；没有消息时是
+  「切换会取消暂存的图片；这段对话还没有消息，新工作区的 `AGENTS.md` 会在第一条消息时读入」。
 - 临时工作区非空时，点目标后先出 §3.3 的三选一确认框，确认后才真正切。
 - 切换成功后：顶部的工作区名/临时标记、Files 入口、菜单里的「保存为永久工作区」是否出现，
   都随新状态刷新（`reload()` 已经会重读 workspace/kind/count，只需补 `workspaceId` 与
@@ -221,12 +260,13 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 
 | 文件 / 函数 | 作用 |
 |---|---|
-| `core/db/.../ConversationRepository.kt` | 新增 `switchWorkspace`（§3.2）；扩展 `sweepOrphanedWorkspaces`（§3.9）；复用 `promoteWorkspace`（`:411`）与 `delete`（`:771`）的顺序 |
-| `core/db/.../db/InhumanDatabase.kt` | `ConversationDao` 新增 `setWorkspace(id, workspaceId, now)`；`WorkspaceDao` 不需要新查询 |
+| `core/db/.../ConversationRepository.kt` | 新增 `switchWorkspace`（§3.2）与 `deleteIfUntouched`（§3.10）；扩展 `sweepOrphanedWorkspaces`（§3.9）；复用 `promoteWorkspace`（`:411`）与 `delete`（`:771`）的顺序 |
+| `core/db/.../db/InhumanDatabase.kt` | `ConversationDao` 新增 `setWorkspace(id, workspaceId, now, dropInstructions)`：改指向与清空空对话的固定块是同一条 UPDATE；`WorkspaceDao` 不需要新查询 |
 | `core/db/.../SnapshotStore.kt` | 复用 `clear`（`:375`）；`.switching` 目录的挪进/挪出放在 repository 里 |
-| `app/.../ui/chat/ChatViewModel.kt` | `switchWorkspace(target, onLeaveTemp)`：禁流式中调用；成功后更新 `workspaceId`、`reload()`、清空 `pendingAttachments`、刷新快照统计；`reload()` 补读 `workspaceId`（`:720` 现在只在 init 里读一次） |
-| `app/.../ui/chat/ChatUiState.kt` | 选项目的候选列表与确认框状态（或放进 `ChatScreen` 的局部状态） |
+| `app/.../ui/chat/ChatViewModel.kt` | `performWorkspaceSwitch`：禁流式中调用；成功后更新 `workspaceId`、`reload()`、清空 `pendingAttachments`、刷新快照统计；`deleteIfUntouched` 的宿主入口是 `discardIfUntouched`（§3.10） |
+| `app/.../ui/chat/ChatUiState.kt` | 选项目的候选列表、确认框状态与 `untouched`（说明句按它分岔） |
 | `app/.../ui/chat/ChatScreen.kt` | 菜单行、选择器、确认框（§4） |
+| `app/.../MainActivity.kt` | 离开对话的四条路径（返回、系统返回、打开另一段、通知跳转）调用 `discardIfUntouched`；旋转不调用 |
 | `app/.../ui/files/FilesViewModel.kt` | 切换后重新解析工作区（key 加 `workspaceId`，或进入时重读） |
 | `app/src/main/res/values*/strings.xml` | 新增菜单、说明、三选一确认文案（中/英） |
 
@@ -234,26 +274,29 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 
 ## 6. 测试与验收
 
-**JVM（`app/src/test`，纯规则）**：
+**JVM（`:core:db:test`，Room + 真实目录）**：
 
 - 目标是否可切：永久工作区可以；别人的临时工作区不行；当前工作区幂等；
 - 「空」判定：0 文件 → 直接切；有文件或有暂存附件 → 需要确认；
-- 场景对话不提供入口。
+- 场景对话不提供入口（UI 层）；
+- 空对话切换后 `workspaceInstructions` 为空，有消息的对话切换后一个字没变；
+- `deleteIfUntouched`：空对话连行带目录删除；有消息不删；临时工作区有文件不删；场景不删；
+  永久工作区只删空行、不删工作区。
 
-**设备（`:core:data` androidTest，Room + 真实目录）**：
+**设备（`:core:data` androidTest，真实 app 目录）**：
 
 - 临时 → 永久工作区，`Keep`：对话指向变了，旧工作区行变成永久、目录还在、文件还在；
 - 临时 → 永久工作区，`Delete`：对话行指向新工作区，旧目录和旧行都没了；
-- 切换后 `rollback/<conversation>` 为空；`workspaceInstructions` 一个字没变；
 - 切换失败（构造一个不存在的目标）时，对话行与旧目录都保持原样。
 
 **手工（两种窗口比例各一遍，`AGENTS.md` 的规矩）**：
 
 - 空临时工作区直接切；非空时三选一各走一遍；
 - 连切三次（临时 → 工坊 → 另一个永久 → 新建临时）；
+- 空对话切到另一个工作区，发第一条消息：请求里的 `AGENTS.md` 段来自新工作区；
+  有消息的对话切换后仍是旧的，点「重新读取」才更新；
+- 新建对话什么都不发就返回：列表里不留这一条（角色扮演场景与工作区里有文件的除外）；
 - 切换前那一轮不再有「重来/编辑」，最后一轮的「重新回答」仍在；
-- 请求查看器里 system 消息的 `AGENTS.md` 段**仍是旧的**（这是要求的行为），点「重新读取」后
-  才更新；
 - 切进工坊：下一轮出现 `Workshop context` 与十二个辅助；切出：它们消失；
 - Files 在切换后显示新工作区；系统文件管理器里旧临时工作区的目录消失（若选了删除）。
 
@@ -262,15 +305,21 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 ## 7. 文档与不变量要改
 
 - `docs/13-product.md` §3：工作区「随对话创建/删除」要补成「对话可以从一个工作区换到另一个；
-  临时工作区在离开时由用户决定转永久或删除」；角色扮演那一节要补「场景对话不出现工作区入口」。
-- `docs/05-files-sandbox.md`：工作区生命周期一节加一句「指向可换，围栏仍只有一个入口」。
-- `docs/04-data-persistence.md`：`conversations.workspaceId` 从「创建时写」改为「可由用户更新」。
+  临时工作区在离开时由用户决定转永久或删除」；角色扮演那一节要补「场景对话不出现工作区入口」；
+  空对话切换重读 `AGENTS.md` 与离开时自动删除也要写进 §3。
+- `docs/05-files-sandbox.md`：工作区生命周期一节加一句「指向可换，围栏仍只有一个入口」，
+  以及 `AGENTS.md` 一节的空对话例外。
+- `docs/04-data-persistence.md`：`conversations.workspaceId` 从「创建时写」改为「可由用户更新」；
+  `workspaceInstructions` 的语义补上「没有消息时随指针一起清空」。
+- `docs/06-agent-loop-ui.md`：`AGENTS.md` 一节补「切换不重读；没有消息的对话是例外」。
 - `AGENTS.md`：「A workspace is temporary (one conversation, deleted with it) or permanent」
   那段要加一句「a conversation may be re-pointed; leaving a temporary workspace either
   promotes it or deletes it, and the switch clears that conversation's rollback snapshots」；
-  角色扮演那条补「a scene hides the workspace surface (switch/promote/workspace row)」。
-- `docs/07-gotchas.md`：新增一条不变量——**切换工作区必须给已有快照打上工作区标签、清暂存附件，
-  并且 `AGENTS.md` 的固定块不随切换更新**。这三件事任何一件「顺手优化」都会变成数据问题。
+  角色扮演那条补「a scene hides the workspace surface (switch/promote/workspace row)」；
+  空对话的 `AGENTS.md` 例外与自动删除写进工作区切换那条不变量。
+- `docs/07-gotchas.md`：A35 补「固定块对空对话随指针清空」，并新增 **A36**（没有消息的对话
+  离开时自动删除：判断以数据库为准、场景除外、临时工作区有文件除外、调用方的流式/队列门）。
+- `docs/README.md`：提案索引改为「已实现」，测试表补 `ConversationRepositoryTest` 的新用例。
 
 ---
 
@@ -279,7 +328,8 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 - **不合并两个工作区**，不搬文件；要搬仍走 Files 的跨工作区复制（复制，不是引用）。
 - **不复制历史附件**：删除旧临时工作区后，旧消息里的图片打不开。要保留就先「保存为永久」。
 - **不在新工作区里提供旧工作区的回滚**：快照带工作区标签，只在其所属工作区可用；切回去才能用。
-- **不重读 `AGENTS.md`**，也不清空它：固定块描述旧工作区，用户手动「重新读取」才更新。
+- **不重读 `AGENTS.md`**（有消息的对话）：固定块描述旧工作区，用户手动「重新读取」才更新。
+  没有消息的对话是例外，见 §3.6：旧的块随指针清空，第一条消息读新工作区。
 - **不允许模型切换工作区**，也不允许工具把对话「带进」某个工作区（工坊的 `rp_create_scene`
   仍是唯一会创建对话的辅助，而且必须由用户点）。
 - **不同时使用两个工作区**，不做挂载、不做引用。
@@ -297,5 +347,7 @@ Files 的跨工作区复制（复制，不是引用），本提案不碰它。
 | 目标列表包含「新建临时工作区」吗 | **包含**，否则「不限次数」只在永久工作区之间发生 |
 | 非空临时的默认按钮 | **保存为永久工作区**；「删除并切换」是次要动作 |
 | 历史附件复制到新工作区吗 | **不复制**；删除旧临时工作区时如实说明附件会消失 |
+| 没有消息的对话切换时重读 `AGENTS.md` 吗 | **重读（延迟到第一条消息）**：切换清掉旧的固定块，第一条消息从新工作区固定（§3.6） |
+| 没有消息的对话退出时删除吗 | **删除**，连同它独占的临时工作区；场景与工作区里有文件的对话保留（§3.10） |
 
 实现按 §5 的落点做 P0，文档按 §7 同步。

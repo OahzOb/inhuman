@@ -786,6 +786,55 @@ class ConversationRepository(
 	}
 
 	/**
+	 * Delete a conversation the user never wrote into.
+	 *
+	 * Creating a conversation opens it, so backing out of a brand-new one used
+	 * to leave a "New conversation" row and a temporary workspace behind every
+	 * time. The host calls this when the chat screen is left; the rule is narrow
+	 * on purpose, because an automatic delete is the one delete nobody confirms:
+	 *
+	 * - **no messages at all.** The test is the row count because there is no
+	 *   "was it ever used" flag to ask instead: a conversation whose only turn
+	 *   was rewound to nothing therefore counts as untouched. What that removes
+	 *   is an empty transcript; files are the separate guard below.
+	 * - **a role-play scene is kept.** A scene is content the user created (card,
+	 *   title, frozen persona) and may legitimately have no greeting row, so it
+	 *   is not a blank conversation.
+	 * - **a temporary workspace holding files is kept.** Files can be imported
+	 *   through the Files screen without a message ever being sent, and deleting
+	 *   them would be the one irreversible outcome this delete must not produce.
+	 *   A permanent workspace is not deleted, so only its empty row goes.
+	 *
+	 * The row is read here rather than trusted from the caller: the caller is a
+	 * view model that is being left, and a copy from before a send must not be
+	 * the thing that decides a deletion.
+	 *
+	 * @return true when the conversation and everything it owned are gone.
+	 */
+	suspend fun deleteIfUntouched(conversationId: String): Boolean =
+		withContext(Dispatchers.IO) {
+			val conversation = db.conversations().byId(conversationId)
+				?: return@withContext false
+			if (conversation.sceneJson.isNotBlank() ||
+				conversation.rpSnapshotJson.isNotBlank()
+			) {
+				return@withContext false
+			}
+			if (db.messages().countFor(conversationId) > 0) return@withContext false
+			val record = db.workspaces().byId(conversation.workspaceId)
+			if (record == null || !record.isPermanent) {
+				// Opening a workspace creates its directory, so a missing one is
+				// not an error here. An unreadable workspace keeps the
+				// conversation: "could not count the files" is not "empty".
+				val usage = runCatching { workspace(conversation.workspaceId).usage() }
+					.getOrNull() ?: return@withContext false
+				if (usage.files > 0) return@withContext false
+			}
+			delete(conversation)
+			true
+		}
+
+	/**
 	 * What to do with the temporary workspace a conversation is leaving.
 	 *
 	 * The switch cannot guess: keeping it turns this one transcript's scratch
@@ -835,9 +884,16 @@ class ConversationRepository(
 	 *    if it switches back, which is the only reading under which the tag is
 	 *    worth having.
 	 *
-	 * `conversations.workspaceInstructions` is deliberately untouched: the pinned
-	 * `AGENTS.md` block stays the one the conversation started with (the product
-	 * decision in `docs/proposals/workspace-switch.md` §3.6).
+	 * `conversations.workspaceInstructions` is kept for a conversation that has
+	 * already had a turn: the pinned `AGENTS.md` block belongs to that transcript
+	 * and its cache prefix, so the switch does not pay for a cold request. A
+	 * conversation with **no messages** is the exception, and it is the only
+	 * case in which the block can be stale rather than pinned: there is no
+	 * system message yet, and what the row carries (after a rewind to empty, or
+	 * a manual reload) describes the folder being left. It is dropped in the same
+	 * UPDATE as the pointer, so the next request reads the new workspace's
+	 * `AGENTS.md` -- lazily, at the first turn, never here
+	 * (`docs/proposals/workspace-switch.md` §3.6).
 	 *
 	 * @return null when the switch is refused -- an unknown target, a temporary
 	 *   workspace that belongs to another conversation, the same workspace, or a
@@ -878,7 +934,17 @@ class ConversationRepository(
 			)
 			return@withContext null
 		}
-		db.conversations().setWorkspace(conversation.id, target.id, System.currentTimeMillis())
+		// A conversation that never sent a message has never pinned its
+		// `AGENTS.md` block for a request, so any block on the row belongs to a
+		// request that no longer has a transcript to describe. Read before the
+		// UPDATE so the row and the block move together.
+		val untouched = db.messages().countFor(conversation.id) == 0
+		db.conversations().setWorkspace(
+			id = conversation.id,
+			workspaceId = target.id,
+			now = System.currentTimeMillis(),
+			dropInstructions = untouched,
+		)
 
 		var cleanupPending = false
 		if (leavingTemp) {

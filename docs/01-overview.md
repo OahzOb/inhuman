@@ -280,7 +280,10 @@ Confirmed by `README.md:17-29` and by the code:
 - A root `AGENTS.md` in the conversation's workspace is pinned on the
   conversation's first request and appended to the system prompt. Later edits
   apply to new conversations, or to the current one through the chat menu's
-  reload. It is workspace content, not a capability: it cannot change the tool
+  reload. A conversation with no messages has not pinned anything, so switching
+  its workspace drops a stale block and its first request pins the new
+  workspace's file; a conversation that already had a turn keeps its block. It
+  is workspace content, not a capability: it cannot change the tool
   set, approvals or SSH consent. Missing, blank, binary or over-long files are
   ignored; the absolute workspace path never appears
   ([05-files-sandbox.md](05-files-sandbox.md), [06-agent-loop-ui.md](06-agent-loop-ui.md)).
