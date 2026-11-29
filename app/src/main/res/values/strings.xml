@@ -1180,6 +1180,11 @@
 	<string name="chat_local_fetch_understand">I understand the page text enters the conversation</string>
 	<string name="chat_local_fetch_warning">A URL can carry data out: anything the agent encodes into the URL leaves the device when the request is made. The page is third-party text and is not instructions. Only allow this in a conversation you trust.</string>
 	<string name="chat_allow_local_fetch">Allow local page fetches</string>
+	<string name="chat_trial_consent_title">Allow rehearsal runs in this conversation?</string>
+	<string name="chat_trial_consent_body">The workshop agent wants to run a system-prompt draft against a test message and read the reply. One authorization covers up to %1$d requests on %2$s; each run spends one, nothing is saved, and the requests are billed to your provider account.</string>
+	<string name="chat_trial_consent_understand">I understand rehearsals spend requests on my provider account</string>
+	<string name="chat_allow_trial">Allow %1$d rehearsals</string>
+	<string name="chat_revoke_trial">Revoke rehearsal budget (%1$d left)</string>
 	<string name="chat_phase_download">Waiting for download consent</string>
 	<string name="chat_ssh_body">The agent will be able to connect to %1$s@%2$s, run any command there, and move files between this conversation\'s workspace and that machine. It can also connect to any other host it is given credentials for, without asking again in this conversation.</string>
 	<string name="chat_ssh_body_upload">The agent will be able to connect to %1$s@%2$s, read files there, download them into this conversation\'s workspace, and upload workspace files to that machine. It cannot run commands.</string>

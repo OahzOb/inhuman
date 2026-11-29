@@ -467,6 +467,19 @@ data class ConversationEntity(
 	val localFetchAllowed: Boolean = false,
 
 	/**
+	 * How many `trial_run` requests this conversation may still make.
+	 *
+	 * A budget, not a consent flag: the user authorizes eight requests at the
+	 * first trial in a conversation, each request spends one, and zero means
+	 * the next call asks again. Zero is also the upgrade default -- an
+	 * existing conversation has never been asked, and "not answered" is not a
+	 * grant. The number is per conversation for the same reason the consent
+	 * flags are: a rehearsal is spent in the thread that asked for it.
+	 */
+	@ColumnInfo(defaultValue = "0")
+	val trialBudgetRemaining: Int = 0,
+
+	/**
 	 * The saved SSH hosts this conversation may use, as ids.
 	 *
 	 * Empty means none, and that is a capability, not a preference: with no

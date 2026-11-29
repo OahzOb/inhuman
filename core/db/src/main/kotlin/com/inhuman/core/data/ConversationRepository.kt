@@ -597,6 +597,13 @@ class ConversationRepository(
 	/** Turning the global local-fetch switch off revokes every conversation's consent. */
 	suspend fun clearAllLocalFetchAllowed() = db.conversations().clearAllLocalFetchAllowed()
 
+	/** The conversation's remaining `trial_run` requests; zero means not authorized. */
+	suspend fun trialBudgetRemaining(id: String): Int? =
+		db.conversations().trialBudgetRemaining(id)
+
+	suspend fun setTrialBudgetRemaining(id: String, remaining: Int) =
+		db.conversations().setTrialBudgetRemaining(id, remaining.coerceAtLeast(0))
+
 	/**
 	 * Replace the set of saved hosts this conversation may use.
 	 *

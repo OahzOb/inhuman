@@ -1026,6 +1026,15 @@ request, so the switch clears the row (`workspaceInstructions` is dropped in the
 same UPDATE as `workspaceId`) and the first message pins the new workspace's
 file. The switch itself never writes a pin.
 
+### The workshop's trial run
+
+A non-scene workshop conversation also gets `trial_run` (`docs/03-ai-provider.md`,
+`docs/13-product.md` #13): it runs one system-prompt draft against one user
+message through the turn's provider and returns the rendered system, the reply
+and the usage. The first call in a conversation asks once for 8 requests,
+persisted in `conversations.trialBudgetRemaining` (schema v31); the chat menu
+shows **Revoke rehearsal budget** while any are left. The draft is not saved and
+the request carries `tools = emptyList()` -- `docs/07-gotchas.md` A37.
 ### Workshop context
 
 A non-scene conversation in the built-in workshop gets one more system

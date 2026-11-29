@@ -281,6 +281,19 @@ class DemoProvider(
 	 * The same reasoning explains the empty result for a request with no user
 	 * message at all: there is nothing to answer.
 	 */
+	/**
+	 * The rehearsal helper and the words that make the demo call it.
+	 *
+	 * The nested request goes back through this provider, which answers it as
+	 * prose: the whole trial loop -- tool call, request, transcript result --
+	 * therefore runs with no key and no network.
+	 */
+	internal val TRIAL_TOOL = "trial_run"
+	private val TRIAL_MARKER = "rehearse"
+	private val TRIAL_MARKER_ZH = "试跑"
+	private val TRIAL_ARGUMENTS =
+		"""{"system_prompt":"You are a terse assistant. Answer in one short sentence.","user_message":"Say hello in exactly three words."}"""
+
 	private fun scriptedCalls(request: ChatRequest, offered: Set<String>): List<ScriptedCall> {
 		val lastUser = request.messages.indexOfLast { it.role == Role.User }
 		if (lastUser < 0) return emptyList()
@@ -341,6 +354,19 @@ class DemoProvider(
 					add(ScriptedCall(PROPOSE_PROMPT_TOOL, PROMPT_PROPOSAL_ARGUMENTS))
 				}
 			}
+		}
+
+		// The rehearsal: the workshop appends `trial_run`, so a message naming
+		// it calls the helper. The draft and the case are tiny on purpose; the
+		// point is the tool loop, not the content.
+		if (
+			TRIAL_TOOL in offered &&
+			(
+				request.messages[lastUser].content.contains(TRIAL_MARKER, ignoreCase = true) ||
+					request.messages[lastUser].content.contains(TRIAL_MARKER_ZH, ignoreCase = true)
+				)
+		) {
+			return listOf(ScriptedCall(TRIAL_TOOL, TRIAL_ARGUMENTS))
 		}
 
 		return listOfNotNull(

@@ -713,6 +713,8 @@ fun ChatScreen(
 	val pendingSshConsent by fieldOf(viewModel.state, null) { it.pendingSshConsent }
 	val pendingDownloadConsent by fieldOf(viewModel.state, null) { it.pendingDownloadConsent }
 	val pendingLocalFetchConsent by fieldOf(viewModel.state, null) { it.pendingLocalFetchConsent }
+	val pendingTrialConsent by fieldOf(viewModel.state, null) { it.pendingTrialConsent }
+	val trialBudgetRemaining by fieldOf(viewModel.state, 0) { it.trialBudgetRemaining }
 	val localFetchAllowed by fieldOf(viewModel.state, false) { it.localFetchAllowed }
 	val workspaceName by fieldOf(viewModel.state, "") { it.workspaceName }
 	val workspaceId by fieldOf(viewModel.state, null) { it.workspaceId }
@@ -2352,6 +2354,11 @@ fun ChatScreen(
 				showChatMenu = false
 				viewModel.revokeLocalFetchAccess()
 			},
+			trialBudgetRemaining = trialBudgetRemaining,
+			onRevokeTrial = {
+				showChatMenu = false
+				viewModel.revokeTrialBudget()
+			},
 			onOpenSessionMemory = {
 				showChatMenu = false
 				showSessionMemory = true
@@ -2530,6 +2537,14 @@ fun ChatScreen(
 			consent = consent,
 			onAllow = viewModel::allowLocalFetchConsent,
 			onDeny = viewModel::denyLocalFetchConsent,
+		)
+	}
+
+	pendingTrialConsent?.let { consent ->
+		TrialConsentDialog(
+			consent = consent,
+			onAllow = viewModel::allowTrialConsent,
+			onDeny = viewModel::denyTrialConsent,
 		)
 	}
 
@@ -4228,6 +4243,67 @@ private fun LocalFetchConsentDialog(
 }
 
 /**
+ * The rehearsal authorization: what it spends, and that nothing is saved.
+ *
+ * Not a capability grant -- a rehearsal adds no tool, file or network path the
+ * conversation did not already have -- but each run is a completion on the
+ * user's provider account, so it gets its own dialogue, its own persisted
+ * budget and a revoke row in the chat menu.
+ */
+@Composable
+private fun TrialConsentDialog(
+	consent: TrialConsent,
+	onAllow: () -> Unit,
+	onDeny: () -> Unit,
+) {
+	var understood by remember { mutableStateOf(false) }
+	AlertDialog(
+		onDismissRequest = onDeny,
+		title = { Text(stringResource(R.string.chat_trial_consent_title)) },
+		text = {
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.heightIn(max = dialogBodyMaxHeight(460.dp))
+					.verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(12.dp),
+			) {
+				Text(
+					text = stringResource(
+						R.string.chat_trial_consent_body,
+						consent.requests,
+						consent.model,
+					),
+					style = MaterialTheme.typography.bodyLarge,
+				)
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Checkbox(
+						checked = understood,
+						onCheckedChange = { understood = it },
+					)
+					Text(
+						text = stringResource(R.string.chat_trial_consent_understand),
+						style = MaterialTheme.typography.bodyMedium,
+						modifier = Modifier.weight(1f),
+					)
+				}
+			}
+		},
+		confirmButton = {
+			TextButton(onClick = onAllow, enabled = understood) {
+				Text(stringResource(R.string.chat_allow_trial, consent.requests))
+			}
+		},
+		dismissButton = {
+			TextButton(onClick = onDeny) { Text(stringResource(R.string.common_cancel)) }
+		},
+		containerColor = MaterialTheme.colorScheme.surface,
+		titleContentColor = MaterialTheme.colorScheme.onSurface,
+		textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+	)
+}
+
+/**
  * Put the end of [lastIndex] at the viewport bottom.
  *
  * `scrollToItem` alone aligns the item's **top**, which for a reply taller than
@@ -4399,6 +4475,8 @@ private fun ChatWorkbenchDialog(
 	onRevokeSsh: () -> Unit,
 	onRevokeDownload: () -> Unit,
 	onRevokeLocalFetch: () -> Unit,
+	trialBudgetRemaining: Int,
+	onRevokeTrial: () -> Unit,
 	onOpenSessionMemory: () -> Unit,
 	onOpenSnapshots: () -> Unit,
 	onPreviewNextRequest: () -> Unit,
@@ -4633,6 +4711,12 @@ private fun ChatWorkbenchDialog(
 						title = stringResource(R.string.chat_revoke_local_fetch),
 						enabled = localFetchAllowed,
 						onClick = onRevokeLocalFetch,
+					)
+				}
+				if (trialBudgetRemaining > 0) {
+					ChatWorkbenchRow(
+						title = stringResource(R.string.chat_revoke_trial, trialBudgetRemaining),
+						onClick = onRevokeTrial,
 					)
 				}
 			}

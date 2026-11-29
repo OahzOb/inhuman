@@ -1156,6 +1156,11 @@
 	<string name="chat_local_fetch_understand">我明白页面正文会进入对话</string>
 	<string name="chat_local_fetch_warning">URL 可以把数据带出去：助手编码进 URL 的任何内容都会随请求离开设备。页面内容是第三方文本，不是指令。只在你信任的对话里允许。</string>
 	<string name="chat_allow_local_fetch">允许本机网页抓取</string>
+	<string name="chat_trial_consent_title">允许在这段对话里试跑吗？</string>
+	<string name="chat_trial_consent_body">工坊助手想用一份系统提示词草稿回答一条测试消息，并读回结果。一次授权最多 %1$d 次请求，使用 %2$s；每次试跑消耗一次，草稿不会保存，请求会计入你的服务商用量。</string>
+	<string name="chat_trial_consent_understand">我明白试跑会消耗服务商的请求</string>
+	<string name="chat_allow_trial">允许 %1$d 次试跑</string>
+	<string name="chat_revoke_trial">撤销试跑预算（剩 %1$d 次）</string>
 	<string name="chat_phase_download">等待下载授权</string>
 	<string name="chat_ssh_body">助手可以连接到 %1$s@%2$s，在那里执行任意命令，并在此对话的工作区和这台机器之间传输文件。它也可以连接任何你提供了凭据的主机，本对话中不再询问。</string>
 	<string name="chat_ssh_body_upload">助手可以连接到 %1$s@%2$s，读取该机器上的文件、把文件下载到此对话的工作区，也可以把工作区文件上传到该机器。它不能执行命令。</string>

@@ -545,6 +545,9 @@ class ChatViewModel(
 	/** This conversation's local page-fetch acknowledgement; see [LocalFetchConsent]. */
 	private var localFetchAllowed: Boolean = false
 
+	/** Rehearsal requests left in this conversation; 0 means not authorized. */
+	private var trialBudgetRemaining: Int = 0
+
 	/**
 	 * The saved hosts this conversation shares with the agent, as ids.
 	 *
@@ -2651,6 +2654,7 @@ class ChatViewModel(
 		sshAllowed = loaded?.entity?.sshAllowed ?: false
 		downloadAllowed = loaded?.entity?.downloadAllowed ?: false
 		localFetchAllowed = loaded?.entity?.localFetchAllowed ?: false
+		trialBudgetRemaining = loaded?.entity?.trialBudgetRemaining ?: 0
 		sshHostIds = loaded?.entity?.sshHosts.orEmpty()
 		val workspace = loaded?.entity?.let { entity ->
 			runCatching { repository.workspaceRecord(entity.workspaceId) }
@@ -2773,6 +2777,7 @@ class ChatViewModel(
 				downloadAllowed = downloadAllowed,
 				downloadEnabled = downloadEnabled(),
 				localFetchAllowed = localFetchAllowed,
+				trialBudgetRemaining = trialBudgetRemaining,
 				localSearchEnabled = localSearchEnabled(),
 				localFetchEnabled = localFetchEnabled(),
 				conversationTools = loaded?.entity?.tools,
@@ -4745,6 +4750,8 @@ class ChatViewModel(
 		downloadConsentContinuation = null
 		localFetchConsentContinuation?.cancel()
 		localFetchConsentContinuation = null
+		trialConsentContinuation?.cancel()
+		trialConsentContinuation = null
 		_state.update { s ->
 			s.copy(
 				isStreaming = false,
@@ -6466,6 +6473,49 @@ class ChatViewModel(
 			}
 		}
 
+		// A rehearsal spends provider requests on the user's account. One
+		// authorization per conversation buys TRIAL_REQUESTS_PER_GRANT of
+		// them; it is a spending authorization, not a capability grant (the
+		// tool adds no tool, file or network path), so it is asked once,
+		// persisted, and revocable from the chat menu.
+		if (tool.name == TRIAL_TOOL_NAME) {
+			val persisted = runCatching { repository.trialBudgetRemaining(conversationId) }
+				.getOrNull() ?: 0
+			trialBudgetRemaining = persisted
+			if (persisted <= 0) {
+				val trialModel = model ?: agentModelForProvider ?: ""
+				Diag.i("trial", "consent ask model=$trialModel")
+				_state.update {
+					it.copy(
+						pendingTrialConsent = TrialConsent(
+							messageId = id,
+							call = call.toUi(),
+							model = trialModel,
+							requests = TRIAL_REQUESTS_PER_GRANT,
+						),
+					)
+				}
+				val allowed = awaitTrialConsent()
+				if (!allowed) {
+					Diag.i("trial", "consent denied")
+					markCall(id, call.index, ToolCallUi.State.Declined)
+					return EngineDecision.Deny(
+						DECLINED_MARKER + " The user did not authorize a rehearsal.",
+						stopTurn = true,
+						declined = true,
+					)
+				}
+				trialBudgetRemaining = TRIAL_REQUESTS_PER_GRANT
+				runCatching {
+					repository.setTrialBudgetRemaining(conversationId, TRIAL_REQUESTS_PER_GRANT)
+				}.onFailure { Diag.w("trial", "could not persist the budget", it) }
+				_state.update { it.copy(trialBudgetRemaining = trialBudgetRemaining) }
+				Diag.i("trial", "consent allow")
+			} else {
+				_state.update { it.copy(trialBudgetRemaining = persisted) }
+			}
+		}
+
 		val toolAsks = tool.needsApproval(parsed)
 		if (policy == ToolPolicy.Ask || toolAsks) {
 			val ui = call.toUi()
@@ -6616,6 +6666,7 @@ class ChatViewModel(
 	private var sshConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
 	private var downloadConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
 	private var localFetchConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
+	private var trialConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
 
 	private suspend fun awaitSshConsent(): Boolean =
 		kotlinx.coroutines.suspendCancellableCoroutine { cont ->
@@ -6717,6 +6768,64 @@ class ChatViewModel(
 		_state.update { it.copy(localFetchAllowed = false) }
 		viewModelScope.launch { repository.setLocalFetchAllowed(conversationId, false) }
 		Diag.i("webfetch", "consent revoked")
+	}
+
+	private suspend fun awaitTrialConsent(): Boolean =
+		kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+			trialConsentContinuation = cont
+		}
+
+	fun allowTrialConsent() {
+		val pending = _state.value.pendingTrialConsent ?: return
+		Diag.i("trial", "consent allow requested model=${pending.model}")
+		_state.update { it.copy(pendingTrialConsent = null) }
+		trialConsentContinuation?.let { cont ->
+			trialConsentContinuation = null
+			if (cont.isActive) cont.resumeWith(Result.success(true))
+		}
+	}
+
+	fun denyTrialConsent() {
+		val pending = _state.value.pendingTrialConsent ?: return
+		Diag.i("trial", "consent denied model=${pending.model}")
+		_state.update { it.copy(pendingTrialConsent = null) }
+		trialConsentContinuation?.let { cont ->
+			trialConsentContinuation = null
+			if (cont.isActive) cont.resumeWith(Result.success(false))
+		}
+	}
+
+	/** Revoke the remaining rehearsal budget; the next trial asks again. */
+	fun revokeTrialBudget() {
+		if (trialBudgetRemaining <= 0) return
+		trialBudgetRemaining = 0
+		_state.update { it.copy(trialBudgetRemaining = 0) }
+		viewModelScope.launch { repository.setTrialBudgetRemaining(conversationId, 0) }
+		Diag.i("trial", "budget revoked")
+	}
+
+	/**
+	 * Spend one authorized rehearsal request and return what is left, or null
+	 * when nothing is authorized.
+	 *
+	 * The persisted row is the source of truth: the field is a cache refreshed
+	 * on load and after every spend, so a process restart can neither spend a
+	 * grant twice nor spend one the user revoked.
+	 */
+	private suspend fun spendTrialBudget(): Int? {
+		val persisted = runCatching { repository.trialBudgetRemaining(conversationId) }
+			.getOrNull() ?: 0
+		if (persisted <= 0) {
+			trialBudgetRemaining = 0
+			_state.update { it.copy(trialBudgetRemaining = 0) }
+			return null
+		}
+		val left = persisted - 1
+		trialBudgetRemaining = left
+		_state.update { it.copy(trialBudgetRemaining = left) }
+		runCatching { repository.setTrialBudgetRemaining(conversationId, left) }
+			.onFailure { Diag.w("trial", "could not persist the budget", it) }
+		return left
 	}
 
 	private suspend fun awaitApproval(): ApprovalAnswer {
@@ -7356,6 +7465,26 @@ class ChatViewModel(
 					}
 					if (workshopHelpers.proposePrompt) {
 						add(ConfigProposePromptTool { repository.savedPrompts().all() })
+					}
+					// The authoring principle's first mechanism: run one
+					// system-prompt draft against one user message and return what
+					// the model actually said. It spends the conversation's trial
+					// budget (the gate asks for it) and saves nothing. Absent
+					// unless this turn has a provider and a model to run it
+					// against -- absent, not present-and-failing, the same rule
+					// the web tools follow.
+					if (workshopHelpers.trial) {
+						val rehearsalProvider = turnProvider
+						val rehearsalModel = model ?: agentModelForProvider
+						if (rehearsalProvider != null && rehearsalModel != null) {
+							add(
+								TrialRunTool(
+									provider = rehearsalProvider,
+									model = rehearsalModel,
+									takeBudget = ::spendTrialBudget,
+								),
+							)
+						}
 					}
 				}
 				// The record search belongs to the session mode, not to the

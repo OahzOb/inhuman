@@ -1045,6 +1045,28 @@ read by any code** — verified: the string occurs only in
 `DeepSeekModelsTest.kt` (lines 51 and 68). If the app ever moves chat onto the
 Anthropic endpoint that field becomes relevant. The app does not read it today.
 
+## Trial runs: one draft, one message, one request
+
+The workshop's `trial_run` helper (`docs/08-port-philosophy.md` §1.8,
+`docs/13-product.md` #13) executes one completion with the draft as the system
+message and the case as the user message. It is an app-side helper, not a
+catalogue tool: appended after the allow-list only in the workshop, and absent
+when the turn has no provider or model to run it against.
+
+- `tools = emptyList()`, `thinking = false`, no workspace, no files and no
+  network beyond the completion; the subject is the assistant's own provider
+  and model.
+- The request spends one unit of the conversation's trial budget
+  (`conversations.trialBudgetRemaining`, schema v31): the first trial in a
+  conversation asks once for 8 requests (`TRIAL_REQUESTS_PER_GRANT`), each call
+  spends one *before* the request is made, a failed request still counts, and
+  the chat menu can revoke what is left. A malformed call spends nothing.
+- The draft is never persisted. The result is a normal tool result: the
+  rendered system (truncated echo), the user message, the reply and the usage,
+  labelled as a simulation.
+- Implementation: `app/.../ui/chat/TrialRunTool.kt`; the gate and the budget are
+  `ChatViewModel.gateEngineCall` / `spendTrialBudget`; the dialog and the revoke
+  row live in `ChatScreen.kt`.
 ## Demo mode: a provider that answers from a script
 
 `core/ai/src/main/kotlin/com/inhuman/core/ai/provider/demo/DemoProvider.kt`.

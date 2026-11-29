@@ -275,6 +275,11 @@ interface ConversationDao {
 
 	@Query("UPDATE conversations SET localFetchAllowed = 0")
 	suspend fun clearAllLocalFetchAllowed()
+	@Query("SELECT trialBudgetRemaining FROM conversations WHERE id = :id")
+	suspend fun trialBudgetRemaining(id: String): Int?
+
+	@Query("UPDATE conversations SET trialBudgetRemaining = :remaining WHERE id = :id")
+	suspend fun setTrialBudgetRemaining(id: String, remaining: Int)
 
 	@Query("UPDATE conversations SET model = :model WHERE id = :id")
 	suspend fun setModel(id: String, model: String?)
@@ -778,12 +783,12 @@ interface SavedPromptDao {
 	// role-play cards and scenes, again for the per-conversation URL
 	// download acknowledgement, again for the workspace kind that marks the
 	// built-in role-play workshop, and again for merging the two built-in
-	// workshops into one. Room refuses to open a database whose schema
+	// workshops into one, and again for the rehearsal trial budget. Room refuses to open a database whose schema
 	// hash does not match rather than guessing, which is how each was caught:
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 30,
+	version = 31,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -802,7 +807,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 30
+		const val VERSION = 31
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1484,6 +1489,21 @@ abstract class InhumanDatabase : RoomDatabase() {
 		}
 
 		/**
+		 * The authoring-rehearsal budget.
+		 *
+		 * Additive and defaulted to zero: an existing conversation has never
+		 * been asked for a rehearsal, and zero means "not authorized", so the
+		 * first `trial_run` in that conversation asks the user before it
+		 * spends anything.
+		 */
+		val MIGRATION_30_31 = object : Migration(30, 31) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"ALTER TABLE conversations ADD COLUMN trialBudgetRemaining INTEGER NOT NULL DEFAULT 0",
+				)
+			}
+		}
+		/**
 		 * Every migration, in order.
 		 *
 		 * A builder must not copy this list. `:core:data` uses
@@ -1521,6 +1541,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_27_28,
 			MIGRATION_28_29,
 			MIGRATION_29_30,
+			MIGRATION_30_31,
 		)
 
 		/**

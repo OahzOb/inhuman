@@ -98,8 +98,7 @@ the sandbox, permissions, grants, keys and global settings are untouchable. A
 rehearsal is bounded, ephemeral and tool-free (stubs only), it grants nothing,
 and it proves only "these cases did not fail". The user's tap is the only writer.
 Do not add a tool that writes a prompt, card, scene or `AGENTS.md`; do not
-rehearse with real tools. `docs/08-port-philosophy.md` §1.8 (mechanism not built
-yet), `docs/13-product.md` #13.
+rehearse with real tools. `docs/08-port-philosophy.md` §1.8 (step 1, `trial_run`, is built; the rest is not yet), `docs/13-product.md` #13.
 
 **Safety here comes from structure, not from prompts.** The agent can only see
 and change the workspace the conversation is attached to, and what the user
@@ -523,12 +522,12 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   change: role-play becomes the workshop; a configuration row becomes an
   ordinary permanent workspace when a role-play row existed (files and
   conversations kept, helpers and context lost), else it becomes the workshop.
-  A non-scene conversation gets twelve helpers after the allow-list:
+  A non-scene conversation gets thirteen helpers after the allow-list:
   `rp_format`, `rp_validate` (needs `read_file`/`list_files`),
   `rp_create_scene`, `app_list_assistants`, `app_read_assistant`,
   `app_propose_assistant`, `app_list_instructions`, `app_read_instruction`,
   `app_propose_instruction`, `app_list_prompts`, `app_read_prompt`,
-  `app_propose_prompt`. None is in `ToolCatalog` and all are
+  `app_propose_prompt`, and `trial_run`. None is in `ToolCatalog` and all are
   `mutates = false`, so none appears in a picker, approval table or gap report; a
   scene gets none. The kind adds **no capability** -- file/SSH/download tools
   still come from the assistant and the conversation's list -- and no tool lets

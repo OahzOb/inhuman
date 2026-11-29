@@ -580,7 +580,7 @@ host helpers and the context block. No runtime code may see the legacy strings.
 Rules that make the kind safe (each is a bug if undone):
 
 - **The kind gates only capability-free helpers.** In a non-scene conversation in
-  the workshop the host appends twelve helpers after the allow-list, decided by
+  the workshop the host appends thirteen helpers after the allow-list, decided by
   `planWorkshopHelpers` (`app/.../ui/chat/WorkshopToolsPlan.kt`): role-play's
   `rp_format`, `rp_validate` (only where the conversation already has
   `read_file`/`list_files`) and `rp_create_scene` (A30), the configuration
@@ -670,7 +670,7 @@ Rules that make the kind safe (each is a bug if undone):
   string; it is not editable.
 - **The helper set is not a mode.** There is no global switch, no approval row
   and no picker entry; a workspace either has the kind or it does not. Ordinary
-  workspaces lose all twelve helpers by design — that is the management shape,
+  workspaces lose all thirteen helpers by design — that is the management shape,
   not a removal of a capability (the helpers never were one).
 - **The workshop says where it is.** A non-scene conversation in the workshop
   gets one host-written `Workshop context:` paragraph
@@ -729,6 +729,27 @@ Rules that make the kind safe (each is a bug if undone):
   `LocalFetchConsentMigrationTest`;
   the real WebView path is device-only and needs a phone check.
 
+### A37. A rehearsal spends a budget; it never grants capability
+
+`trial_run` is the workshop's authoring helper (`docs/08` §1.8, `docs/13`
+#13). It runs one system-prompt draft against one user message through the
+turn's own provider -- the model the assistant inherits -- and returns the
+rendered system, the reply and the usage.
+
+- The request carries `tools = emptyList()`: no workspace, no file, no network
+  beyond the completion the conversation already makes. Thinking is off, and
+  the result says so; a trial is a content check, not a reasoning task.
+- **The draft is never persisted.** The only write is the conversation's budget
+  row (`conversations.trialBudgetRemaining`, schema v31). One authorization
+  buys `TRIAL_REQUESTS_PER_GRANT` (8) requests; each call spends one before the
+  request is made, and zero makes the next call ask again. The chat menu can
+  revoke what is left.
+- **A malformed call spends nothing; a request that was made spends one even
+  if it failed.** Otherwise a retry loop would be free and the cap would lie.
+- **It is not a second turn loop, a subagent, or a catalogued capability.** It
+  is appended after the allow-list only in the workshop, it cannot save, select
+  or apply anything, and its result may only claim "these cases did not fail",
+  never "the configuration is good".
 ## B. Defects that were found here — and where each one now stands
 
 Every entry below was a real defect when it was written. Most are fixed; each one

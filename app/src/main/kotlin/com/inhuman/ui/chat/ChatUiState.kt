@@ -181,8 +181,14 @@ data class ChatUiState(
 	val downloadAllowed: Boolean = false,
 	/** A first local page fetch waiting on the conversation-level acknowledgement. */
 	val pendingLocalFetchConsent: LocalFetchConsent? = null,
+
+	/** The workshop's rehearsal authorization, awaiting the user's answer. */
+	val pendingTrialConsent: TrialConsent? = null,
 	/** Whether this conversation may fetch pages from this device without asking again. */
 	val localFetchAllowed: Boolean = false,
+
+	/** Rehearsal requests this conversation may still make; 0 means not authorized. */
+	val trialBudgetRemaining: Int = 0,
 	/** Whether the global local-search switch is on; off hides `web_search_local`. */
 	val localSearchEnabled: Boolean = false,
 	/** Whether the global local-fetch switch is on; off hides `web_fetch_local`. */

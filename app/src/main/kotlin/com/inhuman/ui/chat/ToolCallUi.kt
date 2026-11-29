@@ -140,3 +140,23 @@ data class LocalFetchConsent(
 	/** Whether the first call asked for the browser engine as well. */
 	val render: Boolean = false,
 )
+
+/**
+ * The authorization for the workshop's rehearsal runs.
+ *
+ * Not a capability grant: a rehearsal adds no tool, file or network path the
+ * conversation did not already have. What it adds is *spending* -- each run is
+ * one completion against the assistant's provider -- so the dialogue names the
+ * provider/model and the number of requests one authorization buys
+ * (`TRIAL_REQUESTS_PER_GRANT`). The budget is persisted per conversation and
+ * revoked from the chat menu, the same shape as the other grants.
+ */
+data class TrialConsent(
+	val messageId: String,
+	val call: ToolCallUi,
+	/** The assistant's model, shown so the user knows what is being spent. */
+	val model: String,
+	/** How many requests this one authorization grants. */
+	val requests: Int,
+)
+

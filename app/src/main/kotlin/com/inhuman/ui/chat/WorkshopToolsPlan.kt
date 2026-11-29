@@ -42,6 +42,7 @@ internal data class WorkshopHelpersPlan(
 	val listPrompts: Boolean,
 	val readPrompt: Boolean,
 	val proposePrompt: Boolean,
+	val trial: Boolean,
 ) {
 	companion object {
 		/** The plan when no helper may be attached. */
@@ -58,6 +59,7 @@ internal data class WorkshopHelpersPlan(
 			listPrompts = false,
 			readPrompt = false,
 			proposePrompt = false,
+			trial = false,
 		)
 	}
 }
@@ -102,5 +104,6 @@ internal fun planWorkshopHelpers(
 		listPrompts = true,
 		readPrompt = true,
 		proposePrompt = true,
+		trial = true,
 	)
 }
