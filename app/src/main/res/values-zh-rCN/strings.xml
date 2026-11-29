@@ -982,6 +982,21 @@
 	<string name="chat_error_workspace_instructions_unavailable">工作区自检失败，工作区指令不可用。</string>
 	<string name="chat_save_workspace">保存为永久工作区</string>
 	<string name="chat_save_workspace_detail">删除对话后保留文件</string>
+	<string name="chat_workspace_switch">切换工作区…</string>
+	<string name="chat_workspace_switch_detail">当前：%1$s</string>
+	<string name="chat_workspace_switch_title">切换工作区</string>
+	<string name="chat_workspace_switch_note">切换会清掉这段对话的回滚点，并取消暂存的图片；新工作区的 AGENTS.md 不会自动读入。</string>
+	<string name="chat_workspace_switch_new_temp">新建临时工作区</string>
+	<string name="chat_workspace_switch_empty">还没有永久工作区。</string>
+	<string name="chat_workspace_switch_failed">切换工作区失败</string>
+	<string name="chat_workspace_switch_cleanup">已切换；旧工作区没删干净，下次启动会清理。</string>
+	<string name="chat_workspace_leave_title">离开这个临时工作区？</string>
+	<string name="chat_workspace_leave_body">这个临时工作区里有 %1$d 个文件（%2$s）。</string>
+	<string name="chat_workspace_leave_keep">保存为永久工作区</string>
+	<string name="chat_workspace_leave_discard">删除并切换</string>
+	<string name="chat_workspace_leave_warning">删除会带走里面的文件、你发过的附件，以及这段对话的回滚点；历史消息里的图片将无法打开。</string>
+	<string name="chat_workspace_current">当前</string>
+	<string name="chat_workspace_untitled">临时工作区</string>
 	<!-- 导出：对话 Markdown 与工作区 zip。 -->
 	<string name="export_chat">导出或分享对话…</string>
 	<string name="export_workspace_zip">导出工作区为 zip…</string>

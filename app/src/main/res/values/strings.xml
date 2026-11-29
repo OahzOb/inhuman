@@ -1003,6 +1003,21 @@
 	<string name="chat_error_workspace_instructions_unavailable">Workspace instructions are unavailable because the workspace check failed.</string>
 	<string name="chat_save_workspace">Save workspace as permanent</string>
 	<string name="chat_save_workspace_detail">Keep its files after this conversation is deleted</string>
+	<string name="chat_workspace_switch">Switch workspace…</string>
+	<string name="chat_workspace_switch_detail">Currently %1$s</string>
+	<string name="chat_workspace_switch_title">Switch workspace</string>
+	<string name="chat_workspace_switch_note">Switching clears this conversation\'s rewind points and cancels staged images; the new workspace\'s AGENTS.md is not read automatically.</string>
+	<string name="chat_workspace_switch_new_temp">New temporary workspace</string>
+	<string name="chat_workspace_switch_empty">No permanent workspaces yet.</string>
+	<string name="chat_workspace_switch_failed">Could not switch workspace</string>
+	<string name="chat_workspace_switch_cleanup">Switched; the old workspace could not be removed and will be cleaned up at the next launch.</string>
+	<string name="chat_workspace_leave_title">Leave this temporary workspace?</string>
+	<string name="chat_workspace_leave_body">This temporary workspace holds %1$d file(s) (%2$s).</string>
+	<string name="chat_workspace_leave_keep">Save as a permanent workspace</string>
+	<string name="chat_workspace_leave_discard">Delete and switch</string>
+	<string name="chat_workspace_leave_warning">Deleting takes its files, the attachments you sent, and this conversation\'s rewind points with it; images in older messages will no longer open.</string>
+	<string name="chat_workspace_current">Current</string>
+	<string name="chat_workspace_untitled">Temporary workspace</string>
 	<!-- Export: conversation Markdown and workspace zip. -->
 	<string name="export_chat">Export or share chat…</string>
 	<string name="export_workspace_zip">Export workspace as zip…</string>

@@ -2157,3 +2157,29 @@ library whole (`app/proguard-rules.pro`) and an AAR upgrade must re-check that m
 exists. And a pack is verified against hashes compiled into the app, never against the
 manifest inside the zip: the zip comes from a manual download, so its own manifest proves
 nothing.
+
+### A35. Switching a conversation's workspace moves four things, in one order
+
+`conversations.workspaceId` was written once at creation; the switch
+(`ConversationRepository.switchWorkspace`) re-points it, and the order is the whole
+safety property:
+
+1. the conversation's rollback directory is **renamed aside**, not deleted -- a
+   snapshot records paths inside the old workspace, and `SnapshotStore.restore`
+   replaces the whole workspace directory with it. Restoring a pre-switch
+   checkpoint afterwards would either wipe the new workspace's files or resurrect a
+   temporary workspace the user had just deleted;
+2. the row moves next, so a delete that fails afterwards leaves a directory nothing
+   points at (the startup sweep collects it) instead of a conversation pointing at
+   a directory that is gone;
+3. only then is the old temporary workspace promoted or deleted;
+4. the aside snapshots are dropped last.
+
+The rest of the contract, each of which a "simplification" would break: staged
+attachments are cancelled (they are relative paths inside the workspace being
+left); `conversations.workspaceInstructions` is **not** re-read (the pinned block
+belongs to the conversation, not to the workspace it currently points at, so it
+keeps describing the old folder; reloading it is the chat menu's separate
+action); a scene has no switch entry and no workspace surface; and a temporary
+workspace whose owner no longer points at it counts as stale, which is how a
+half-done switch converges on the next launch.

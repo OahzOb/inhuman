@@ -339,6 +339,14 @@ default to `deepseek` in 11→12, so every existing row keeps working.
 permanent workspace is shared. The old unique index encoded the
 one-workspace-per-conversation model and is dropped in the v11 migration.
 
+It is written at creation and moved by `ConversationRepository.switchWorkspace`
+(the only other writer). The switch keeps the temporary/permanent rules intact —
+the target must be permanent or the conversation's own temporary workspace — and
+does the file work in one order: snapshots aside, row moved, old temporary
+workspace promoted or deleted, snapshots dropped. `workspaceInstructions` is
+deliberately not touched: the pinned `AGENTS.md` block belongs to the
+conversation, not to the workspace it currently points at.
+
 The lifetime rule is in the row, not the directory:
 
 - delete a conversation whose workspace is temporary → delete the rows, the
@@ -347,7 +355,10 @@ The lifetime rule is in the row, not the directory:
   conversation's rows and snapshots; the workspace and its files remain;
 - delete a permanent workspace → only when it has no conversations. The UI
   refuses while conversations remain; a cascade is deliberately not offered in
-  this version.
+  this version;
+- a temporary workspace whose owner switched away from it is a stale row: the
+  startup sweep deletes it, which is what finishes a switch whose delete half
+  failed.
 
 ### `conversations` (`Entities.kt:120-177`)
 

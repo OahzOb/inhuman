@@ -158,6 +158,19 @@ interface ConversationDao {
 	@Query("UPDATE conversations SET title = :title, updatedAt = :now WHERE id = :id")
 	suspend fun rename(id: String, title: String, now: Long)
 
+	/**
+	 * Re-point a conversation at another workspace.
+	 *
+	 * `workspaceId` was written once, at creation, until the workspace switch
+	 * existed; this is its only update besides that insert. The caller
+	 * (`ConversationRepository.switchWorkspace`) owns the order of the file work
+	 * around it -- the row must move before the old temporary workspace is
+	 * deleted, or a failure would leave the conversation pointing at a directory
+	 * that is already gone.
+	 */
+	@Query("UPDATE conversations SET workspaceId = :workspaceId, updatedAt = :now WHERE id = :id")
+	suspend fun setWorkspace(id: String, workspaceId: String, now: Long)
+
 	@Query("UPDATE conversations SET pinned = :pinned WHERE id = :id")
 	suspend fun setPinned(id: String, pinned: Boolean)
 

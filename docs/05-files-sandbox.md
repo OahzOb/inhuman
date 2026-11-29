@@ -28,12 +28,22 @@ workspaces and confirming deletes their conversations, rollback snapshots, the
 workspace directories and finally the workspace rows. The confirmation names
 the conversation count, so this cascade is never silent.
 
+**A conversation can be re-pointed without starting over.** The chat menu's
+**Switch workspace…** moves it to any permanent workspace (the workshop
+included) or to a fresh temporary one. Leaving a temporary workspace either
+promotes it (`Keep`; the same row-only change as **Save workspace as
+permanent**) or deletes it, and a non-empty one is left only after the user
+answers that question. The switch drops the conversation's rollback snapshots
+(they describe the old directory), cancels its staged attachments, and
+deliberately does not re-read the new workspace's root `AGENTS.md` -- the
+pinned block stays the one the conversation started with. Role-play scenes
+have no switch entry and no workspace surface at all.
+
 The absolute directory is shown in Files → Workspace location and on the
 Workspace detail screen, with a copy action. **Open in Files app** opens the
 system DocumentsUI on the workspace root, which is the permissionless way to
 touch the files from outside; the absolute path itself is useful for adb or a
-root file manager, because an ordinary file manager cannot traverse
-`/data/user/0`. It is a **user-only** path string: no tool argument, system
+root file manager, because an ordinary file manager cannot traverse`/data/user/0`. It is a **user-only** path string: no tool argument, system
 prompt, or diagnostics line contains it. The agent still sees only
 workspace-relative paths through `resolve()`.
 

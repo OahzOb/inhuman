@@ -399,6 +399,109 @@ class ConversationRepositoryTest {
 		assertEquals(listOf("run-3"), repository.allMaintenanceRuns().map { it.id })
 	}
 
+	@Test
+	fun `a switch to a permanent workspace keeps the old temporary one when asked`() = runBlocking {
+		val conversation = repository.create(title = "Switch me")
+		val old = repository.workspaceRecord(conversation.workspaceId)!!
+		val target = repository.createWorkspace("Project")
+		File(paths.workspaceDir(old.id), "notes.txt").writeText("kept")
+
+		val result = repository.switchWorkspace(
+			conversation,
+			target.id,
+			ConversationRepository.LeaveWorkspace.Keep("Kept folder"),
+		)
+
+		assertEquals(target.id, result?.workspace?.id)
+		assertEquals(target.id, repository.conversationEntity(conversation.id)?.workspaceId)
+		val promoted = repository.workspaceRecord(old.id)
+		assertEquals(true, promoted?.isPermanent)
+		assertEquals("Kept folder", promoted?.name)
+		assertEquals("kept", File(paths.workspaceDir(old.id), "notes.txt").readText())
+	}
+
+	@Test
+	fun `a switch that deletes the temporary workspace removes its row and directory`() = runBlocking {
+		val conversation = repository.create(title = "Delete me")
+		val old = conversation.workspaceId
+		val target = repository.createWorkspace("Project")
+		File(paths.workspaceDir(old), "notes.txt").writeText("gone")
+
+		val result = repository.switchWorkspace(
+			conversation,
+			target.id,
+			ConversationRepository.LeaveWorkspace.Delete,
+		)
+
+		assertEquals(target.id, result?.workspace?.id)
+		assertNull(repository.workspaceRecord(old))
+		assertFalse(paths.workspaceDir(old).exists())
+		assertEquals(target.id, repository.conversationEntity(conversation.id)?.workspaceId)
+	}
+
+	@Test
+	fun `a switch drops the rewind snapshots and leaves the pinned instructions alone`() = runBlocking {
+		val conversation = repository.create(title = "Snapshots")
+		val target = repository.createWorkspace("Project")
+		val rollback = paths.rollbackDir(conversation.id)
+		rollback.mkdirs()
+		File(rollback, "start").writeText("snapshot")
+		repository.setWorkspaceInstructions(conversation.id, "AGENTS block")
+
+		repository.switchWorkspace(
+			conversation,
+			target.id,
+			ConversationRepository.LeaveWorkspace.Delete,
+		)
+
+		// A snapshot records paths inside the old workspace; restoring one after
+		// the switch would replace the new workspace with it.
+		assertFalse(rollback.exists())
+		// The product decision: the pinned block is not re-read by a switch.
+		assertEquals(
+			"AGENTS block",
+			repository.conversationEntity(conversation.id)?.workspaceInstructions,
+		)
+	}
+
+	@Test
+	fun `a switch that is not allowed changes nothing`() = runBlocking {
+		val conversation = repository.create(title = "Mine")
+		val other = repository.create(title = "Theirs")
+		val before = repository.conversationEntity(conversation.id)
+
+		// Another conversation's temporary workspace cannot be adopted.
+		assertNull(
+			repository.switchWorkspace(
+				conversation,
+				other.workspaceId,
+				ConversationRepository.LeaveWorkspace.Delete,
+			),
+		)
+		// Leaving a temporary workspace needs a decision.
+		assertNull(
+			repository.switchWorkspace(conversation, repository.createWorkspace("P").id, null),
+		)
+		assertEquals(before?.workspaceId, repository.conversationEntity(conversation.id)?.workspaceId)
+		assertTrue(paths.workspaceDir(conversation.workspaceId).exists())
+	}
+
+	@Test
+	fun `a temporary workspace the owner switched away from is swept`() = runBlocking {
+		val conversation = repository.create(title = "Sweep")
+		// What a cancelled "new temporary workspace" leaves behind: the owner
+		// exists, but it does not point here.
+		val spare = repository.createTemporaryWorkspace(conversation.id, "Scratch")
+		assertTrue(paths.workspaceDir(spare.id).exists())
+
+		val swept = repository.sweepOrphanedWorkspaces()
+
+		assertTrue(spare.id in swept)
+		assertNull(repository.workspaceRecord(spare.id))
+		assertFalse(paths.workspaceDir(spare.id).exists())
+		assertTrue(paths.workspaceDir(conversation.workspaceId).exists())
+	}
+
 	private fun message(
 		id: String,
 		conversationId: String,

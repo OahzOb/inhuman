@@ -141,6 +141,18 @@ data class ChatUiState(
 	val workspaceId: String? = null,
 	val workspaceIsPermanent: Boolean = false,
 	val workspaceConversationCount: Int = 1,
+	/**
+	 * True when this conversation is a role-play scene.
+	 *
+	 * A scene deliberately has no workspace surface -- no switch entry, no
+	 * "save as permanent workspace", no workspace line in the empty state --
+	 * even though it does have a workspace underneath. The flag comes from the
+	 * conversation row, not from the assistant having a card: a card can be used
+	 * in an ordinary conversation, and that one keeps its workspace.
+	 */
+	val isRoleplayScene: Boolean = false,
+	/** The workspace switch sheet, non-null only while it is open. */
+	val workspaceSwitch: WorkspaceSwitchUi? = null,
 	val messages: List<ChatMessageUi> = emptyList(),
 	val input: String = "",
 	/**
@@ -427,6 +439,34 @@ data class PendingAttachment(
 ) {
 	val displayName: String get() = relativePath.substringAfterLast('/')
 }
+
+/** One target offered by the workspace switch sheet. */
+data class WorkspaceTarget(
+	val id: String,
+	val name: String,
+	/** The built-in workshop: an ordinary permanent workspace with its own name. */
+	val isWorkshop: Boolean = false,
+)
+
+/**
+ * The workspace switch sheet.
+ *
+ * [pendingTarget] is non-null once the user picked a target while the current
+ * workspace is a non-empty temporary one: leaving it needs a decision (keep it
+ * as a permanent workspace, or delete it) before the switch may run. The counts
+ * are measured before the question is asked, because they are part of it.
+ */
+data class WorkspaceSwitchUi(
+	val currentId: String,
+	val currentIsPermanent: Boolean,
+	val targets: List<WorkspaceTarget> = emptyList(),
+	val pendingTarget: WorkspaceTarget? = null,
+	val pendingFiles: Int = 0,
+	val pendingBytes: Long = 0,
+	/** True while the repository work runs; the sheet stops accepting taps. */
+	val busy: Boolean = false,
+	val error: String? = null,
+)
 
 /**
  * One image the picker or the camera returned, resolved before its bytes are

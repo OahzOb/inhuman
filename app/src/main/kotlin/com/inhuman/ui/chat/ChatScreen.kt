@@ -717,6 +717,8 @@ fun ChatScreen(
 	val workspaceName by fieldOf(viewModel.state, "") { it.workspaceName }
 	val workspaceId by fieldOf(viewModel.state, null) { it.workspaceId }
 	val workspaceIsPermanent by fieldOf(viewModel.state, false) { it.workspaceIsPermanent }
+	val isRoleplayScene by fieldOf(viewModel.state, false) { it.isRoleplayScene }
+	val workspaceSwitch by fieldOf(viewModel.state, null as WorkspaceSwitchUi?) { it.workspaceSwitch }
 	var showChatMenu by remember { mutableStateOf(false) }
 	var showGenerateImage by remember { mutableStateOf(false) }
 	var showDecision by remember { mutableStateOf(false) }
@@ -1123,6 +1125,9 @@ fun ChatScreen(
 	var renameInput by remember { mutableStateOf("") }
 	var showSaveWorkspaceDialog by remember { mutableStateOf(false) }
 	var workspaceNameInput by remember { mutableStateOf("") }
+	/** The "keep it as a permanent workspace, then switch" name dialog. */
+	var showKeepWorkspaceDialog by remember { mutableStateOf(false) }
+	var keepWorkspaceNameInput by remember { mutableStateOf("") }
 
 	// Reported upward so the app's single Back handler knows a dialog is up.
 	// Both this and the approval gate are transient questions that Back should
@@ -1139,6 +1144,7 @@ fun ChatScreen(
 		turnWireMessages != null || showToolsDialog || showTurnPicker ||
 			showSaveWorkspaceDialog || showExportDialog || showSshHostsDialog ||
 			showBundleExportResult || showSceneDialog ||
+			workspaceSwitch != null || showKeepWorkspaceDialog ||
 			// The media, upload, speech and retention dialogs live in this
 			// screen too; leaving one out let Back close the conversation
 			// while its dialog was still on top.
@@ -1842,7 +1848,9 @@ fun ChatScreen(
 							ChatWelcome(
 								providerName = providerName,
 								modelLabel = displayModel,
-								workspaceName = if (workspaceIsPermanent) {
+								workspaceName = if (isRoleplayScene) {
+									null
+								} else if (workspaceIsPermanent) {
 									workspaceName.ifBlank {
 										stringResource(R.string.chat_permanent_workspace)
 									}
@@ -2251,6 +2259,7 @@ fun ChatScreen(
 			title = displayTitle,
 			workspaceName = workspaceName.ifBlank { displayTitle },
 			workspaceIsPermanent = workspaceIsPermanent,
+			isRoleplayScene = isRoleplayScene,
 			isContinuous = isContinuous,
 			isStreaming = isStreaming,
 			isMaintaining = isMaintaining,
@@ -2322,6 +2331,10 @@ fun ChatScreen(
 				showChatMenu = false
 				workspaceNameInput = workspaceName.ifBlank { displayTitle }
 				showSaveWorkspaceDialog = true
+			},
+			onSwitchWorkspace = {
+				showChatMenu = false
+				viewModel.openWorkspaceSwitch()
 			},
 			onOpenSshHosts = {
 				showChatMenu = false
@@ -3105,6 +3118,52 @@ fun ChatScreen(
 		)
 	}
 
+	workspaceSwitch?.let { sheet ->
+		WorkspaceSwitchDialog(
+			ui = sheet,
+			onDismiss = viewModel::cancelWorkspaceSwitch,
+			onChoose = viewModel::chooseWorkspaceTarget,
+			onNewTemporary = viewModel::switchToNewTemporaryWorkspace,
+			onKeep = {
+				keepWorkspaceNameInput = workspaceName.ifBlank { displayTitle }
+				showKeepWorkspaceDialog = true
+			},
+			onDiscard = viewModel::discardWorkspaceAndSwitch,
+		)
+	}
+
+	if (showKeepWorkspaceDialog) {
+		AlertDialog(
+			onDismissRequest = { showKeepWorkspaceDialog = false },
+			title = { Text(stringResource(R.string.chat_workspace_leave_keep)) },
+			text = {
+				OutlinedTextField(
+					value = keepWorkspaceNameInput,
+					onValueChange = { keepWorkspaceNameInput = it },
+					label = { Text(stringResource(R.string.chat_workspace_name_label)) },
+					singleLine = true,
+				)
+			},
+			confirmButton = {
+				TextButton(
+					enabled = keepWorkspaceNameInput.isNotBlank(),
+					onClick = {
+						showKeepWorkspaceDialog = false
+						viewModel.keepWorkspaceAndSwitch(keepWorkspaceNameInput)
+					},
+				) { Text(stringResource(R.string.common_save)) }
+			},
+			dismissButton = {
+				TextButton(onClick = { showKeepWorkspaceDialog = false }) {
+					Text(stringResource(R.string.common_cancel))
+				}
+			},
+			containerColor = MaterialTheme.colorScheme.surface,
+			titleContentColor = MaterialTheme.colorScheme.onSurface,
+			textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+
 	if (showExportDialog) {
 		AlertDialog(
 			onDismissRequest = { showExportDialog = false },
@@ -3603,7 +3662,8 @@ private fun CompactionBanner(
 private fun ChatWelcome(
 	providerName: String,
 	modelLabel: String,
-	workspaceName: String,
+	/** Null hides the row: a role-play scene has no workspace surface. */
+	workspaceName: String?,
 	configured: Boolean,
 	onEnableDemo: () -> Unit,
 	onOpenFiles: () -> Unit,
@@ -3640,11 +3700,13 @@ private fun ChatWelcome(
 			"$providerName / $modelLabel",
 			Modifier.widthIn(max = Layout.UserBubbleMeasure),
 		)
-		MetaLine(
-			stringResource(R.string.chat_meta_workspace),
-			workspaceName,
-			Modifier.widthIn(max = Layout.UserBubbleMeasure),
-		)
+		workspaceName?.let { name ->
+			MetaLine(
+				stringResource(R.string.chat_meta_workspace),
+				name,
+				Modifier.widthIn(max = Layout.UserBubbleMeasure),
+			)
+		}
 		Spacer(Modifier.height(4.dp))
 		// Three actions do not fit on one 360dp line at large font, and the
 		// "add a key" action was missing entirely: the composer's placeholder
@@ -4296,6 +4358,8 @@ private fun ChatWorkbenchDialog(
 	title: String,
 	workspaceName: String,
 	workspaceIsPermanent: Boolean,
+	/** A scene hides the workspace surface: switch, promote and the header segment. */
+	isRoleplayScene: Boolean,
 	isContinuous: Boolean,
 	isStreaming: Boolean,
 	isMaintaining: Boolean,
@@ -4330,6 +4394,7 @@ private fun ChatWorkbenchDialog(
 	onReloadWorkspaceInstructions: () -> Unit,
 	onRenameConversation: () -> Unit,
 	onSaveWorkspacePermanent: () -> Unit,
+	onSwitchWorkspace: () -> Unit,
 	onOpenSshHosts: () -> Unit,
 	onRevokeSsh: () -> Unit,
 	onRevokeDownload: () -> Unit,
@@ -4366,18 +4431,20 @@ private fun ChatWorkbenchDialog(
 				StatusDot(MaterialTheme.colorScheme.primary, size = 5.dp)
 				Text(
 					text = buildString {
-						append(workspaceName)
-						append(" · ")
-						append(
-							stringResource(
-								if (workspaceIsPermanent) {
-									R.string.chat_workbench_workspace_permanent
-								} else {
-									R.string.chat_workbench_workspace_temporary
-								},
-							),
-						)
-						append(" · ")
+						if (!isRoleplayScene) {
+							append(workspaceName)
+							append(" · ")
+							append(
+								stringResource(
+									if (workspaceIsPermanent) {
+										R.string.chat_workbench_workspace_permanent
+									} else {
+										R.string.chat_workbench_workspace_temporary
+									},
+								),
+							)
+							append(" · ")
+						}
 						append(
 							stringResource(
 								if (isContinuous) {
@@ -4524,11 +4591,22 @@ private fun ChatWorkbenchDialog(
 					title = stringResource(R.string.chat_rename),
 					onClick = onRenameConversation,
 				)
-				if (!workspaceIsPermanent) {
+				if (!workspaceIsPermanent && !isRoleplayScene) {
 					ChatWorkbenchRow(
 						title = stringResource(R.string.chat_save_workspace),
 						detail = stringResource(R.string.chat_save_workspace_detail),
 						onClick = onSaveWorkspacePermanent,
+					)
+				}
+				if (!isRoleplayScene) {
+					ChatWorkbenchRow(
+						title = stringResource(R.string.chat_workspace_switch),
+						detail = stringResource(
+							R.string.chat_workspace_switch_detail,
+							workspaceName,
+						),
+						enabled = !isStreaming,
+						onClick = onSwitchWorkspace,
 					)
 				}
 				if (sshToolEnabled) {
@@ -4682,6 +4760,110 @@ private fun ChatWorkbenchSectionHeading(code: String) {
 	) {
 		Eyebrow(code)
 		Hairline()
+	}
+}
+
+/**
+ * The workspace switch sheet.
+ *
+ * Two states in one dialog: the target list, and -- once a target is picked while
+ * the current workspace is a non-empty temporary one -- the question about
+ * leaving it. Keeping them on one surface means the choice ("where am I going")
+ * and its cost ("what happens to what I have") are read together.
+ */
+@Composable
+private fun WorkspaceSwitchDialog(
+	ui: WorkspaceSwitchUi,
+	onDismiss: () -> Unit,
+	onChoose: (String) -> Unit,
+	onNewTemporary: () -> Unit,
+	onKeep: () -> Unit,
+	onDiscard: () -> Unit,
+) {
+	WideDialog(
+		onDismissRequest = onDismiss,
+		title = stringResource(
+			if (ui.pendingTarget == null) {
+				R.string.chat_workspace_switch_title
+			} else {
+				R.string.chat_workspace_leave_title
+			},
+		),
+		dismissLabel = stringResource(R.string.common_cancel),
+		maxBodyHeight = 460.dp,
+	) {
+		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+			if (ui.pendingTarget == null) {
+				Text(
+					text = stringResource(R.string.chat_workspace_switch_note),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Column(
+					modifier = Modifier
+						.heightIn(max = 320.dp)
+						.verticalScroll(rememberScrollState()),
+				) {
+					ui.targets.forEach { target ->
+						val current = target.id == ui.currentId
+						ChatWorkbenchRow(
+							title = target.name,
+							detail = if (current) {
+								stringResource(R.string.chat_workspace_current)
+							} else {
+								null
+							},
+							enabled = !ui.busy && !current,
+							onClick = { onChoose(target.id) },
+						)
+					}
+					if (ui.targets.isEmpty()) {
+						Text(
+							text = stringResource(R.string.chat_workspace_switch_empty),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					ChatWorkbenchRow(
+						title = stringResource(R.string.chat_workspace_switch_new_temp),
+						enabled = !ui.busy,
+						onClick = onNewTemporary,
+					)
+				}
+			} else {
+				Text(
+					text = stringResource(
+						R.string.chat_workspace_leave_body,
+						ui.pendingFiles,
+						formatBytes(ui.pendingBytes),
+					),
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurface,
+				)
+				Text(
+					text = stringResource(R.string.chat_workspace_leave_warning),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.error,
+				)
+				ChatWorkbenchRow(
+					title = stringResource(R.string.chat_workspace_leave_keep),
+					enabled = !ui.busy,
+					onClick = onKeep,
+				)
+				ChatWorkbenchRow(
+					title = stringResource(R.string.chat_workspace_leave_discard),
+					enabled = !ui.busy,
+					onClick = onDiscard,
+				)
+			}
+			ui.error?.let { message ->
+				Text(
+					text = message,
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.error,
+				)
+			}
+		}
 	}
 }
 

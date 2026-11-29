@@ -72,6 +72,7 @@ import com.inhuman.core.data.AgentRepository
 import com.inhuman.core.data.ApprovalRecord
 import com.inhuman.core.data.Branches
 import com.inhuman.core.data.ConversationRepository
+import com.inhuman.core.data.ConversationRepository.LeaveWorkspace
 import com.inhuman.core.data.SnapshotStore
 import com.inhuman.core.data.SnapshotStats
 import com.inhuman.core.data.SnapshotTurn
@@ -2601,6 +2602,10 @@ class ChatViewModel(
 
 	private suspend fun reload() {
 		val loaded = repository.conversation(conversationId)
+		// The row is the authority for the workspace pointer: a switch moves it
+		// while this view model is alive, and every tool built afterwards resolves
+		// the workspace from this field.
+		workspaceId = loaded?.entity?.workspaceId ?: workspaceId
 		var entities = loaded?.messages.orEmpty()
 
 		// A process can die while an approval or SSH-consent dialog is open.
@@ -2738,6 +2743,12 @@ class ChatViewModel(
 				workspaceName = workspace?.name.orEmpty(),
 				workspaceIsPermanent = workspace?.isPermanent == true,
 				workspaceConversationCount = workspaceConversations,
+				// Scene or not is a property of the conversation row, not of the
+				// assistant: a card can be used in an ordinary conversation, and
+				// that one keeps its workspace surface.
+				isRoleplayScene = loaded?.entity?.let {
+					it.sceneJson.isNotBlank() || it.rpSnapshotJson.isNotBlank()
+				} ?: false,
 				messages = rebuilt,
 				sshAllowed = sshAllowed,
 				sshHosts = savedHostSummaries(),
@@ -4318,6 +4329,186 @@ class ChatViewModel(
 				it.copy(error = context.getString(R.string.chat_error_save_workspace_failed))
 			}
 				}
+		}
+	}
+
+	/**
+	 * Open the workspace switch sheet.
+	 *
+	 * Refused for a role-play scene: a scene's workspace is chosen when the story
+	 * is created, and role-play deliberately has no workspace surface at all
+	 * (`docs/proposals/workspace-switch.md` §3.7). Refused while a turn runs, for
+	 * the same reason the tool sheet is: the next request must be the first one
+	 * built against the new workspace.
+	 */
+	fun openWorkspaceSwitch() {
+		if (_state.value.isStreaming) return
+		if (_state.value.isRoleplayScene) return
+		viewModelScope.launch {
+			val workspaces = runCatching { repository.workspaces() }
+				.onFailure { Diag.w("workspace", "switch: list failed", it) }
+				.getOrNull() ?: return@launch
+			val targets = workspaces.filter { it.isPermanent }
+				.sortedWith(compareBy({ it.kind != WorkspaceKinds.WORKSHOP }, { it.name.lowercase() }))
+				.map { workspace ->
+					WorkspaceTarget(
+						id = workspace.id,
+						name = workspace.name,
+						isWorkshop = workspace.kind == WorkspaceKinds.WORKSHOP,
+					)
+				}
+			_state.update { current ->
+				current.copy(
+					workspaceSwitch = WorkspaceSwitchUi(
+						currentId = current.workspaceId.orEmpty(),
+						currentIsPermanent = current.workspaceIsPermanent,
+						targets = targets,
+					),
+				)
+			}
+		}
+	}
+
+	fun cancelWorkspaceSwitch() {
+		_state.update { it.copy(workspaceSwitch = null) }
+	}
+
+	/** Choose one of the listed targets. */
+	fun chooseWorkspaceTarget(id: String) {
+		val open = _state.value.workspaceSwitch ?: return
+		if (id == open.currentId) return
+		chooseWorkspaceTarget(open.targets.firstOrNull { it.id == id } ?: return)
+	}
+
+	/**
+	 * Create a fresh temporary workspace and switch to it.
+	 *
+	 * Created before the leave decision so the flow is the same as any other
+	 * target. If the user cancels that decision, the row is left unreferenced and
+	 * the startup sweep collects it: a temporary workspace whose owner no longer
+	 * points at it is an orphan (the same rule that finishes a failed delete).
+	 */
+	fun switchToNewTemporaryWorkspace() {
+		val entity = conversation ?: return
+		val open = _state.value.workspaceSwitch ?: return
+		if (open.busy) return
+		viewModelScope.launch {
+			val created = runCatching {
+				withContext(Dispatchers.IO) {
+					repository.createTemporaryWorkspace(
+						ownerConversationId = entity.id,
+						name = context.getString(R.string.chat_workspace_untitled),
+					)
+				}
+			}.onFailure { Diag.w("workspace", "switch: new temporary failed", it) }
+				.getOrNull() ?: return@launch
+			chooseWorkspaceTarget(WorkspaceTarget(created.id, created.name))
+		}
+	}
+
+	private fun chooseWorkspaceTarget(target: WorkspaceTarget) {
+		val open = _state.value.workspaceSwitch ?: return
+		if (open.busy) return
+		if (open.currentIsPermanent) {
+			performWorkspaceSwitch(target, leave = null)
+			return
+		}
+		// Leaving a temporary workspace. An empty one is deleted without asking,
+		// because there is nothing to lose; anything else asks first.
+		viewModelScope.launch {
+			val usage = runCatching {
+				withContext(Dispatchers.IO) { repository.workspace(open.currentId).usage() }
+			}.onFailure { Diag.w("workspace", "switch: usage read failed", it) }.getOrNull()
+			val staged = _state.value.pendingAttachments.isNotEmpty()
+			if (usage != null && usage.files == 0 && !staged) {
+				performWorkspaceSwitch(target, LeaveWorkspace.Delete)
+				return@launch
+			}
+			// An unreadable usage is treated as non-empty: deleting without
+			// asking is the one outcome that cannot be undone.
+			_state.update { current ->
+				current.workspaceSwitch?.let { sheet ->
+					current.copy(
+						workspaceSwitch = sheet.copy(
+							pendingTarget = target,
+							pendingFiles = usage?.files ?: 0,
+							pendingBytes = usage?.bytes ?: 0L,
+						),
+					)
+				} ?: current
+			}
+		}
+	}
+
+	/** Keep the temporary workspace as a permanent one, then switch away. */
+	fun keepWorkspaceAndSwitch(name: String) {
+		val target = _state.value.workspaceSwitch?.pendingTarget ?: return
+		val clean = name.trim()
+			.ifBlank { conversation?.title.orEmpty() }
+			.ifBlank { context.getString(R.string.chat_workspace_untitled) }
+		performWorkspaceSwitch(target, LeaveWorkspace.Keep(clean))
+	}
+
+	/** Delete the temporary workspace, then switch away. */
+	fun discardWorkspaceAndSwitch() {
+		val target = _state.value.workspaceSwitch?.pendingTarget ?: return
+		performWorkspaceSwitch(target, LeaveWorkspace.Delete)
+	}
+
+	/**
+	 * Run the switch and make the view model, the state and the staged
+	 * attachments agree with the new pointer.
+	 *
+	 * `conversation` and `workspaceId` are read once today; both are re-read
+	 * here because every tool built afterwards resolves the workspace from them.
+	 */
+	private fun performWorkspaceSwitch(target: WorkspaceTarget, leave: LeaveWorkspace?) {
+		val entity = conversation ?: return
+		if (_state.value.isStreaming) return
+		_state.update { current ->
+			current.workspaceSwitch?.let {
+				current.copy(workspaceSwitch = it.copy(busy = true, error = null))
+			} ?: current
+		}
+		viewModelScope.launch {
+			val result = runCatching {
+				withContext(Dispatchers.IO) { repository.switchWorkspace(entity, target.id, leave) }
+			}
+			result.exceptionOrNull()?.let {
+				Diag.w("workspace", "switch failed to=${Diag.shortId(target.id)}", it)
+			}
+			val switched = result.getOrNull()
+			if (switched == null) {
+				_state.update { current ->
+					current.workspaceSwitch?.let {
+						current.copy(
+							workspaceSwitch = it.copy(
+								busy = false,
+								error = context.getString(R.string.chat_workspace_switch_failed),
+							),
+						)
+					} ?: current
+				}
+				return@launch
+			}
+			conversation = repository.conversationEntity(conversationId) ?: conversation
+			_state.update {
+				it.copy(
+					workspaceSwitch = null,
+					// Staged images are relative paths inside the workspace being
+					// left; they cannot be sent into the new one.
+					pendingAttachments = emptyList(),
+				)
+			}
+			reload()
+			Diag.i(
+				"workspace",
+				"switched conv=${Diag.shortId(conversationId)} " +
+					"to=${Diag.shortId(target.id)} cleanup=${switched.cleanupPending}",
+			)
+			if (switched.cleanupPending) {
+				_state.update { it.copy(error = context.getString(R.string.chat_workspace_switch_cleanup)) }
+			}
 		}
 	}
 

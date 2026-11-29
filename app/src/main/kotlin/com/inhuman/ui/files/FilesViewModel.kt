@@ -203,9 +203,14 @@ class FilesViewModel(
 	 * the UI while Room answered.
 	 */
 	private suspend fun workspace(): SessionWorkspace? {
-		val id = workspaceId ?: conversationId?.let { id ->
+		// The conversation row is re-read on every refresh. This view model is
+		// activity-scoped and keyed by conversation, so it outlives a workspace
+		// switch made from the chat; a cached id would keep listing the folder the
+		// conversation has left. The cached id is only the fallback for the
+		// workspace-files screen, which has no conversation behind it.
+		val id = conversationId?.let { id ->
 			withContext(Dispatchers.IO) { repository.conversation(id)?.entity?.workspaceId }
-		} ?: return null
+		} ?: workspaceId ?: return null
 		workspaceId = id
 		return repository.workspace(id)
 	}

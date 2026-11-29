@@ -785,9 +785,160 @@ class ConversationRepository(
 		if (temporary) db.workspaces().delete(conversation.workspaceId)
 	}
 
+	/**
+	 * What to do with the temporary workspace a conversation is leaving.
+	 *
+	 * The switch cannot guess: keeping it turns this one transcript's scratch
+	 * folder into a permanent workspace, deleting it takes the agent's output and
+	 * the user's own attachments with it. The caller asks.
+	 */
+	sealed interface LeaveWorkspace {
+		/** Turn it permanent under this name; the directory does not move. */
+		data class Keep(val name: String) : LeaveWorkspace
+
+		/** Delete the directory and its row. */
+		data object Delete : LeaveWorkspace
+	}
+
+	/** The result of [switchWorkspace]. */
+	data class WorkspaceSwitch(
+		val workspace: WorkspaceEntity,
+		/**
+		 * True when the conversation already points at [workspace] but the old
+		 * temporary workspace could not be removed. Nothing points at it any
+		 * more, so [sweepOrphanedWorkspaces] finishes the job next launch.
+		 */
+		val cleanupPending: Boolean = false,
+	)
+
+	/**
+	 * Re-point [conversation] at [targetWorkspaceId].
+	 *
+	 * ## Order matters
+	 *
+	 * 1. The rollback directory is **renamed aside**, not deleted: a snapshot
+	 *    records paths inside the *old* workspace, and a restore replaces the
+	 *    whole workspace directory with it (`SnapshotStore.restore` swaps the
+	 *    tree). Restoring a pre-switch snapshot after the switch would therefore
+	 *    either wipe the new workspace's files or resurrect a temporary
+	 *    workspace the user chose to delete. The aside name is what lets a
+	 *    failed switch put it back without copying anything.
+	 * 2. The conversation row moves next. From here on nothing points at the old
+	 *    temporary workspace, so the sweep can finish a deletion that fails.
+	 * 3. Only then is the old temporary workspace promoted or deleted -- never
+	 *    before the row moves, which would leave the conversation pointing at a
+	 *    directory that no longer exists.
+	 * 4. The aside snapshots are dropped last: they belong to the old workspace.
+	 *
+	 * `conversations.workspaceInstructions` is deliberately untouched: the pinned
+	 * `AGENTS.md` block stays the one the conversation started with (the product
+	 * decision in `docs/proposals/workspace-switch.md` §3.6).
+	 *
+	 * @return null when the switch is refused -- an unknown target, a temporary
+	 *   workspace that belongs to another conversation, the same workspace, or a
+	 *   temporary workspace being left without a [leave] decision. Nothing has
+	 *   changed in any of those cases.
+	 */
+	suspend fun switchWorkspace(
+		conversation: ConversationEntity,
+		targetWorkspaceId: String,
+		leave: LeaveWorkspace? = null,
+	): WorkspaceSwitch? = withContext(Dispatchers.IO) {
+		val target = db.workspaces().byId(targetWorkspaceId) ?: return@withContext null
+		if (target.id == conversation.workspaceId) return@withContext null
+		// A temporary workspace has exactly one owner; switching onto someone
+		// else's would give it a second one, which is the rule that keeps
+		// deleting its owner from deleting another conversation's files.
+		if (!target.isPermanent && target.ownerConversationId != conversation.id) {
+			return@withContext null
+		}
+		val current = db.workspaces().byId(conversation.workspaceId)
+		val leavingTemp = current != null && !current.isPermanent &&
+			current.ownerConversationId == conversation.id
+		if (leavingTemp && leave == null) return@withContext null
+
+		val snapshots = rollbackDir(conversation.id)
+		val aside = File(snapshots.parentFile, "${snapshots.name}.switching-${UUID.randomUUID()}")
+		val moved = snapshots.exists() && snapshots.renameTo(aside)
+		runCatching { db.conversations().setWorkspace(conversation.id, target.id, System.currentTimeMillis()) }
+			.onFailure { failure ->
+				// The row did not move, so the conversation still refers to the old
+				// workspace: put its snapshots back and report the failure.
+				if (moved) aside.renameTo(snapshots)
+				throw failure
+			}
+
+		var cleanupPending = false
+		if (leavingTemp && current != null) {
+			val done = when (leave) {
+				is LeaveWorkspace.Keep -> runCatching {
+					promoteWorkspace(conversation, leave.name)
+				}.isSuccess
+
+				LeaveWorkspace.Delete -> runCatching {
+					// Files before the row, the same order `delete` uses: a crash
+					// in between leaves an orphan directory the sweep finds, not a
+					// row pointing at a directory that is gone.
+					paths.workspaceDir(current.id).deleteRecursively()
+					db.workspaces().delete(current.id)
+				}.isSuccess
+
+				null -> true
+			}
+			cleanupPending = !done
+			if (cleanupPending) {
+				Diag.w(
+					"workspace",
+					"switch cleanup incomplete conv=${Diag.shortId(conversation.id)} " +
+						"old=${Diag.shortId(current.id)}",
+				)
+			}
+		}
+		runCatching { aside.deleteRecursively() }
+			.onFailure { Diag.w("workspace", "stale snapshots not removed", it) }
+		val left = when (leave) {
+			is LeaveWorkspace.Keep -> "keep"
+			LeaveWorkspace.Delete -> "delete"
+			null -> "none"
+		}
+		Diag.i(
+			"workspace",
+			"switch conv=${Diag.shortId(conversation.id)} " +
+				"from=${Diag.shortId(conversation.workspaceId)} to=${Diag.shortId(target.id)} " +
+				"leave=${if (leavingTemp) left else "permanent"}",
+		)
+		WorkspaceSwitch(db.workspaces().byId(target.id) ?: target, cleanupPending)
+	}
+
+	/**
+	 * Create an empty temporary workspace owned by [ownerConversationId].
+	 *
+	 * Only the workspace switch creates a temporary workspace outside
+	 * [create]: the conversation already exists and is about to point here. The
+	 * row is written before the directory, the same order [createWorkspace] uses,
+	 * so a crash leaves a row the sweep can collect rather than a directory no
+	 * row knows about.
+	 */
+	suspend fun createTemporaryWorkspace(
+		ownerConversationId: String,
+		name: String,
+	): WorkspaceEntity = withContext(Dispatchers.IO) {
+		val now = System.currentTimeMillis()
+		val workspace = WorkspaceEntity(
+			id = UUID.randomUUID().toString(),
+			name = name.trim().ifBlank { "Untitled workspace" },
+			isPermanent = false,
+			ownerConversationId = ownerConversationId,
+			createdAt = now,
+			updatedAt = now,
+		)
+		db.workspaces().upsert(workspace)
+		paths.workspaceDir(workspace.id).mkdirs()
+		workspace
+	}
+
 	/** Delete several conversations, keeping the permanent-workspace rules. */
-	suspend fun deleteConversations(conversations: List<ConversationEntity>): Int {
-		var deleted = 0
+	suspend fun deleteConversations(conversations: List<ConversationEntity>): Int {		var deleted = 0
 		conversations.distinctBy { it.id }.forEach { conversation ->
 			runCatching { delete(conversation) }
 				.onSuccess { deleted++ }
@@ -867,16 +1018,29 @@ class ConversationRepository(
 	 * that is genuinely stale. Its row and directory are both removed here, so
 	 * a crash during delete converges on the next launch.
 	 *
+	 * A temporary workspace the owner has **switched away from**
+	 * ([switchWorkspace]) is stale for the same reason: the owner still exists,
+	 * but it no longer points here, and a delete that failed halfway must not
+	 * leave a directory nothing will ever collect.
+	 *
 	 * @return the ids of the directories it removed, for a caller that wants to
 	 *   say so. Empty on a healthy install, which is the normal case.
 	 */
 	suspend fun sweepOrphanedWorkspaces(): List<String> {
 		val conversations = db.conversations().all()
 		val conversationIds = conversations.mapTo(mutableSetOf()) { it.id }
+		// A temporary workspace is the *current* one of its owner. Reading the
+		// owner's workspaceId is what makes a switch that failed halfway
+		// recoverable: the conversation exists, but it no longer points here.
+		val currentWorkspace = conversations.associate { it.id to it.workspaceId }
 		val workspaces = db.workspaces().all().toMutableList()
 
-		val staleTemp = workspaces.filter {
-			!it.isPermanent && (it.ownerConversationId == null || it.ownerConversationId !in conversationIds)
+		val staleTemp = workspaces.filter { workspace ->
+			if (workspace.isPermanent) return@filter false
+			val owner = workspace.ownerConversationId
+			owner == null ||
+				owner !in conversationIds ||
+				currentWorkspace[owner] != workspace.id
 		}
 		staleTemp.forEach { workspace ->
 			runCatching {
