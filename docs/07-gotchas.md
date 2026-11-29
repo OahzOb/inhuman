@@ -746,6 +746,11 @@ rendered system, the reply and the usage.
   revoke what is left.
 - **A malformed call spends nothing; a request that was made spends one even
   if it failed.** Otherwise a retry loop would be free and the cap would lie.
+- **The model comes from the user.** The assistant editor's rehearsal list is
+  empty by default (inherit the assistant's own model); one entry pins the
+  trial, several are a candidate list, and the tool's `model` argument is valid
+  only inside that list. A model outside it is refused before any request is
+  made. Do not let the tool or a proposal add a model to the list.
 - **It is not a second turn loop, a subagent, or a catalogued capability.** It
   is appended after the allow-list only in the workshop, it cannot save, select
   or apply anything, and its result may only claim "these cases did not fail",

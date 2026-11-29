@@ -20,10 +20,10 @@ The app installs `InhumanDatabase.MIGRATIONS` and
 `Context` builder. The callback seeds the DeepSeek provider and the default
 assistant on create, so an install does not start from an empty schema.
 
-## The schema, version 31
+## The schema, version 32
 
 `InhumanDatabase` (`core/db/src/main/kotlin/com/inhuman/core/data/db/InhumanDatabase.kt`):
-`version = 31`, `exportSchema = true`, database file `inhuman.db`. Schemas are
+`version = 32`, `exportSchema = true`, database file `inhuman.db`. Schemas are
 exported to `core/db/schemas/` by KSP — configured in `core/db/build.gradle`
 with the reason stated: without it the schemas exist only inside the build
 directory and are lost on clean, which makes a missed migration impossible to
@@ -583,6 +583,7 @@ order below.
 | 28→29 | Values only, no column or table change: the two built-in workshops become one. `roleplay` → `workshop`; `studio` → `""` (ordinary permanent) when a role-play row now exists, otherwise `studio` → `workshop`. No row, directory or conversation is moved or deleted; old configuration-workshop conversations keep their transcripts and files but lose the host helpers. |
 | 29→30 | `conversations` gains `localFetchAllowed INTEGER NOT NULL DEFAULT 0`: the per-conversation acknowledgement for `web_fetch_local`. Additive and defaulted off, so an upgraded install behaves exactly as before until the local-fetch switch is on, the assistant selects the tool and the user consents in the conversation. |
 | 30→31 | `conversations` gains `trialBudgetRemaining INTEGER NOT NULL DEFAULT 0`: the workshop rehearsal budget (one authorization of 8 requests, spent one per `trial_run`). Zero is 'not authorized', so the first trial in an upgraded conversation asks. |
+| 31→32 | `agents` gains `trialModelsJson TEXT NOT NULL DEFAULT ''`: the rehearsal model list the workshop's `trial_run` may choose from. Empty means inherit the assistant's model, so an upgraded assistant rehearses with what it already runs. |
 
 The 7→8 comment records a product change that is *not* in the migration:
 deletion no longer asks for approval, and that lives in `DeleteFileTool`, not

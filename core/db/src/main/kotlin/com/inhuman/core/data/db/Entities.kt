@@ -157,6 +157,19 @@ data class AgentEntity(
 	val thinking: Boolean = false,
 
 	/**
+	 * Models the workshop may use for `trial_run`, as a JSON array of ids.
+	 *
+	 * Empty means **inherit this assistant's model**, which is the default: a
+	 * rehearsal should test the configuration the user actually runs. One entry
+	 * pins the rehearsal to that model; several are a candidate list the author
+	 * model may choose from, one trial at a time. The user edits this list in the
+	 * assistant editor -- the agent can only choose among the models the user
+	 * listed, never add one (`docs/08-port-philosophy.md` §1.8, B tier).
+	 */
+	@ColumnInfo(defaultValue = "")
+	val trialModelsJson: String = "",
+
+	/**
 	 * Which tools this assistant may use, as a JSON array of names.
 	 *
 	 * **Empty string means every tool; `"[]"` means none.** That is the same
@@ -581,6 +594,29 @@ object ToolsColumn {
 				.orEmpty()
 				.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 		}.getOrNull()
+	}
+}
+
+/**
+ * The encoding for an assistant's rehearsal model list.
+ *
+ * Empty is a real state -- "inherit the assistant's model" -- so unlike
+ * [HostsColumn] this is not "no models": it is the default, and `[]` never
+ * appears. Order is preserved because the first entry is the default choice
+ * when the author model does not name one.
+ */
+object TrialModelsColumn {
+
+	fun encode(models: List<String>): String =
+		if (models.isEmpty()) "" else JsonArray(models.distinct().map { JsonPrimitive(it) }).toString()
+
+	fun decode(raw: String): List<String> {
+		if (raw.isBlank()) return emptyList()
+		return runCatching {
+			(Json.parseToJsonElement(raw) as? JsonArray)
+				.orEmpty()
+				.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+		}.getOrElse { emptyList() }
 	}
 }
 

@@ -77,7 +77,14 @@ private const val TRIAL_ECHO_CHARS = 4_000
  */
 internal class TrialRunTool(
 	private val provider: ChatProvider,
-	private val model: String,
+	/** The assistant's own model: what a trial uses unless the user listed others. */
+	private val inheritedModel: String,
+	/**
+	 * The user's rehearsal model list. Empty means "inherit the assistant".
+	 * One entry pins the rehearsal; several are a candidate list the author
+	 * model chooses from, never a list it can add to.
+	 */
+	private val allowedModels: List<String>,
 	/**
 	 * Spend one authorized request and return the remaining count, or null when
 	 * nothing is authorized. The host owns the counter and its persistence; the
@@ -93,7 +100,9 @@ internal class TrialRunTool(
 			"rendered system, the reply and the usage. Use it to check a draft " +
 			"before proposing it; the draft is not saved and the subject gets no " +
 			"tools, files or network. Each call spends one request from the " +
-			"conversation's trial budget."
+			"conversation's trial budget. When the assistant has a rehearsal model " +
+			"list, pass model to choose one of those; otherwise the assistant's own " +
+			"model is used."
 
 	override val parameters: Map<String, Any?> = mapOf(
 		"type" to "object",
@@ -109,6 +118,13 @@ internal class TrialRunTool(
 				"description" to
 					"One message the draft should answer, for example a simulated " +
 					"user's opening turn or a case you want to check.",
+			),
+			"model" to mapOf(
+				"type" to "string",
+				"description" to
+					"Optional. One of the assistant's rehearsal models. Only valid " +
+					"when the user configured a list; the first entry is the " +
+					"default, and a model outside the list is refused.",
 			),
 		),
 		"required" to listOf("system_prompt", "user_message"),
@@ -134,6 +150,26 @@ internal class TrialRunTool(
 			)
 		}
 
+		// The model is the user's choice, expressed as a list on the assistant;
+		// the agent may only pick inside that list (docs/08 §1.8 B tier).
+		val requestedModel = stringArg(arguments, "model")
+		val model = when {
+			allowedModels.isEmpty() -> {
+				if (requestedModel != null && requestedModel != inheritedModel) {
+					return ToolResult.error(
+						"This assistant has no rehearsal model list, so a trial uses the " +
+							"assistant's own model ($inheritedModel). Remove the model argument.",
+					)
+				}
+				inheritedModel
+			}
+			requestedModel == null -> allowedModels.first()
+			requestedModel in allowedModels -> requestedModel
+			else -> return ToolResult.error(
+				"model '$requestedModel' is not in this assistant's rehearsal model list " +
+					"(${allowedModels.joinToString()}). Choose one of those.",
+			)
+		}
 		Diag.i("trial", "request model=$model promptChars=${prompt.length} messageChars=${message.length}")
 		val leftAfter = takeBudget()
 			?: return ToolResult.error(
@@ -186,7 +222,7 @@ internal class TrialRunTool(
 
 		val reply = text.toString().trim()
 		Diag.i("trial", "ok replyChars=${reply.length} left=$leftAfter")
-		return ToolResult.ok(format(prompt, message, reply, usage, leftAfter))
+		return ToolResult.ok(format(prompt, message, reply, usage, leftAfter, model))
 	}
 
 	private fun failed(reason: String, leftAfter: Int): ToolResult = ToolResult.error(
@@ -202,8 +238,10 @@ internal class TrialRunTool(
 		reply: String,
 		usage: StreamChunk.Usage?,
 		leftAfter: Int,
+		model: String,
 	): String = buildString {
-		appendLine("trial_run · $model · 1 request · budget left: $leftAfter of $TRIAL_REQUESTS_PER_GRANT")
+		val origin = if (allowedModels.isEmpty()) "inherited" else "configured"
+		appendLine("trial_run · $model ($origin) · 1 request · budget left: $leftAfter of $TRIAL_REQUESTS_PER_GRANT")
 		appendLine("(a simulation: one reply to one message, no tools, thinking off. Not proof of quality.)")
 		appendLine()
 		appendLine("### system (the draft, as sent)")

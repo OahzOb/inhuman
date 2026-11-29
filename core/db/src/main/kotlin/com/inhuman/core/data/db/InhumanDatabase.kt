@@ -783,12 +783,12 @@ interface SavedPromptDao {
 	// role-play cards and scenes, again for the per-conversation URL
 	// download acknowledgement, again for the workspace kind that marks the
 	// built-in role-play workshop, and again for merging the two built-in
-	// workshops into one, and again for the rehearsal trial budget. Room refuses to open a database whose schema
+	// workshops into one, again for the rehearsal trial budget, and again for the assistant-level rehearsal model list. Room refuses to open a database whose schema
 	// hash does not match rather than guessing, which is how each was caught:
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 31,
+	version = 32,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -807,7 +807,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 31
+		const val VERSION = 32
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1489,6 +1489,22 @@ abstract class InhumanDatabase : RoomDatabase() {
 		}
 
 		/**
+		 * The assistant-level rehearsal model list.
+		 *
+		 * Additive and defaulted to the empty string, which means "inherit the
+		 * assistant's own model": an upgraded assistant rehearses with what it
+		 * already runs, and cannot be pointed at another model without the user
+		 * choosing one in the editor.
+		 */
+		val MIGRATION_31_32 = object : Migration(31, 32) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"ALTER TABLE agents ADD COLUMN trialModelsJson TEXT NOT NULL DEFAULT ''",
+				)
+			}
+		}
+
+		/**
 		 * The authoring-rehearsal budget.
 		 *
 		 * Additive and defaulted to zero: an existing conversation has never
@@ -1542,6 +1558,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_28_29,
 			MIGRATION_29_30,
 			MIGRATION_30_31,
+			MIGRATION_31_32,
 		)
 
 		/**

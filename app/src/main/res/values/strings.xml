@@ -758,6 +758,9 @@
 	<string name="agents_section_provider">Provider</string>
 	<string name="agents_no_provider">No provider is configured. Add one in Settings.</string>
 	<string name="agents_section_model">Model</string>
+	<string name="agents_section_trial_models">Rehearsal models</string>
+	<string name="agents_trial_models_hint">Inherit the assistant\'s model by default. Pick one model to pin the workshop trial, or several to let it choose among them; each trial uses one and spends one request.</string>
+	<string name="agents_trial_models_inherit">Inherit assistant</string>
 	<string name="agents_retry">Retry</string>
 	<string name="agents_provider_default">provider default</string>
 	<string name="agents_section_thinking">Thinking</string>

@@ -1033,8 +1033,10 @@ A non-scene workshop conversation also gets `trial_run` (`docs/03-ai-provider.md
 message through the turn's provider and returns the rendered system, the reply
 and the usage. The first call in a conversation asks once for 8 requests,
 persisted in `conversations.trialBudgetRemaining` (schema v31); the chat menu
-shows **Revoke rehearsal budget** while any are left. The draft is not saved and
-the request carries `tools = emptyList()` -- `docs/07-gotchas.md` A37.
+shows **Revoke rehearsal budget** while any are left. The model defaults to inheriting the assistant; the assistant editor's
+**Rehearsal models** list can pin one model or offer a candidate list, and the
+agent may only choose inside that list. The draft is not saved and the request
+carries `tools = emptyList()` -- `docs/07-gotchas.md` A37.
 ### Workshop context
 
 A non-scene conversation in the built-in workshop gets one more system

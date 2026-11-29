@@ -739,6 +739,9 @@
 	<string name="agents_section_provider">服务商</string>
 	<string name="agents_no_provider">还没有配置服务商。请在设置中添加。</string>
 	<string name="agents_section_model">模型</string>
+	<string name="agents_section_trial_models">试跑模型</string>
+	<string name="agents_trial_models_hint">默认继承助手的模型。选一个即固定工坊试跑使用的模型；选多个则允许助手在其中选择。每次试跑用一个模型、消耗一次请求。</string>
+	<string name="agents_trial_models_inherit">继承助手</string>
 	<string name="agents_retry">重试</string>
 	<string name="agents_provider_default">服务商默认</string>
 	<string name="agents_section_thinking">思考</string>

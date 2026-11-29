@@ -997,6 +997,46 @@ private fun AgentEditor(
 			}
 		}
 
+		// --- rehearsal models -------------------------------------------------
+		//
+		// A separate list from the model above: the assistant answers with one
+		// model, and the workshop's trial_run may test with (and only with) the
+		// models the user names here. Empty means inherit the assistant's model,
+		// which is the default -- a rehearsal should test what the user runs.
+		// Several entries are a candidate list; the author model chooses one per
+		// trial, and a model outside this list is refused by the tool.
+		SectionLabel(stringResource(R.string.agents_section_trial_models))
+		Text(
+			text = stringResource(R.string.agents_trial_models_hint),
+			style = MaterialTheme.typography.bodyMedium,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		FlowRowCompat {
+			ChoiceChip(
+				label = stringResource(R.string.agents_trial_models_inherit),
+				selected = draft.trialModels.isEmpty(),
+				onClick = { onChange { it.copy(trialModels = emptyList()) } },
+			)
+			models.forEach { m ->
+				val chosen = m.id in draft.trialModels
+				ChoiceChip(
+					label = (m.displayName?.takeIf { it.isNotBlank() } ?: m.id) +
+						if (chosen) " ✓" else "",
+					selected = chosen,
+					onClick = {
+						onChange {
+							it.copy(
+								trialModels = if (chosen) {
+									it.trialModels - m.id
+								} else {
+									it.trialModels + m.id
+								},
+							)
+						}
+					},
+				)
+			}
+		}
 		// --- thinking, as one row of levels ---------------------------------
 		//
 		// "Off" used to be a switch beside a separate row of effort chips, which

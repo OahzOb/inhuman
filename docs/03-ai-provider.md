@@ -1061,6 +1061,12 @@ when the turn has no provider or model to run it against.
   conversation asks once for 8 requests (`TRIAL_REQUESTS_PER_GRANT`), each call
   spends one *before* the request is made, a failed request still counts, and
   the chat menu can revoke what is left. A malformed call spends nothing.
+- **The model is the user's choice, not the agent's.** The assistant editor's
+  **Rehearsal models** list defaults to empty, which means inherit the
+  assistant's own model. One entry pins the trial to that model; several are a
+  candidate list, and the tool's optional `model` argument may name one of
+  them (the first is the default). A model outside the list is refused before
+  anything is spent. The agent can only choose inside the user's list.
 - The draft is never persisted. The result is a normal tool result: the
   rendered system (truncated echo), the user message, the reply and the usage,
   labelled as a simulation.

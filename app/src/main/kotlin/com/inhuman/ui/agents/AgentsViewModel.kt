@@ -186,6 +186,15 @@ data class AgentDraft(
 	val suggestionPrompt: String? = null,
 	val suggestionFormat: String = "tool",
 	/**
+	 * Models the workshop's `trial_run` may use. Empty means inherit [model].
+	 *
+	 * The user's list, not the agent's: [model] is the B-tier setting, so a
+	 * rehearsal may only test among models the user named here
+	 * (`docs/08-port-philosophy.md` §1.8). One entry pins the rehearsal to it;
+	 * several are a candidate list the author model may choose from.
+	 */
+	val trialModels: List<String> = emptyList(),
+	/**
 	 * What this assistant may do without asking, by tool name.
 	 *
 	 * Carried in the draft like [tools], and for the same reason: it belongs to
@@ -219,6 +228,7 @@ data class AgentDraft(
 		model = model,
 		reasoningEffort = reasoningEffort,
 		thinking = thinking,
+		trialModelsJson = com.inhuman.core.data.db.TrialModelsColumn.encode(trialModels),
 		toolsJson = ToolsColumn.encode(tools),
 		suggestionProviderId = suggestionProviderId,
 		suggestionModel = suggestionModel,
@@ -385,7 +395,15 @@ class AgentsViewModel(
 	/** Changing provider invalidates the model: ids are provider-specific. */
 	fun selectProvider(providerId: String) {
 		updateDraft { draft ->
-			draft.copy(providerId = providerId, model = null, reasoningEffort = null)
+			// Rehearsal model ids are provider-specific too: keeping a list
+			// across a provider change would offer the agent models the new
+			// provider does not serve.
+			draft.copy(
+				providerId = providerId,
+				model = null,
+				reasoningEffort = null,
+				trialModels = emptyList(),
+			)
 		}
 		loadModels(providerId)
 		refreshMediaConfiguredTools(providerId)
@@ -410,6 +428,9 @@ class AgentsViewModel(
 					suggestionModel = agent.suggestionModel,
 					suggestionPrompt = agent.suggestionPrompt,
 					suggestionFormat = agent.suggestionFormat,
+					trialModels = com.inhuman.core.data.db.TrialModelsColumn.decode(
+						agent.trialModelsJson,
+					),
 					createdAt = agent.createdAt,
 				),
 			)

@@ -50,22 +50,33 @@ class TrialRunToolTest {
 	private fun tool(
 		provider: ChatProvider,
 		budget: () -> Int?,
-	): TrialRunTool = TrialRunTool(provider = provider, model = "test-model", takeBudget = budget)
+		allowedModels: List<String> = emptyList(),
+	): TrialRunTool = TrialRunTool(
+		provider = provider,
+		inheritedModel = "test-model",
+		allowedModels = allowedModels,
+		takeBudget = budget,
+	)
 
-	private fun call(tool: TrialRunTool, prompt: String?, message: String?): Pair<Boolean, String> =
-		runBlocking {
-			val args: JsonObject = buildJsonObject {
-				prompt?.let { put("system_prompt", it) }
-				message?.let { put("user_message", it) }
-			}
-			val result = tool.execute(args)
-			result.isError to result.content
+	private fun call(
+		tool: TrialRunTool,
+		prompt: String?,
+		message: String?,
+		model: String? = null,
+	): Pair<Boolean, String> = runBlocking {
+		val args: JsonObject = buildJsonObject {
+			prompt?.let { put("system_prompt", it) }
+			message?.let { put("user_message", it) }
+			model?.let { put("model", it) }
 		}
+		val result = tool.execute(args)
+		result.isError to result.content
+	}
 
 	@Test
 	fun `a trial makes one tool-free request and echoes the transcript`() {
 		val provider = FakeProvider(reply = "Hello from the draft")
-		val out = call(tool(provider) { 7 }, "You are terse.", "Say hello.")
+		val out = call(tool(provider, { 7 }), "You are terse.", "Say hello.")
 
 		assertEquals(false, out.first)
 		assertTrue(out.second, "Hello from the draft" in out.second)
@@ -84,7 +95,7 @@ class TrialRunToolTest {
 	fun `a malformed call never spends a request`() {
 		var taken = 0
 		val provider = FakeProvider()
-		val out = call(tool(provider) { taken++; 7 }, null, "hello")
+		val out = call(tool(provider, { taken++; 7 }), null, "hello")
 
 		assertEquals(true, out.first)
 		assertTrue(out.second, "system_prompt" in out.second)
@@ -95,7 +106,7 @@ class TrialRunToolTest {
 	@Test
 	fun `an exhausted budget refuses before calling the provider`() {
 		val provider = FakeProvider()
-		val out = call(tool(provider) { null }, "p", "m")
+		val out = call(tool(provider, { null }), "p", "m")
 
 		assertEquals(true, out.first)
 		assertTrue(out.second, "budget" in out.second)
@@ -105,7 +116,7 @@ class TrialRunToolTest {
 	@Test
 	fun `a provider failure still spends the request and says so`() {
 		val provider = FakeProvider(failure = "HTTP 500")
-		val out = call(tool(provider) { 0 }, "p", "m")
+		val out = call(tool(provider, { 0 }), "p", "m")
 
 		assertEquals(true, out.first)
 		assertTrue(out.second, "HTTP 500" in out.second)
@@ -114,9 +125,48 @@ class TrialRunToolTest {
 	}
 
 	@Test
+	fun `a configured list lets the author model pick one of its entries`() {
+		val provider = FakeProvider(reply = "hi")
+		val out = call(tool(provider, { 6 }, allowedModels = listOf("m1", "m2")), "p", "m", model = "m2")
+
+		assertEquals(false, out.first)
+		assertTrue(out.second, "m2 (configured)" in out.second)
+		assertEquals("m2", provider.lastRequest!!.model)
+	}
+
+	@Test
+	fun `the first configured model is the default when none is named`() {
+		val provider = FakeProvider(reply = "hi")
+		call(tool(provider, { 6 }, allowedModels = listOf("m1", "m2")), "p", "m")
+
+		assertEquals("m1", provider.lastRequest!!.model)
+	}
+
+	@Test
+	fun `a model outside the user's list is refused without spending`() {
+		var taken = 0
+		val provider = FakeProvider()
+		val out = call(tool(provider, { taken++; 6 }, allowedModels = listOf("m1")), "p", "m", model = "m9")
+
+		assertEquals(true, out.first)
+		assertTrue(out.second, "not in" in out.second)
+		assertEquals(0, taken)
+		assertEquals(0, provider.calls)
+	}
+
+	@Test
+	fun `an assistant with no list refuses a model override`() {
+		val provider = FakeProvider()
+		val out = call(tool(provider, { 6 }), "p", "m", model = "other")
+
+		assertEquals(true, out.first)
+		assertEquals(0, provider.calls)
+	}
+
+	@Test
 	fun `an over-long draft is refused without spending`() {
 		var taken = 0
-		val out = call(tool(FakeProvider()) { taken++; 7 }, "x".repeat(16_001), "m")
+		val out = call(tool(FakeProvider(), { taken++; 7 }), "x".repeat(16_001), "m")
 
 		assertEquals(true, out.first)
 		assertEquals(0, taken)

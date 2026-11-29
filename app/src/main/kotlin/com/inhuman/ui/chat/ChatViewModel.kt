@@ -6483,7 +6483,15 @@ class ChatViewModel(
 				.getOrNull() ?: 0
 			trialBudgetRemaining = persisted
 			if (persisted <= 0) {
-				val trialModel = model ?: agentModelForProvider ?: ""
+				// Show what the authorization actually permits: the assistant's
+				// own model, or the user's rehearsal list it may choose from.
+				val trialModelsConfigured = com.inhuman.core.data.db.TrialModelsColumn
+					.decode(agent?.trialModelsJson.orEmpty())
+				val trialModel = if (trialModelsConfigured.isEmpty()) {
+					model ?: agentModelForProvider ?: ""
+				} else {
+					trialModelsConfigured.joinToString()
+				}
 				Diag.i("trial", "consent ask model=$trialModel")
 				_state.update {
 					it.copy(
@@ -7480,7 +7488,10 @@ class ChatViewModel(
 							add(
 								TrialRunTool(
 									provider = rehearsalProvider,
-									model = rehearsalModel,
+									inheritedModel = rehearsalModel,
+									allowedModels = com.inhuman.core.data.db.TrialModelsColumn.decode(
+										agent?.trialModelsJson.orEmpty(),
+									),
 									takeBudget = ::spendTrialBudget,
 								),
 							)
