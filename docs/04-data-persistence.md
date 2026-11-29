@@ -342,10 +342,13 @@ one-workspace-per-conversation model and is dropped in the v11 migration.
 It is written at creation and moved by `ConversationRepository.switchWorkspace`
 (the only other writer). The switch keeps the temporary/permanent rules intact —
 the target must be permanent or the conversation's own temporary workspace — and
-does the file work in one order: snapshots aside, row moved, old temporary
-workspace promoted or deleted, snapshots dropped. `workspaceInstructions` is
-deliberately not touched: the pinned `AGENTS.md` block belongs to the
-conversation, not to the workspace it currently points at.
+does the work in one order: every turn already on disk is tagged with the
+workspace being left, the row moves, then the old temporary workspace is promoted
+or deleted (its tagged turns go with it). `turn/meta.json` carries that
+`workspace` tag: a checkpoint from another workspace is not offered and
+`SnapshotStore.restore` refuses it, while switching back makes it usable again.
+`workspaceInstructions` is deliberately not touched: the pinned `AGENTS.md` block
+belongs to the conversation, not to the workspace it currently points at.
 
 The lifetime rule is in the row, not the directory:
 

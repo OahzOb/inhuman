@@ -6,6 +6,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -31,6 +32,14 @@ data class SnapshotTurn(
 	val createdAt: Long,
 	val checkpoints: Int,
 	val bytes: Long,
+	/**
+	 * The workspace the turn was captured in, or null for a pre-tag turn.
+	 *
+	 * Only the turns tagged with the conversation's current workspace can be
+	 * restored; the others stay on disk (and become usable again if the
+	 * conversation switches back) but are not rewind points here.
+	 */
+	val workspaceId: String? = null,
 )
 
 /** How many changed paths a stored summary carries; a workspace can hold thousands. */
@@ -99,6 +108,16 @@ object SnapshotStore {
 		val version: Int = 1,
 		val token: String,
 		val createdAt: Long,
+		/**
+		 * The workspace this turn's checkpoints were captured from.
+		 *
+		 * Null on turns written before the workspace switch existed (and in the
+		 * upgrade window, where the conversation has not moved yet): an untagged
+		 * turn is treated as belonging to the conversation's current workspace.
+		 * `ConversationRepository.switchWorkspace` tags them before it moves the
+		 * row, so a switched conversation never has an ambiguous turn.
+		 */
+		val workspace: String? = null,
 	)
 
 	fun turnDir(conversationDir: File, token: String): File {
@@ -138,7 +157,7 @@ object SnapshotStore {
 			val blobs = File(destination, "blobs").apply { mkdirs() }
 			val manifests = File(destination, "manifests").apply { mkdirs() }
 			if (!blobs.isDirectory || !manifests.isDirectory) return false
-			writeMetaIfMissing(destination)
+			writeMetaIfMissing(destination, source.name)
 
 			val dirs = mutableListOf<String>()
 			val files = mutableListOf<Entry>()
@@ -206,6 +225,13 @@ object SnapshotStore {
 	fun restore(workspaceRoot: File, turnDir: File, checkpointId: String): Boolean {
 		val destination = workspaceRoot.canonicalFile
 		val manifest = readManifest(turnDir, checkpointId) ?: return false
+		// A checkpoint captured in another workspace is not this workspace's
+		// state; restoring it would replace the tree with the old folder's
+		// contents. Refuse rather than overwrite.
+		if (!isRestorableInto(turnDir, destination.name)) {
+			Diag.w("rollback", "checkpoint belongs to another workspace")
+			return false
+		}
 		val blobs = File(turnDir, "blobs")
 		val parent = destination.parentFile ?: return false
 		// Beside the workspace, on the same file system, so the swap is a
@@ -320,13 +346,15 @@ object SnapshotStore {
 			.orEmpty()
 			.filter { it.isDirectory && File(it, "manifests").isDirectory }
 			.map { dir ->
+				val meta = metaOf(dir)
 				SnapshotTurn(
 					token = dir.name,
-					createdAt = metaOf(dir)?.createdAt ?: dir.lastModified(),
+					createdAt = meta?.createdAt ?: dir.lastModified(),
 					checkpoints = File(dir, "manifests").listFiles()
 						.orEmpty()
 						.count { it.isFile && it.name.endsWith(".json") },
 					bytes = sizeOf(dir),
+					workspaceId = meta?.workspace,
 				)
 			}
 			.sortedWith(compareByDescending<SnapshotTurn> { it.createdAt }.thenByDescending { it.token })
@@ -376,11 +404,72 @@ object SnapshotStore {
 		runCatching { conversationDir.deleteRecursively() }
 	}
 
-	private fun writeMetaIfMissing(turnDir: File) {
+	private fun writeMetaIfMissing(turnDir: File, workspace: String? = null) {
 		val file = File(turnDir, "meta.json")
 		if (file.isFile) return
-		val meta = Meta(token = turnDir.name, createdAt = System.currentTimeMillis())
+		val meta = Meta(
+			token = turnDir.name,
+			createdAt = System.currentTimeMillis(),
+			workspace = workspace,
+		)
 		writeAtomically(file, json.encodeToString(meta))
+	}
+
+	/** The workspace a turn's checkpoints were captured from, or null for a pre-tag turn. */
+	fun workspaceOf(turnDir: File): String? = metaOf(turnDir)?.workspace
+
+	/**
+	 * Whether [conversationDir] can be restored into [workspaceId].
+	 *
+	 * A turn captured in another workspace is not a rewind point for this one: a
+	 * restore swaps the *whole* directory, so it would overwrite the new
+	 * workspace with the old one's contents. An untagged turn predates the
+	 * workspace switch and therefore belongs to the conversation's current
+	 * workspace.
+	 */
+	fun isRestorableInto(turnDir: File, workspaceId: String): Boolean {
+		val tag = workspaceOf(turnDir) ?: return true
+		return tag == workspaceId
+	}
+
+	/**
+	 * Tag every untagged turn under [conversationDir] with [workspaceId].
+	 *
+	 * Called by `switchWorkspace` before the conversation row moves, so a
+	 * pre-tag turn is never left ambiguous. Returns false when a meta file could
+	 * not be rewritten; the caller then refuses the switch rather than leave a
+	 * turn that would later be usable from the wrong workspace.
+	 */
+	fun tagUntagged(conversationDir: File, workspaceId: String): Boolean =
+		conversationDir.listFiles().orEmpty()
+			.filter { it.isDirectory && File(it, "manifests").isDirectory }
+			.map { dir ->
+				val meta = metaOf(dir) ?: Meta(token = dir.name, createdAt = dir.lastModified())
+				if (meta.workspace != null) {
+					true
+				} else {
+					runCatching {
+						writeAtomically(
+							File(dir, "meta.json"),
+							json.encodeToString(meta.copy(workspace = workspaceId)),
+						)
+						true
+					}.getOrDefault(false)
+				}
+			}
+			.all { it }
+
+	/**
+	 * Delete the turns captured in [workspaceId], keeping the rest.
+	 *
+	 * Used when a temporary workspace is deleted by a switch: its rewind points
+	 * can never be used again, so they must not keep their bytes.
+	 */
+	fun deleteTagged(conversationDir: File, workspaceId: String) {
+		conversationDir.listFiles().orEmpty()
+			.filter { it.isDirectory && File(it, "manifests").isDirectory }
+			.filter { workspaceOf(it) == workspaceId }
+			.forEach { runCatching { it.deleteRecursively() } }
 	}
 
 	private fun metaOf(turnDir: File): Meta? = runCatching {
@@ -429,7 +518,21 @@ object SnapshotStore {
 		target.parentFile?.mkdirs()
 		val temp = File(target.parentFile, ".tmp-${target.name}")
 		temp.writeText(text)
-		if (!temp.renameTo(target)) {
+		// `File.renameTo` fails when the target exists on Windows, and this is
+		// also used to rewrite a file (a re-captured checkpoint, or tagging a
+		// turn's meta): without REPLACE_EXISTING the second write threw and the
+		// caller reported "could not create a rollback snapshot".
+		runCatching {
+			Files.move(
+				temp.toPath(),
+				target.toPath(),
+				StandardCopyOption.REPLACE_EXISTING,
+				StandardCopyOption.ATOMIC_MOVE,
+			)
+		}.recoverCatching {
+			// A filesystem without atomic replace still gets a plain replace.
+			Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+		}.onFailure {
 			temp.delete()
 			error("could not write ${target.name}")
 		}

@@ -33,8 +33,12 @@ the conversation count, so this cascade is never silent.
 included) or to a fresh temporary one. Leaving a temporary workspace either
 promotes it (`Keep`; the same row-only change as **Save workspace as
 permanent**) or deletes it, and a non-empty one is left only after the user
-answers that question. The switch drops the conversation's rollback snapshots
-(they describe the old directory), cancels its staged attachments, and
+answers that question. Every rewind point already on disk is **tagged with the
+workspace it was captured in** before the row moves: a point from another
+workspace is not offered here (a restore would replace this workspace's tree
+with the old folder's), stays on disk, and becomes usable again if the
+conversation switches back. Deleting the old temporary workspace deletes its
+tagged points with it. Staged attachments are cancelled, and the switch
 deliberately does not re-read the new workspace's root `AGENTS.md` -- the
 pinned block stays the one the conversation started with. Role-play scenes
 have no switch entry and no workspace surface at all.

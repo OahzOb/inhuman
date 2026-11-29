@@ -440,13 +440,46 @@ class ConversationRepositoryTest {
 	}
 
 	@Test
-	fun `a switch drops the rewind snapshots and leaves the pinned instructions alone`() = runBlocking {
+	fun `a switch tags the old snapshots instead of dropping them, and they stay inert`() = runBlocking {
 		val conversation = repository.create(title = "Snapshots")
 		val target = repository.createWorkspace("Project")
-		val rollback = paths.rollbackDir(conversation.id)
-		rollback.mkdirs()
-		File(rollback, "start").writeText("snapshot")
+		val turn = "turn-1"
+		assertTrue(repository.captureStartCheckpoint(conversation, turn))
+		val turnDir = SnapshotStore.turnDir(paths.rollbackDir(conversation.id), turn)
+		assertTrue(repository.hasStartCheckpoint(conversation.id, turn))
 		repository.setWorkspaceInstructions(conversation.id, "AGENTS block")
+
+		assertTrue(
+			repository.switchWorkspace(
+				conversation,
+				target.id,
+				ConversationRepository.LeaveWorkspace.Keep("Kept"),
+			) != null,
+		)
+
+		// Tagged with the workspace it was captured in, and still on disk.
+		assertEquals(conversation.workspaceId, SnapshotStore.workspaceOf(turnDir))
+		assertTrue(turnDir.isDirectory)
+		// Not a rewind point for the new workspace: a restore would replace the
+		// new workspace's tree with the old folder's contents.
+		assertFalse(repository.hasStartCheckpoint(conversation.id, turn))
+		val moved = repository.conversationEntity(conversation.id)!!
+		assertFalse(repository.restoreCheckpoint(moved, turn, SnapshotStore.START))
+		// The pinned block is not re-read by a switch.
+		assertEquals("AGENTS block", moved.workspaceInstructions)
+
+		// Switching back re-enables the same point.
+		assertFalse(repository.hasStartCheckpoint(conversation.id, turn))
+		repository.switchWorkspace(moved, conversation.workspaceId, null)
+		assertTrue(repository.hasStartCheckpoint(conversation.id, turn))
+	}
+
+	@Test
+	fun `deleting the temporary workspace on a switch deletes its rewind points`() = runBlocking {
+		val conversation = repository.create(title = "Gone")
+		val target = repository.createWorkspace("Project")
+		assertTrue(repository.captureStartCheckpoint(conversation, "turn-1"))
+		val turnDir = SnapshotStore.turnDir(paths.rollbackDir(conversation.id), "turn-1")
 
 		repository.switchWorkspace(
 			conversation,
@@ -454,14 +487,27 @@ class ConversationRepositoryTest {
 			ConversationRepository.LeaveWorkspace.Delete,
 		)
 
-		// A snapshot records paths inside the old workspace; restoring one after
-		// the switch would replace the new workspace with it.
-		assertFalse(rollback.exists())
-		// The product decision: the pinned block is not re-read by a switch.
-		assertEquals(
-			"AGENTS block",
-			repository.conversationEntity(conversation.id)?.workspaceInstructions,
+		assertFalse(turnDir.exists())
+	}
+
+	@Test
+	fun `a pre-tag turn is tagged with the workspace it was captured in`() = runBlocking {
+		val conversation = repository.create(title = "Legacy")
+		val target = repository.createWorkspace("Project")
+		assertTrue(repository.captureStartCheckpoint(conversation, "turn-1"))
+		val turnDir = SnapshotStore.turnDir(paths.rollbackDir(conversation.id), "turn-1")
+		// The meta shape written before the workspace tag existed.
+		File(turnDir, "meta.json").writeText("""{"version":1,"token":"turn-1","createdAt":0}""")
+		assertNull(SnapshotStore.workspaceOf(turnDir))
+
+		repository.switchWorkspace(
+			conversation,
+			target.id,
+			ConversationRepository.LeaveWorkspace.Keep("Kept"),
 		)
+
+		// The backfill runs before the row moves, so no turn is left ambiguous.
+		assertEquals(conversation.workspaceId, SnapshotStore.workspaceOf(turnDir))
 	}
 
 	@Test

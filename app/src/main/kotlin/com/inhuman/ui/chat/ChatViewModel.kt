@@ -2600,6 +2600,25 @@ class ChatViewModel(
 		attachmentsNotIncluded = context.getString(R.string.export_attachments_note),
 	)
 
+	/**
+	 * The retained turns that belong to [workspaceId].
+	 *
+	 * A turn captured in another workspace is kept on disk -- switching back
+	 * makes it a rewind point again -- but it is not one here: restoring it would
+	 * replace this workspace's tree with the old folder's contents. The menu and
+	 * the snapshots dialog count only the turns this conversation can actually
+	 * use, so "3 turns" never includes one that cannot be offered.
+	 */
+	private suspend fun currentWorkspaceTurns(workspaceId: String?): List<SnapshotTurn> {
+		val turns = runCatching { repository.snapshotTurns(conversationId) }
+			.getOrElse { failure ->
+				Diag.w("rollback", "could not list snapshots", failure)
+				emptyList<SnapshotTurn>()
+			}
+		if (workspaceId == null) return turns
+		return turns.filter { it.workspaceId == null || it.workspaceId == workspaceId }
+	}
+
 	private suspend fun reload() {
 		val loaded = repository.conversation(conversationId)
 		// The row is the authority for the workspace pointer: a switch moves it
@@ -2668,11 +2687,7 @@ class ChatViewModel(
 				Diag.w("rollback", "could not read snapshot state", failure)
 				false
 			}
-		val snapshotTurns = runCatching { repository.snapshotTurns(conversationId) }
-			.getOrElse { failure ->
-				Diag.w("rollback", "could not list snapshots", failure)
-				emptyList<SnapshotTurn>()
-			}
+		val snapshotTurns = currentWorkspaceTurns(workspace?.id)
 		// One read of the directories, not two: `snapshotTurns` already carries
 		// each turn's bytes, so the totals need no second traversal.
 		val snapshotStats = SnapshotStats(
@@ -3956,8 +3971,7 @@ class ChatViewModel(
 		val hasSnapshot = lastUser != null && runCatching {
 			repository.hasStartCheckpoint(conversationId, lastUser.id)
 		}.getOrDefault(false)
-		val snapshotTurns = runCatching { repository.snapshotTurns(conversationId) }
-			.getOrElse { emptyList<SnapshotTurn>() }
+		val snapshotTurns = currentWorkspaceTurns(_state.value.workspaceId)
 		val snapshotStats = SnapshotStats(
 			turns = snapshotTurns.size,
 			bytes = snapshotTurns.sumOf { it.bytes },

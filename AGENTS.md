@@ -352,17 +352,20 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   capability: it cannot add a tool, change an approval or grant SSH. The agent
   may write the file -- the user chose that -- but that affects new
   conversations or a reload, not this one; Rewind still restores the file itself.
-- **Switching a conversation's workspace is four moves, in one order.** A switch
-  re-points `conversations.workspaceId` at a permanent workspace (or at the
-  conversation's own temporary one) and is the only writer besides creation. The
-  rollback directory is renamed aside first, the row moves second, the old
-  temporary workspace is promoted or deleted third, and the aside snapshots are
-  dropped last -- restoring a pre-switch checkpoint into the new workspace would
-  replace it wholesale. Staged attachments are cancelled, and
-  `workspaceInstructions` is not re-read (the pinned block describes the old
-  folder; the chat menu's reload is the separate action). A role-play scene has no
-  switch entry and no workspace surface at all. `docs/07-gotchas.md` A35, design:
-  `docs/proposals/workspace-switch.md`.
+- **Switching a conversation's workspace tags the old rewind points, and moves
+  four things in one order.** A switch re-points `conversations.workspaceId` at a
+  permanent workspace (or at the conversation's own temporary one) and is the only
+  writer besides creation. Every turn already on disk is tagged with the workspace
+  being left before the row moves (a pre-tag turn belongs to it), the row moves
+  second, the old temporary workspace is promoted or deleted third (deleting it
+  leaves nothing that could ever be restored), and snapshots from a workspace that
+  still exists are kept -- inert while the conversation is elsewhere, usable again
+  after switching back. `SnapshotStore.restore` and the rewind gate both compare
+  that tag: a restore would replace the whole workspace tree with the old folder's.
+  Staged attachments are cancelled, and `workspaceInstructions` is not re-read (the
+  pinned block describes the old folder; the chat menu's reload is the separate
+  action). A role-play scene has no switch entry and no workspace surface at all.
+  `docs/07-gotchas.md` A35, design: `docs/proposals/workspace-switch.md`.
 - **Follow-ups are `suggest_replies`, a tool that ends its own turn.** The tool
   is in the main turn's tool set, `paid = true`, and `endsTurn = true`: the
   engine executes it, persists the result and stops, so the turn does not spend

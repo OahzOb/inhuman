@@ -2158,22 +2158,27 @@ exists. And a pack is verified against hashes compiled into the app, never again
 manifest inside the zip: the zip comes from a manual download, so its own manifest proves
 nothing.
 
-### A35. Switching a conversation's workspace moves four things, in one order
+### A35. A workspace switch tags the old rewind points, and moves four things in one order
 
 `conversations.workspaceId` was written once at creation; the switch
 (`ConversationRepository.switchWorkspace`) re-points it, and the order is the whole
 safety property:
 
-1. the conversation's rollback directory is **renamed aside**, not deleted -- a
-   snapshot records paths inside the old workspace, and `SnapshotStore.restore`
-   replaces the whole workspace directory with it. Restoring a pre-switch
-   checkpoint afterwards would either wipe the new workspace's files or resurrect a
-   temporary workspace the user had just deleted;
+1. every turn already on disk is **tagged with the workspace being left** before the
+   row moves. A checkpoint records paths inside its workspace and
+   `SnapshotStore.restore` replaces the whole directory with it, so a point captured
+   in another workspace must never be restorable here; the tag is what says so, and
+   switching back makes the same points usable again. A turn written before the tag
+   existed belongs to the workspace being left, so it is tagged here too, and a tag
+   that cannot be written refuses the switch rather than leave an ambiguous turn;
 2. the row moves next, so a delete that fails afterwards leaves a directory nothing
-   points at (the startup sweep collects it) instead of a conversation pointing at
-   a directory that is gone;
-3. only then is the old temporary workspace promoted or deleted;
-4. the aside snapshots are dropped last.
+   points at (the sweep collects it) instead of a conversation pointing at a
+   directory that is gone;
+3. only then is the old temporary workspace promoted or deleted -- deleting it also
+   deletes its tagged turns, which could never be used again;
+4. snapshots from a workspace that still exists are kept. They are inert while the
+   conversation is elsewhere (the rewind gate and `restore` itself compare the tag)
+   and become rewind points again after switching back.
 
 The rest of the contract, each of which a "simplification" would break: staged
 attachments are cancelled (they are relative paths inside the workspace being
@@ -2183,3 +2188,9 @@ keeps describing the old folder; reloading it is the chat menu's separate
 action); a scene has no switch entry and no workspace surface; and a temporary
 workspace whose owner no longer points at it counts as stale, which is how a
 half-done switch converges on the next launch.
+
+The tag rewrite flushed out a Windows trap in the same store: `writeAtomically`
+used `File.renameTo`, which **fails when the target already exists** on Windows, so
+a second write to the same path reported "could not create a rollback snapshot".
+It now uses `Files.move(..., REPLACE_EXISTING, ATOMIC_MOVE)` with a plain-replace
+fallback.

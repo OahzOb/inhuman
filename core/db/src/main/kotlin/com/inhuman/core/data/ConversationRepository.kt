@@ -816,19 +816,24 @@ class ConversationRepository(
 	 *
 	 * ## Order matters
 	 *
-	 * 1. The rollback directory is **renamed aside**, not deleted: a snapshot
-	 *    records paths inside the *old* workspace, and a restore replaces the
-	 *    whole workspace directory with it (`SnapshotStore.restore` swaps the
-	 *    tree). Restoring a pre-switch snapshot after the switch would therefore
-	 *    either wipe the new workspace's files or resurrect a temporary
-	 *    workspace the user chose to delete. The aside name is what lets a
-	 *    failed switch put it back without copying anything.
+	 * 1. Every turn already on disk is **tagged with the workspace being left**
+	 *    before the row moves. A snapshot records paths inside its workspace and
+	 *    `SnapshotStore.restore` replaces the whole directory with it, so a point
+	 *    from another workspace must never be restorable here; the tag is what
+	 *    says so, and switching back makes the same points usable again. A turn
+	 *    written before this tag existed belongs to the workspace being left, so
+	 *    it is tagged here too -- and a tag that cannot be written refuses the
+	 *    switch rather than leave an ambiguous turn behind.
 	 * 2. The conversation row moves next. From here on nothing points at the old
 	 *    temporary workspace, so the sweep can finish a deletion that fails.
 	 * 3. Only then is the old temporary workspace promoted or deleted -- never
 	 *    before the row moves, which would leave the conversation pointing at a
-	 *    directory that no longer exists.
-	 * 4. The aside snapshots are dropped last: they belong to the old workspace.
+	 *    directory that no longer exists. Deleting it deletes its tagged turns:
+	 *    their bytes could never be used again.
+	 * 4. Snapshots captured in a workspace that still exists are kept. They are
+	 *    inert while the conversation is elsewhere and become rewind points again
+	 *    if it switches back, which is the only reading under which the tag is
+	 *    worth having.
 	 *
 	 * `conversations.workspaceInstructions` is deliberately untouched: the pinned
 	 * `AGENTS.md` block stays the one the conversation started with (the product
@@ -858,18 +863,25 @@ class ConversationRepository(
 		if (leavingTemp && leave == null) return@withContext null
 
 		val snapshots = rollbackDir(conversation.id)
-		val aside = File(snapshots.parentFile, "${snapshots.name}.switching-${UUID.randomUUID()}")
-		val moved = snapshots.exists() && snapshots.renameTo(aside)
-		runCatching { db.conversations().setWorkspace(conversation.id, target.id, System.currentTimeMillis()) }
-			.onFailure { failure ->
-				// The row did not move, so the conversation still refers to the old
-				// workspace: put its snapshots back and report the failure.
-				if (moved) aside.renameTo(snapshots)
-				throw failure
-			}
+		// Tag every turn already on disk with the workspace being left, before the
+		// row moves. Untagged turns are the pre-switch format and they belong to
+		// this workspace; after this line a turn from another workspace can never
+		// be restored by mistake, and switching back makes these usable again.
+		if (snapshots.isDirectory &&
+			!SnapshotStore.tagUntagged(snapshots, conversation.workspaceId)
+		) {
+			// Refusing beats moving the row with an ambiguous turn behind it: an
+			// untagged turn would be restorable from the new workspace.
+			Diag.w(
+				"workspace",
+				"switch refused: could not tag snapshots conv=${Diag.shortId(conversation.id)}",
+			)
+			return@withContext null
+		}
+		db.conversations().setWorkspace(conversation.id, target.id, System.currentTimeMillis())
 
 		var cleanupPending = false
-		if (leavingTemp && current != null) {
+		if (leavingTemp) {
 			val done = when (leave) {
 				is LeaveWorkspace.Keep -> runCatching {
 					promoteWorkspace(conversation, leave.name)
@@ -881,6 +893,9 @@ class ConversationRepository(
 					// row pointing at a directory that is gone.
 					paths.workspaceDir(current.id).deleteRecursively()
 					db.workspaces().delete(current.id)
+					// Its rewind points can never be used again; drop their bytes
+					// with it instead of letting them age out of retention.
+					SnapshotStore.deleteTagged(snapshots, current.id)
 				}.isSuccess
 
 				null -> true
@@ -894,8 +909,6 @@ class ConversationRepository(
 				)
 			}
 		}
-		runCatching { aside.deleteRecursively() }
-			.onFailure { Diag.w("workspace", "stale snapshots not removed", it) }
 		val left = when (leave) {
 			is LeaveWorkspace.Keep -> "keep"
 			LeaveWorkspace.Delete -> "delete"
@@ -1206,10 +1219,12 @@ class ConversationRepository(
 		token: String,
 		checkpointId: String,
 	): Boolean = withContext(Dispatchers.IO) {
-		SnapshotStore.hasCheckpoint(
-			SnapshotStore.turnDir(rollbackDir(conversationId), token),
-			checkpointId,
-		)
+		val turn = SnapshotStore.turnDir(rollbackDir(conversationId), token)
+		// A point captured in another workspace is not offered: restoring it would
+		// replace this workspace's tree with the old folder's contents.
+		val current = db.conversations().byId(conversationId)?.workspaceId
+		SnapshotStore.hasCheckpoint(turn, checkpointId) &&
+			(current == null || SnapshotStore.isRestorableInto(turn, current))
 	}
 
 	/** Put the workspace back to a checkpoint, or false and leave rows untouched. */
