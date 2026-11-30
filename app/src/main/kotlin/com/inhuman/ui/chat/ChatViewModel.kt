@@ -711,6 +711,7 @@ class ChatViewModel(
 			_state.update {
 				it.copy(
 					roleplayCharacter = roleplayCard() != null,
+					roleplayName = rpSnapshot?.characterName.orEmpty(),
 					roleplayScene = roleplayScene(),
 					roleplayReloadable = liveAssistantCard() != null,
 				)
@@ -1775,6 +1776,7 @@ class ChatViewModel(
 						it.copy(
 							error = null,
 							roleplayCharacter = roleplayCard() != null,
+							roleplayName = rpSnapshot?.characterName.orEmpty(),
 							roleplayScene = roleplayScene(),
 							roleplayReloadable = liveAssistantCard() != null,
 						)

@@ -167,9 +167,15 @@ object RoleplayPrompt {
 		}
 	}
 
-	/** The scene block, or null when every scene field is blank. */
+	/**
+	 * The scene block, or null when no story text is set.
+	 *
+	 * The stage is deliberately not rendered: it is appearance, not setting, so
+	 * it must never reach the model or change a request. A scene that carries
+	 * only a stage is therefore still "no scene block".
+	 */
 	fun renderScene(scene: RoleplayScene, characterName: String): String? {
-		if (scene.isBlank) return null
+		if (!scene.hasSetting) return null
 		return buildString {
 			appendLine(SCENE_HEADER)
 			appendField("World", scene.world)

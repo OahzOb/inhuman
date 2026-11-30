@@ -86,4 +86,35 @@ class RoleplayValidatorTest {
 		assertFalse(result.ok)
 		assertEquals("world", result.issues.single { !it.warning }.field)
 	}
+
+	@Test
+	fun `a scene with an unknown stage value is a blocking problem`() {
+		val result = RoleplayValidator.validateScene(
+			"""{"world": "w", "stage": {"mood": "future"}}""",
+		)
+
+		assertFalse(result.ok)
+		assertTrue(result.issues.any { it.field == "stage.mood" && !it.warning })
+	}
+
+	@Test
+	fun `a valid stage's description is part of the summary`() {
+		val result = RoleplayValidator.validateScene(
+			"""{"world": "w", "stage": {"mood": "ink", "panel": ["time"]}}""",
+		)
+
+		assertTrue(result.ok)
+		assertTrue(result.summary.contains("stage: ink / novel"))
+		assertTrue(result.summary.contains("contrast"))
+		assertTrue(result.summary.contains("panel time"))
+	}
+
+	@Test
+	fun `a stage-only scene is a warning, not an invisible file`() {
+		val result = RoleplayValidator.validateScene("""{"stage": {"mood": "night"}}""")
+
+		assertTrue(result.ok)
+		assertTrue(result.issues.single().warning)
+		assertTrue(result.issues.single().message.contains("no story text"))
+	}
 }

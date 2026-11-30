@@ -611,6 +611,56 @@ styled at the end. `RoleplayTypographyTest` pins the conventions, the
 unclosed/streaming cases, the display-only round-trip and the Markdown fallback;
 the result was checked on 1280x800, 360x640 and 360x640 at 1.5x font.
 
+### A scene page: `SceneTheme` and the staged painter
+
+A scene may carry a `stage` (`conversations.sceneJson`; design and decisions in
+`docs/proposals/rp-stage-authoring.md`). When it does, the transcript and the
+composer are wrapped in `SceneTheme` (`app/.../ui/chat/SceneTheme.kt`), which
+overrides the Material scheme and the reading face **for that subtree only**: the
+top bar, menus and dialogs keep the workbench scheme, so a scene is a stage
+inside the tool rather than a global theme. Everything inside follows because it
+reads `MaterialTheme` -- Markdown, code, tables, LaTeX, tool rows, user bubbles
+and the composer -- while the type scale, sizes and spacing stay the app's.
+
+The staged painter in `RoleplayText` gives the page its hierarchy: a paragraph
+that is only dialogue becomes a block with a thin accent rule, an action
+paragraph drops to the small size, prose gets a two-character first-line indent,
+a scene break uses the stage's ornament, and the streaming tail gets a caret.
+`stage.presentation` picks the layout: `novel` (the above), `chat`, where the
+same dialogue paragraph becomes a bubble on the page's surface with an accent
+hairline and narration becomes small asides, or `screenplay`, where a line that
+starts with `名字：` becomes a speaker label over its line and every other line is
+an indented stage direction. The scene header (kicker + character name +
+premise) is an app-data row above the transcript, and a staged reply drops its
+per-message eyebrow because the one speaker is already named once. The page is
+capped at `ReadableMeasure` (640dp) and centred, and the composer is capped to
+the same column. A stage with `panelValues` paints a status strip between the
+page and the composer (mono labels, values, only filled fields); one with
+`immersive` hides the app bar, gives the window to the page and floats a back
+control plus the chat menu over it, so the reader cannot be locked into a page.
+
+The stage is display configuration: `RoleplayPrompt.renderScene` never renders
+it, so changing a page cannot change a request or a cache prefix.
+`SceneSettingsDialog` edits the page's vocabulary (mood, layout, ornament,
+accent, typeface), the kicker, the status strip's four values and the window
+mode; every row has a default, so a scene with no stage keeps none, and fields
+the dialog does not edit are carried over, so saving the story text cannot delete
+a page designed elsewhere. Colours are contrast-checked in the engine
+(`RoleplayStage.validate`), and an unknown stored value falls back to the default
+page instead of failing the scene. The serif face is a bundled Noto Serif SC
+subset. Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and
+dark; `RoleplayStageTest` / `SceneSkinTest` pin the vocabulary, the contrast
+floor and the light/dark selection.
+
+On the workshop side the page is designed by the agent: `rp_create_scene` takes
+an optional `stage` inside its `scene` argument (the vocabulary is documented in
+the tool schema, the same way `rp_format` documents the file format), the
+proposal card renders a small real preview through `SceneTheme` before the user
+taps **Create**, and the created scene keeps that stage. The page header takes
+the character name from the frozen snapshot (`ChatUiState.roleplayName`), not
+from the scene title or the live assistant: a scene titled "The lamp is lit"
+still shows its character, "The Lamp Keeper".
+
 ## The chat screen
 
 `app/src/main/kotlin/com/inhuman/ui/chat/ChatScreen.kt`.
@@ -1538,12 +1588,24 @@ answers with a fixed scene script instead of the file-tool script, so the whole
 path — create a scene, receive a greeting, send a line, fold, recall — can be
 exercised with no key and no network. The script ends by naming itself a demo.
 
+**External cards are imported as text.** The assistant editor's **Import from
+file…** reads PNG (`chara` tEXt/iTXt base64), JSON (Character Card v1/v2/v3
+and this app's own shape) and CHARX, maps the prose fields (description,
+personality, scenario, greeting, example dialogue) and converts HTML in them
+to plain text. Alternate greetings, the embedded character book, creator notes,
+the card's own `system_prompt`/`post_history_instructions`, extension data
+(regex/HTML UI) and assets are reported as **not imported** and are not stored:
+the app has no world-book, regex or HTML runtime to read them
+(`RoleplayCardImport`; see
+[proposals/rp-formatting.md](proposals/rp-formatting.md) §9). Over-limit fields
+are truncated and reported, and the raw file is not kept.
+
 **Not in this version.** World books/lorebooks, multi-character scenes
-(`messages.speakerId` and several calls per turn), PNG/JSON card import, and
-copying a card or scene into an exported conversation bundle: the bundle carries
-the transcript, so a scene imported from one loses its setting (the card is not
-in the bundle at all). Scenes also do not bring a new permission, tool or
-network path; the only new data is prompt text.
+(`messages.speakerId` and several calls per turn), and copying a card or scene
+into an exported conversation bundle: the bundle carries the transcript, so a
+scene imported from one loses its setting (the card is not in the bundle at
+all). Scenes also do not bring a new permission, tool or network path; the only
+new data is prompt text.
 
 ### The gauge (classic mode)
 

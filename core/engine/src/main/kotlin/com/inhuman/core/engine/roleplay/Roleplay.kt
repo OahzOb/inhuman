@@ -88,10 +88,29 @@ data class RoleplayScene(
 	val format: String = "",
 	/** The user's notes for this story. */
 	val notes: String = "",
+	/**
+	 * How this scene's page looks, or null for the app's neutral transcript.
+	 *
+	 * Display configuration, not prompt content: [RoleplayPrompt.renderScene]
+	 * never renders it, so changing it cannot change a request or a cache
+	 * prefix, and it adds no capability. See [RoleplayStage].
+	 */
+	val stage: SceneStage? = null,
 ) {
+	/**
+	 * True when any story text is set.
+	 *
+	 * The stage is appearance, not setting: a scene with a stage and no text is
+	 * still "no scene block" for the prompt, which is why the renderer asks this
+	 * rather than [isBlank].
+	 */
+	val hasSetting: Boolean
+		get() = world.isNotBlank() || premise.isNotBlank() || userPersona.isNotBlank() ||
+			format.isNotBlank() || notes.isNotBlank()
+
+	/** True when nothing at all is set, i.e. the scene is not worth storing. */
 	val isBlank: Boolean
-		get() = world.isBlank() && premise.isBlank() && userPersona.isBlank() &&
-			format.isBlank() && notes.isBlank()
+		get() = !hasSetting && stage == null
 }
 
 /**
@@ -169,11 +188,17 @@ object RoleplayCodec {
 		if (text.isEmpty()) return null
 		val scene = runCatching { json.decodeFromString(RoleplayScene.serializer(), text) }
 			.getOrNull() ?: return null
-		return scene.takeUnless { it.isBlank }
+		// A stored stage is read leniently: an unknown value from a newer release
+		// falls back to the default rather than making the scene unreadable. The
+		// authoring path validates strictly before writing (RoleplayStage.validate).
+		return scene.copy(stage = RoleplayStage.normalize(scene.stage))
+			.takeUnless { it.isBlank }
 	}
 
-	fun encodeScene(scene: RoleplayScene): String =
-		if (scene.isBlank) "" else json.encodeToString(RoleplayScene.serializer(), scene)
+	fun encodeScene(scene: RoleplayScene): String {
+		val canonical = scene.copy(stage = RoleplayStage.normalize(scene.stage))
+		return if (canonical.isBlank) "" else json.encodeToString(RoleplayScene.serializer(), canonical)
+	}
 
 	/**
 	 * Decode a stored persona snapshot.

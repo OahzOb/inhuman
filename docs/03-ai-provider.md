@@ -1114,8 +1114,10 @@ Two special cases that exist for real reasons:
   (`DemoProvider.kt:131-146`).
 - **In a workshop conversation the demo proposes, and writes nothing.** A
   message containing `scene` makes it call `rp_create_scene` -- the card is a
-  small scripted character -- so the scene-proposal card and the tap-to-create
-  path are reachable offline. A message containing `config` (or `配置`) makes it
+  small scripted character and the scene carries a `stage` with a status strip
+  and the immersive window on, so the proposal card's preview, the
+  tap-to-create path, the strip and stage mode are all reachable offline. A
+  message containing `config` (or `配置`) makes it
   call `app_propose_assistant`, `app_propose_instruction` and
   `app_propose_prompt` in one turn, so the three draft cards and their editor /
   card handoffs are reachable too (`DemoProvider.kt:320-344`; the prompt draft is

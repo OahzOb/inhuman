@@ -448,6 +448,8 @@ class DemoProvider(
 
 			"You are late," she says. The room smells of salt and cold iron. Then, quieter: "Or perhaps the sea is early."
 
+			Keeper: Sit. The lamp is already lit.
+
 			*She waits, one hand on the rail, for you to answer.*
 
 			(Demo mode: this scene reply is scripted, not a model. Add a model key in settings to talk to a real character.)
@@ -545,7 +547,7 @@ class DemoProvider(
 		const val SCENE_MARKER = "scene"
 
 		val PROPOSAL_ARGUMENTS = """
-			{"card":{"name":"The Lamp Keeper","description":"A keeper of a late-night counter who has seen every kind of traveller.","personality":"Dry, precise, quietly kind.","greeting":"The lamp is lit. Sit, and tell me what the sea did to you."},"scene":{"world":"A counter at the edge of a drowned city, open only at night.","premise":"You step in out of the rain."},"title":"The lamp is lit"}
+			{"card":{"name":"The Lamp Keeper","description":"A keeper of a late-night counter who has seen every kind of traveller.","personality":"Dry, precise, quietly kind.","greeting":"The lamp is lit. Sit, and tell me what the sea did to you."},"scene":{"world":"A counter at the edge of a drowned city, open only at night.","premise":"You step in out of the rain.","stage":{"mood":"night","ornament":"dots","accent":"amber","typeface":"serif","kicker":"Demo · the counter after hours","panel":["time","place","mood"],"panelValues":{"time":"02:14","place":"The drowned coast","mood":"Lamplight"},"immersive":true}},"title":"The lamp is lit"}
 		""".trimIndent()
 
 		const val PROPOSAL_PREAMBLE =

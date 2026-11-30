@@ -284,8 +284,13 @@ story-state sections (story so far, characters and relationships, world
 details, unresolved threads, continuity, player character) instead of the task
 brief. Scenes do not share memory with each other: a card is reusable, a story's
 memory is not. `/ooc` at the start of a line tells the assistant, out of
-character, rather than the character. Multi-character scenes, world books and
-card import are not implemented. Current behaviour and its invariants are in
+character, rather than the character. External character cards can be imported
+as text (PNG, JSON and CHARX; the parts this app cannot use are reported as not
+imported). A scene's page is styleable independently of the app -- mood palette,
+one of three reply layouts (novel, chat, screenplay), reading face, scene-break
+ornament, a status strip and an immersive window -- without changing what is sent
+to the model. Multi-character scenes and world books are not implemented. Current
+behaviour and its invariants are in
 [06-agent-loop-ui.md](docs/06-agent-loop-ui.md) and
 [07-gotchas.md](docs/07-gotchas.md) A26.
 

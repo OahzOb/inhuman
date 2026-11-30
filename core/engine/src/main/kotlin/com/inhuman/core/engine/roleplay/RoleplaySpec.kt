@@ -20,19 +20,21 @@ package com.inhuman.core.engine.roleplay
 object RoleplaySpec {
 
 	/** Bump when a field's meaning changes, not when text is edited. */
-	const val FORMAT = "roleplay-files/1"
+	const val FORMAT = "roleplay-files/2"
 
 	/**
 	 * One field of the file format.
 	 *
 	 * [limit] is a text-length ceiling in characters; [range] describes a
-	 * numeric sampling field instead. Exactly one of them is set.
+	 * numeric sampling field instead; [shape] describes a non-scalar field
+	 * (currently only `stage`). At most one is set.
 	 */
 	data class Field(
 		val jsonName: String,
 		val description: String,
 		val limit: Int? = null,
 		val range: String? = null,
+		val shape: String? = null,
 	)
 
 	val cardFields: List<Field> = listOf(
@@ -107,6 +109,12 @@ object RoleplaySpec {
 			limit = RoleplayLimits.FORMAT_MAX,
 		),
 		Field("notes", "the user's notes for this story", limit = RoleplayLimits.NOTES_MAX),
+		Field(
+			"stage",
+			"optional page appearance (display-only; never sent to the model). " +
+				"See STAGE below for the object's fields",
+			shape = "object, optional",
+		),
 	)
 
 	val exampleCard: String = """
@@ -129,7 +137,16 @@ object RoleplaySpec {
 		  "premise": "You come looking for a book that is not supposed to exist.",
 		  "userPersona": "A junior clerk with a forged pass.",
 		  "format": "Second person, present tense, short paragraphs.",
-		  "notes": "Keep the mystery unanswered for the first three scenes."
+		  "notes": "Keep the mystery unanswered for the first three scenes.",
+		  "stage": {
+		    "mood": "paper",
+		    "presentation": "novel",
+		    "typeface": "serif",
+		    "ornament": "seal",
+		    "accent": "cinnabar",
+		    "kicker": "The floating archive · dusk",
+		    "panel": ["time", "place"]
+		  }
 		}
 	""".trimIndent()
 
@@ -166,6 +183,8 @@ object RoleplaySpec {
 		sceneFields.forEach { field -> appendField(this, field) }
 		appendLine("  total scene text: ≤ ${RoleplayLimits.MAX_SCENE_CHARS} characters")
 		appendLine()
+		appendStage()
+		appendLine()
 		appendLine("RULES")
 		appendLine(
 			"- Write valid UTF-8 JSON. Field names are case-sensitive; unknown fields " +
@@ -197,8 +216,74 @@ object RoleplaySpec {
 		val suffix = when {
 			field.limit != null -> "string, ≤ ${field.limit} characters"
 			field.range != null -> "number, optional, ${field.range}"
+			field.shape != null -> field.shape
 			else -> "string"
 		}
 		out.appendLine("  - ${field.jsonName} ($suffix): ${field.description}")
+	}
+
+	/**
+	 * The STAGE subsection.
+	 *
+	 * Every option id is interpolated from the enum that renders it, so the
+	 * published vocabulary cannot drift from the one the validator accepts;
+	 * `RoleplayStageTest` pins that every id appears in the text.
+	 */
+	private fun StringBuilder.appendStage() {
+		appendLine("STAGE — optional \"stage\" object inside scene.json (appearance only)")
+		appendLine(
+			"The stage changes how the scene page looks. It is display configuration: " +
+				"it is never sent to the model, does not count toward the scene text " +
+				"limit, and adds no capability. Omit it for the app's neutral page.",
+		)
+		appendLine(
+			"  - mood (one of ${StageMood.entries.joinToString(" | ") { it.id }}): the " +
+				"page's material and palette; every mood has a light and a dark version",
+		)
+		StageMood.entries.forEach { mood ->
+			appendLine("      ${mood.id}: ${mood.bestFor}")
+		}
+		appendLine(
+			"  - presentation (one of " +
+				"${StagePresentation.entries.joinToString(" | ") { it.id }}): how the reply " +
+				"is laid out; novel is a prose page, chat shows speech in bubbles, " +
+				"screenplay gives each cue line a speaker",
+		)
+		appendLine(
+			"  - ornament (one of ${StageOrnament.entries.joinToString(" | ") { it.id }}): " +
+				"the scene-break or page-corner decoration",
+		)
+		appendLine(
+			"  - accent (one of ${StageAccent.entries.joinToString(" | ") { it.id }}): an " +
+				"accent override; auto follows the mood",
+		)
+		appendLine(
+			"  - typeface (one of ${StageTypeface.entries.joinToString(" | ") { it.id }}): " +
+				"the reading face; serif is a bundled Chinese serif",
+		)
+		appendLine(
+			"  - kicker (string, ≤ ${RoleplayStageLimits.KICKER_MAX} characters): the small " +
+				"line above the title, e.g. the scene and place",
+		)
+		appendLine(
+			"  - panel (array of ${StagePanelField.entries.joinToString(" | ") { it.id }}, " +
+				"at most ${RoleplayStageLimits.MAX_PANEL_FIELDS}): status-strip fields, in " +
+				"display order",
+		)
+		appendLine(
+			"  - panelValues (object, field id -> string, ≤ " +
+				"${RoleplayStageLimits.PANEL_VALUE_MAX} characters): the text under each " +
+				"panel field, e.g. {\"time\":\"黄昏\",\"place\":\"旧宅门廊\"}; a value without " +
+				"a matching panel id is added to the strip",
+		)
+		appendLine(
+			"  - immersive (boolean, default false): stage mode; the page hides the app bar " +
+				"and owns the window. The reader keeps a back control and the system back " +
+				"gesture",
+		)
+		appendLine(
+			"An unknown stage value falls back to the default when an existing scene is " +
+				"opened; rp_validate reports it so the file can be fixed.",
+		)
 	}
 }

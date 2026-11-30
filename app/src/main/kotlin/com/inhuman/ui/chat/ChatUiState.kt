@@ -355,6 +355,15 @@ data class ChatUiState(
 	 */
 	val roleplayCharacter: Boolean = false,
 	/**
+	 * The frozen character name for a scene page's header.
+	 *
+	 * Read from `rpSnapshotJson`, not from the live assistant or the scene
+	 * title: the page's identity is the character the story started with, and
+	 * the snapshot is the promise that editing the assistant cannot rename it.
+	 * Empty for a scene that has not pinned a snapshot yet.
+	 */
+	val roleplayName: String = "",
+	/**
 	 * The conversation's scene, or null when it has none.
 	 *
 	 * Parsed for the scene dialog. The request builder reads the row through

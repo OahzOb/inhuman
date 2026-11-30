@@ -55,8 +55,12 @@ internal class RoleplaySceneProposalTool(
 		card you write now with the same fields as rp_format. Use `character`
 		when the user wants a character that already exists; write `card` only
 		when they asked for a new one. Optionally add `scene` and a `title` (the
-		title defaults to the character name). The card and scene are checked
-		against the app's role-play limits; a rejection names the field to fix.
+		title defaults to the character name). Inside `scene`, an optional `stage`
+		object chooses the scene page's appearance (mood, ornament, accent,
+		typeface, kicker) -- it is display-only, gets a small preview on the
+		proposal card, and is validated strictly; omit it for the neutral page.
+		The card and scene are checked against the app's role-play limits; a
+		rejection names the field to fix.
 	""".trimIndent()
 
 	override val parameters: Map<String, Any?> = mapOf(

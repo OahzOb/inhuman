@@ -299,4 +299,41 @@ class SceneProposalTest {
 
 		assertTrue(message, message.contains("description"))
 	}
+
+	@Test
+	fun `a scene stage survives into the proposal`() {
+		val scene = buildJsonObject {
+			put("world", "A drowned coast.")
+			put(
+				"stage",
+				buildJsonObject {
+					put("mood", "ink")
+					put("ornament", "seal")
+					put("kicker", "旧宅 · 黄昏")
+				},
+			)
+		}
+
+		val proposal = ok(SceneProposals.fromInlineCard(cardOf("name" to "Aria"), scene, null))
+		val decoded = RoleplayCodec.decodeScene(proposal.sceneJson)
+
+		assertEquals("ink", decoded?.stage?.mood)
+		assertEquals("seal", decoded?.stage?.ornament)
+		assertEquals("旧宅 · 黄昏", decoded?.stage?.kicker)
+	}
+
+	@Test
+	fun `an unknown stage value is refused with the field named`() {
+		val scene = buildJsonObject {
+			put("world", "A drowned coast.")
+			put("stage", buildJsonObject { put("mood", "not-a-mood") })
+		}
+
+		val message = rejected(
+			SceneProposals.fromInlineCard(cardOf("name" to "Aria"), scene, null),
+		)
+
+		assertTrue(message, message.contains("stage.mood"))
+		assertFalse("the validator must not quote the authored value", message.contains("not-a-mood"))
+	}
 }

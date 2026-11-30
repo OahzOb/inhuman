@@ -101,6 +101,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -155,9 +156,19 @@ import com.inhuman.core.data.SnapshotTurn
 import com.inhuman.core.data.WorkspaceChange
 import com.inhuman.core.data.db.ApprovalDecision
 import com.inhuman.core.data.db.SessionMode
+import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayScene
+import com.inhuman.core.engine.roleplay.RoleplayStage
+import com.inhuman.core.engine.roleplay.RoleplayStageLimits
+import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.StageAccent
+import com.inhuman.core.engine.roleplay.StageMood
+import com.inhuman.core.engine.roleplay.StageOrnament
+import com.inhuman.core.engine.roleplay.StagePanelField
+import com.inhuman.core.engine.roleplay.StagePresentation
+import com.inhuman.core.engine.roleplay.StageTypeface
 import com.inhuman.core.files.WorkspaceSelfCheck
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.SectionHeading
@@ -306,6 +317,8 @@ fun ChatScreen(
 	// read by the request builder, never by this screen.
 	val roleplayCharacter by fieldOf(viewModel.state, false) { it.roleplayCharacter }
 	val roleplayScene by fieldOf(viewModel.state, null) { it.roleplayScene }
+	// The page's identity is the frozen character name, not the scene title.
+	val roleplayName by fieldOf(viewModel.state, "") { it.roleplayName }
 	// The reload button copies the live assistant's card into the frozen
 	// persona. A scene built from a workspace folder or an inline card has no
 	// live card to copy, so the button is hidden rather than allowed to empty it.
@@ -1400,8 +1413,15 @@ fun ChatScreen(
 		)
 	}
 
+	// The scene page is resolved before the Scaffold, because stage mode makes
+	// the page own the window: the bar's presence and the surface colour are
+	// decided here, and the transcript and composer below read the same skin.
+	val sceneSkin = rememberSceneSkin(roleplayScene?.stage)
+	val immersivePage = sceneSkin?.stage?.immersive == true
+
 	Scaffold(
 		topBar = {
+			if (!immersivePage) {
 			Column {
 				TopAppBar(
 					title = {
@@ -1529,9 +1549,28 @@ fun ChatScreen(
 				)
 				Hairline()
 			}
+			}
 		},
-		containerColor = MaterialTheme.colorScheme.background,
+		containerColor = if (immersivePage) {
+			sceneSkin.background
+		} else {
+			MaterialTheme.colorScheme.background
+		},
 	) { inner ->
+		// A scene page is read, not scanned. Cap it at the prose measure and
+		// centre it in the column, so a tablet line is not the app's 900dp
+		// answer width; on a phone the cap is inert and the gutter wins.
+		val pageGutter = if (sceneSkin == null) {
+			comfortableGutter()
+		} else {
+			val column = minOf(currentWindowFrame().widthDp, Layout.ChatMeasure.value.toInt())
+			val centred = (column - Layout.ReadableMeasure.value.toInt()) / 2
+			maxOf(comfortableGutter(), centred.dp)
+		}
+		// A scene's replies are painted by `RoleplayText` instead of the
+		// Markdown renderer. The flag is a property of the conversation, so it
+		// is read once here rather than per row.
+		val roleplayActive = roleplayCharacter || roleplayScene != null
 		// ## The measure, and why the bottom of the screen needed it too
 		//
 		// A message bubble is capped at [Layout.ReadableMeasure] so a paragraph
@@ -1787,15 +1826,30 @@ fun ChatScreen(
 			//
 			// A scene's replies are painted by `RoleplayText` instead of the
 			// Markdown renderer. The flag is a property of the conversation, so
-			// it is read once here rather than per row.
-			val roleplayActive = roleplayCharacter || roleplayScene != null
+			// it is read once above rather than per row.
 			Box(
-				modifier = Modifier.weight(1f).fillMaxWidth(),
+				modifier = Modifier
+					.weight(1f)
+					.fillMaxWidth()
+					// The page's background belongs to the transcript, not the
+					// window: the app bar above and the dialogs outside keep the
+					// workbench scheme. That split is what makes this a stage
+					// inside the tool rather than a global theme.
+					.then(
+						if (sceneSkin != null) {
+							Modifier.background(sceneSkin.background)
+						} else {
+							Modifier
+						},
+					),
 				contentAlignment = Alignment.TopCenter,
 			) {
-				if (messages.isEmpty()) {
+				if (messages.isEmpty() && sceneSkin == null) {
 					WorkbenchGrid(Modifier.fillMaxSize())
 				}
+				// The transcript and its jump overlay are one lambda so the skin
+				// can wrap both without duplicating the list's body.
+				val transcript: @Composable () -> Unit = {
 				LazyColumn(
 					state = listState,
 					modifier = Modifier
@@ -1803,11 +1857,26 @@ fun ChatScreen(
 						.fillMaxSize()
 						.nestedScroll(followConnection),
 					contentPadding = PaddingValues(
-						horizontal = comfortableGutter(),
-						vertical = 12.dp,
+						start = pageGutter,
+						end = pageGutter,
+						// Stage mode's floating controls own the first line of
+						// the page; leave the kicker room to start below them.
+						top = if (immersivePage) 56.dp else 12.dp,
+						bottom = 12.dp,
 					),
 					verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenMessages),
 				) {
+					// The page's opening block. App data, not a reply: the kicker
+					// and the name cannot be spoofed by a message.
+					if (sceneSkin != null) {
+						item(key = "scene-header") {
+							SceneHeader(
+								name = roleplayName.ifBlank { displayTitle },
+								premise = roleplayScene?.premise.orEmpty(),
+								skin = sceneSkin,
+							)
+						}
+					}
 					if (!isContinuous) {
 						compaction?.let { activeCompaction ->
 							item(key = "compaction") {
@@ -1907,6 +1976,8 @@ fun ChatScreen(
 							isLatestAssistant = isLastAssistant,
 							isStreaming = isStreaming,
 							roleplay = roleplayActive,
+							roleplayName = if (roleplayActive) roleplayName.ifBlank { displayTitle } else "",
+							sceneStage = sceneSkin?.stage,
 							showRewind = showRewind,
 							turnUsage = turn?.usage,
 							isTurnEnd = turn?.complete == true,
@@ -1964,6 +2035,38 @@ fun ChatScreen(
 					}
 				}
 
+				// Stage mode hides the bar, so the two controls that leave the
+				// page -- home, and the chat menu that reaches scene settings --
+				// float over the page instead. The system back gesture works too.
+				if (immersivePage) {
+					Row(
+						modifier = Modifier
+							.align(Alignment.TopStart)
+							.padding(start = pageGutter, top = 8.dp),
+						horizontalArrangement = Arrangement.spacedBy(4.dp),
+					) {
+						FilledTonalIconButton(
+							onClick = onBack,
+							modifier = Modifier.size(36.dp),
+						) {
+							Icon(
+								Icons.AutoMirrored.Filled.ArrowBack,
+								contentDescription = stringResource(R.string.common_back),
+								modifier = Modifier.size(18.dp),
+							)
+						}
+						FilledTonalIconButton(
+							onClick = { showChatMenu = true },
+							modifier = Modifier.size(36.dp),
+						) {
+							Icon(
+								Icons.Filled.MoreVert,
+								contentDescription = stringResource(R.string.chat_more),
+								modifier = Modifier.size(18.dp),
+							)
+						}
+					}
+				}
 				// Show the jump control only when following has actually been
 				// released by user input, not whenever `atBottom` is momentarily
 				// false. During a stream the growing last row moves below the
@@ -2003,6 +2106,29 @@ fun ChatScreen(
 							imageVector = Icons.Filled.KeyboardArrowDown,
 							contentDescription = stringResource(R.string.chat_jump_latest),
 						)
+					}
+				}
+				}
+				// The jump overlay is inside the skin too: it floats over the
+				// page, so an app-coloured button there would look pasted on.
+				if (sceneSkin != null) SceneTheme(sceneSkin) { transcript() } else transcript()
+			}
+
+			// The status strip sits between the page and the composer: a glance
+			// at the scene's time/place/mood/bond, painted in the page's palette.
+			sceneSkin?.panelEntries?.takeIf { it.isNotEmpty() }?.let { entries ->
+				SceneTheme(sceneSkin) {
+					Box(
+						modifier = Modifier.fillMaxWidth(),
+						contentAlignment = Alignment.TopCenter,
+					) {
+						Box(
+							modifier = Modifier
+								.widthIn(max = Layout.ReadableMeasure)
+								.fillMaxWidth(),
+						) {
+							ScenePanelStrip(entries = entries)
+						}
 					}
 				}
 			}
@@ -2109,6 +2235,11 @@ fun ChatScreen(
 				)
 			}
 
+			// The composer is part of the page a scene designs: the input line
+			// under a paper stage must not be a graphite control strip. Wrapping
+			// the call keeps the app's composer geometry and only changes the
+			// scheme it reads.
+			val composerBar: @Composable () -> Unit = {
 			ChatBottomBar(
 				configured = configured,
 				messageCount = messageCount,
@@ -2128,6 +2259,28 @@ fun ChatScreen(
 				showComposer = !searchOpen,
 				actions = composerActions,
 			)
+			}
+			if (sceneSkin != null) {
+				// The input line sits under the page it belongs to: a 900dp
+				// composer under a 640dp scene column reads as two unrelated
+				// columns on a tablet. The cap is inert on a phone.
+				SceneTheme(sceneSkin) {
+					Box(
+						modifier = Modifier.fillMaxWidth(),
+						contentAlignment = Alignment.TopCenter,
+					) {
+						Box(
+							modifier = Modifier
+								.widthIn(max = Layout.ReadableMeasure)
+								.fillMaxWidth(),
+						) {
+							composerBar()
+						}
+					}
+				}
+			} else {
+				composerBar()
+			}
 		}
 	}
 
@@ -5278,6 +5431,10 @@ private fun MessageBubble(
 	isStreaming: Boolean,
 	/** The conversation is a role-play scene, so the reply is painted as a scene. */
 	roleplay: Boolean,
+	/** In a scene, the character name shown instead of "Assistant"; blank elsewhere. */
+	roleplayName: String = "",
+	/** The scene's page, when it has one; null keeps the neutral transcript. */
+	sceneStage: SceneStage? = null,
 	showRewind: Boolean,
 	turnUsage: UsageUi?,
 	isTurnEnd: Boolean,
@@ -5448,41 +5605,52 @@ private fun MessageBubble(
 		horizontalAlignment = alignment,
 		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
 	) {
-		Row(
-			modifier = Modifier.fillMaxWidth(),
-			horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
-			verticalAlignment = Alignment.CenterVertically,
-		) {
-			if (!message.fromUser) {
-				StatusDot(MaterialTheme.colorScheme.primary, size = 5.dp)
-				Spacer(Modifier.width(7.dp))
-			}
-			Eyebrow(
-				text = when {
-					// The words are the user's; the marker says when they were
-					// written, because a message inside a turn does not get its
-					// own turn number or its own Rewind point.
-					message.injected -> stringResource(R.string.chat_you_injected)
-					message.fromUser -> stringResource(R.string.chat_you)
-					else -> stringResource(R.string.chat_assistant)
-				},
-				color = if (message.fromUser) {
-					MaterialTheme.colorScheme.onSurfaceVariant
-				} else {
-					MaterialTheme.colorScheme.primary
-				},
-			)
-			if (hasWire && !showBottomWire) {
-				Spacer(Modifier.weight(1f))
-				IconButton(
-					onClick = onShowTurnWire,
-				) {
-					Icon(
-						imageVector = Icons.Outlined.DataObject,
-						contentDescription = stringResource(R.string.chat_view_wire),
-						tint = MaterialTheme.colorScheme.onSurfaceVariant,
-						modifier = Modifier.size(16.dp),
+		// A staged page has one speaker, named once in the scene header. A chat
+		// label above every paragraph is the transcript's grammar, not a page's,
+		// so a staged reply drops the row unless it carries the wire button.
+		val stagedScene = !message.fromUser && sceneStage != null
+		if (!stagedScene || (hasWire && !showBottomWire)) {
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				if (!stagedScene) {
+					if (!message.fromUser) {
+						StatusDot(MaterialTheme.colorScheme.primary, size = 5.dp)
+						Spacer(Modifier.width(7.dp))
+					}
+					Eyebrow(
+						text = when {
+							// The words are the user's; the marker says when they were
+							// written, because a message inside a turn does not get its
+							// own turn number or its own Rewind point.
+							message.injected -> stringResource(R.string.chat_you_injected)
+							message.fromUser -> stringResource(R.string.chat_you)
+							// In a scene the row is the character speaking, not "the
+							// assistant": the name is the conversation's title, which a
+							// scene takes from its character.
+							else -> roleplayName.ifBlank { stringResource(R.string.chat_assistant) }
+						},
+						color = if (message.fromUser) {
+							MaterialTheme.colorScheme.onSurfaceVariant
+						} else {
+							MaterialTheme.colorScheme.primary
+						},
 					)
+				}
+				if (hasWire && !showBottomWire) {
+					Spacer(Modifier.weight(1f))
+					IconButton(
+						onClick = onShowTurnWire,
+					) {
+						Icon(
+							imageVector = Icons.Outlined.DataObject,
+							contentDescription = stringResource(R.string.chat_view_wire),
+							tint = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.size(16.dp),
+						)
+					}
 				}
 			}
 		}
@@ -5629,6 +5797,7 @@ private fun MessageBubble(
 							RoleplayText(
 								text = text,
 								isStreaming = message.isStreaming,
+								stage = sceneStage,
 							)
 						} else {
 							MarkdownText(
@@ -5942,6 +6111,21 @@ private fun SceneProposalCard(
 				overflow = TextOverflow.Ellipsis,
 			)
 		}
+		// The one place the page can be seen before it exists. The stage is app
+		// data, so this is a real skin render of the kicker/name/premise, not a
+		// colour swatch; the user chooses with their eyes and the agent never
+		// has to see the result.
+		val proposedScene = remember(proposal.sceneJson) {
+			RoleplayCodec.decodeScene(proposal.sceneJson)
+		}
+		val proposedSkin = rememberSceneSkin(proposedScene?.stage)
+		if (proposedSkin != null) {
+			SceneProposalPreview(
+				skin = proposedSkin,
+				name = proposal.characterName,
+				premise = proposedScene?.premise.orEmpty(),
+			)
+		}
 		if (modelLabel.isNotBlank()) {
 			Text(
 				text = stringResource(R.string.chat_scene_proposal_model, modelLabel),
@@ -5979,6 +6163,48 @@ private fun SceneProposalCard(
 			}
 			TextButton(onClick = onDismiss, enabled = !busy) {
 				Text(stringResource(R.string.chat_scene_proposal_dismiss))
+			}
+		}
+	}
+}
+
+/**
+ * The page a proposal would create, drawn as app data.
+ *
+ * It is a real render of the stage tokens -- kicker, name, premise -- in the
+ * same `SceneTheme` the scene will use, not a colour swatch. It shows before the
+ * user taps Create, which is the proposal card's job: the user chooses with
+ * their eyes, so the author never needs to see the result it cannot verify.
+ */
+@Composable
+private fun SceneProposalPreview(skin: SceneSkin, name: String, premise: String) {
+	SceneTheme(skin) {
+		Column(
+			modifier = Modifier
+				.fillMaxWidth()
+				.clip(RoundedCornerShape(6.dp))
+				.background(MaterialTheme.colorScheme.background)
+				.padding(horizontal = 12.dp, vertical = 10.dp),
+			verticalArrangement = Arrangement.spacedBy(3.dp),
+		) {
+			if (skin.kicker.isNotBlank()) {
+				Eyebrow(text = skin.kicker, color = MaterialTheme.colorScheme.primary)
+			}
+			Text(
+				text = name,
+				style = MaterialTheme.typography.titleMedium,
+				color = MaterialTheme.colorScheme.onSurface,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+			)
+			if (premise.isNotBlank()) {
+				Text(
+					text = premise,
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 2,
+					overflow = TextOverflow.Ellipsis,
+				)
 			}
 		}
 	}
@@ -7603,12 +7829,42 @@ private fun SceneSettingsDialog(
 	var userPersona by remember(initial) { mutableStateOf(base.userPersona) }
 	var format by remember(initial) { mutableStateOf(base.format) }
 	var notes by remember(initial) { mutableStateOf(base.notes) }
+	// Appearance is part of scene settings but not part of the story: this
+	// dialog is the only writer of the two stage fields it exposes today, and
+	// it carries every other authored stage field over untouched.
+	var mood by remember(initial) { mutableStateOf(base.stage?.mood.orEmpty()) }
+	var presentation by remember(initial) { mutableStateOf(base.stage?.presentation.orEmpty()) }
+	var ornament by remember(initial) { mutableStateOf(base.stage?.ornament.orEmpty()) }
+	var accent by remember(initial) { mutableStateOf(base.stage?.accent.orEmpty()) }
+	var typeface by remember(initial) { mutableStateOf(base.stage?.typeface.orEmpty()) }
+	var kicker by remember(initial) { mutableStateOf(base.stage?.kicker.orEmpty()) }
+	var immersive by remember(initial) { mutableStateOf(base.stage?.immersive == true) }
+	var panelValues by remember(initial) { mutableStateOf(base.stage?.panelValues.orEmpty()) }
+	// The strip is the fields that have text, in the editor's canonical order.
+	// Rebuilding it from the four known fields keeps a save from publishing an
+	// empty row or an unknown id.
+	val panel = StagePanelField.entries.mapNotNull { field ->
+		panelValues[field.id]?.trim()?.takeIf { it.isNotEmpty() }?.let { field to it }
+	}
 	val scene = RoleplayScene(
 		world = world,
 		premise = premise,
 		userPersona = userPersona,
 		format = format,
 		notes = notes,
+		stage = RoleplayStage.normalize(
+			(base.stage ?: SceneStage()).copy(
+				mood = mood,
+				presentation = presentation,
+				ornament = ornament,
+				accent = accent,
+				typeface = typeface,
+				kicker = kicker.trim(),
+				panel = panel.map { it.first.id },
+				panelValues = panel.associate { it.first.id to it.second },
+				immersive = immersive,
+			),
+		),
 	)
 	val errors = RoleplayLimits.sceneErrors(scene)
 
@@ -7659,6 +7915,136 @@ private fun SceneSettingsDialog(
 			value = notes,
 			hint = stringResource(R.string.scene_notes_hint),
 		) { notes = it }
+		// Appearance: the smallest useful slice of the stage vocabulary. The
+		// mood chooses the page's whole material story; the kicker is the only
+		// page copy this dialog owns. Ornament, accent and typeface stay as the
+		// mood authored them until their own editor exists.
+		Hairline()
+		Text(
+			text = stringResource(R.string.scene_stage_title),
+			style = MaterialTheme.typography.titleMedium,
+		)
+		Text(
+			text = stringResource(R.string.scene_stage_hint),
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		FlowRowCompat {
+			FilterChip(
+				selected = mood.isBlank(),
+				onClick = { mood = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageMood.entries.forEach { entry ->
+				FilterChip(
+					selected = mood == entry.id,
+					onClick = { mood = entry.id },
+					label = { Text(moodName(entry)) },
+				)
+			}
+		}
+		// The rest of the vocabulary the engine already validates. Each row has
+		// an explicit "default" so opening this dialog on a scene with no stage
+		// and saving it cannot invent one: blank stays blank and normalises to
+		// "no stage".
+		StageChoiceRow(stringResource(R.string.scene_stage_presentation)) {
+			FilterChip(
+				selected = presentation.isBlank(),
+				onClick = { presentation = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StagePresentation.implemented.forEach { entry ->
+				FilterChip(
+					selected = presentation == entry.id,
+					onClick = { presentation = entry.id },
+					label = { Text(presentationName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_ornament)) {
+			FilterChip(
+				selected = ornament.isBlank(),
+				onClick = { ornament = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageOrnament.entries.forEach { entry ->
+				FilterChip(
+					selected = ornament == entry.id,
+					onClick = { ornament = entry.id },
+					label = { Text(ornamentName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_accent)) {
+			FilterChip(
+				selected = accent.isBlank(),
+				onClick = { accent = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageAccent.entries.forEach { entry ->
+				FilterChip(
+					selected = accent == entry.id,
+					onClick = { accent = entry.id },
+					label = { Text(accentName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_typeface)) {
+			FilterChip(
+				selected = typeface.isBlank(),
+				onClick = { typeface = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageTypeface.entries.forEach { entry ->
+				FilterChip(
+					selected = typeface == entry.id,
+					onClick = { typeface = entry.id },
+					label = { Text(typefaceName(entry)) },
+				)
+			}
+		}
+		SceneLineField(
+			label = stringResource(R.string.scene_stage_kicker),
+			value = kicker,
+			hint = stringResource(R.string.scene_stage_kicker_hint),
+		) { kicker = it.take(RoleplayStageLimits.KICKER_MAX) }
+		// Stage mode hides the app bar and lets the page own the window. It is
+		// still display configuration; the floating back and the chat menu stay
+		// reachable, so the reader cannot get stuck in it.
+		StageChoiceRow(stringResource(R.string.scene_stage_immersive)) {
+			FilterChip(
+				selected = !immersive,
+				onClick = { immersive = false },
+				label = { Text(stringResource(R.string.scene_immersive_standard)) },
+			)
+			FilterChip(
+				selected = immersive,
+				onClick = { immersive = true },
+				label = { Text(stringResource(R.string.scene_immersive_stage)) },
+			)
+		}
+		Hairline()
+		Text(
+			text = stringResource(R.string.scene_stage_panel),
+			style = MaterialTheme.typography.titleMedium,
+		)
+		Text(
+			text = stringResource(R.string.scene_stage_panel_hint),
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		StagePanelField.entries.forEach { field ->
+			SceneLineField(
+				label = panelFieldName(field),
+				value = panelValues[field.id].orEmpty(),
+			) { value ->
+				panelValues = if (value.isBlank()) {
+					panelValues - field.id
+				} else {
+					panelValues + (field.id to value.take(RoleplayStageLimits.PANEL_VALUE_MAX))
+				}
+			}
+		}
 		errors.forEach { error ->
 			Text(
 				text = stringResource(
@@ -7698,6 +8084,102 @@ private fun SceneField(
 		maxLines = 6,
 		supportingText = if (hint == null) null else ({ Text(hint) }),
 	)
+}
+
+/** One single-line scene field (the page kicker). */
+@Composable
+private fun SceneLineField(
+	label: String,
+	value: String,
+	hint: String? = null,
+	onChange: (String) -> Unit,
+) {
+	OutlinedTextField(
+		value = value,
+		onValueChange = onChange,
+		modifier = Modifier.fillMaxWidth(),
+		label = { Text(label) },
+		singleLine = true,
+		supportingText = if (hint == null) null else ({ Text(hint) }),
+	)
+}
+
+/** The localized name of a mood. Exhaustive so a new mood is a compile error. */
+@Composable
+private fun moodName(mood: StageMood): String = stringResource(
+	when (mood) {
+		StageMood.Paper -> R.string.scene_mood_paper
+		StageMood.Night -> R.string.scene_mood_night
+		StageMood.Neon -> R.string.scene_mood_neon
+		StageMood.Ink -> R.string.scene_mood_ink
+	},
+)
+
+/** The localized name of a scene-break ornament. */
+@Composable
+private fun presentationName(presentation: StagePresentation): String = stringResource(
+	when (presentation) {
+		StagePresentation.Novel -> R.string.scene_presentation_novel
+		StagePresentation.Chat -> R.string.scene_presentation_chat
+		StagePresentation.Screenplay -> R.string.scene_presentation_screenplay
+	},
+)
+
+/** The localized label of one status-strip field. */
+@Composable
+private fun panelFieldName(field: StagePanelField): String = stringResource(
+	when (field) {
+		StagePanelField.Time -> R.string.scene_panel_time
+		StagePanelField.Place -> R.string.scene_panel_place
+		StagePanelField.Mood -> R.string.scene_panel_mood
+		StagePanelField.Bond -> R.string.scene_panel_bond
+	},
+)
+
+/** The localized name of a scene-break ornament. */
+@Composable
+private fun ornamentName(ornament: StageOrnament): String = stringResource(
+	when (ornament) {
+		StageOrnament.Rule -> R.string.scene_ornament_rule
+		StageOrnament.Dots -> R.string.scene_ornament_dots
+		StageOrnament.Seal -> R.string.scene_ornament_seal
+		StageOrnament.Frame -> R.string.scene_ornament_frame
+	},
+)
+
+/** The localized name of an accent override. */
+@Composable
+private fun accentName(accent: StageAccent): String = stringResource(
+	when (accent) {
+		StageAccent.Auto -> R.string.scene_accent_auto
+		StageAccent.Cinnabar -> R.string.scene_accent_cinnabar
+		StageAccent.Amber -> R.string.scene_accent_amber
+		StageAccent.Jade -> R.string.scene_accent_jade
+		StageAccent.Cyan -> R.string.scene_accent_cyan
+		StageAccent.Rose -> R.string.scene_accent_rose
+	},
+)
+
+/** The localized name of the reading face. */
+@Composable
+private fun typefaceName(typeface: StageTypeface): String = stringResource(
+	when (typeface) {
+		StageTypeface.Sans -> R.string.scene_typeface_sans
+		StageTypeface.Serif -> R.string.scene_typeface_serif
+	},
+)
+
+/** A labelled row of stage chips. */
+@Composable
+private fun StageChoiceRow(label: String, content: @Composable () -> Unit) {
+	Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+		Text(
+			text = label,
+			style = MaterialTheme.typography.labelMedium,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		FlowRowCompat(content = content)
+	}
 }
 
 /**

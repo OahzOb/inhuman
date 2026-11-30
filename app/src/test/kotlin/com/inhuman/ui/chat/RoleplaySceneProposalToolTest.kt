@@ -272,6 +272,55 @@ class RoleplaySceneProposalToolTest {
 		assertEquals("A junior clerk.", scene?.userPersona)
 	}
 
+	@Test
+	fun `a scene stage reaches the proposal and is validated`() {
+		val result = execute(
+			tool(),
+			buildJsonObject {
+				put("card", buildJsonObject { put("name", "The Archivist") })
+				put(
+					"scene",
+					buildJsonObject {
+						put("world", "A library under water.")
+						put(
+							"stage",
+							buildJsonObject {
+								put("mood", "night")
+								put("accent", "amber")
+								put("kicker", "The flooded archive · dusk")
+							},
+						)
+					},
+				)
+			},
+		)
+
+		val scene = RoleplayCodec.decodeScene(decodeProposal(result).sceneJson)
+		assertEquals("night", scene?.stage?.mood)
+		assertEquals("amber", scene?.stage?.accent)
+		assertEquals("The flooded archive · dusk", scene?.stage?.kicker)
+	}
+
+	@Test
+	fun `an unknown stage value is rejected by the tool`() {
+		val result = execute(
+			tool(),
+			buildJsonObject {
+				put("card", buildJsonObject { put("name", "The Archivist") })
+				put(
+					"scene",
+					buildJsonObject {
+						put("world", "A library under water.")
+						put("stage", buildJsonObject { put("mood", "future") })
+					},
+				)
+			},
+		)
+
+		assertTrue(result.isError)
+		assertTrue(result.content, result.content.contains("stage.mood"))
+	}
+
 	// -------------------------------------------------------------- result content
 
 	@Test

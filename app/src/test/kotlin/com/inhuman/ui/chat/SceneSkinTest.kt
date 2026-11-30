@@ -1,0 +1,99 @@
+package com.inhuman.ui.chat
+
+import com.inhuman.core.engine.roleplay.RoleplayStage
+import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.StageAccent
+import com.inhuman.core.engine.roleplay.StageMood
+import com.inhuman.core.engine.roleplay.StageOrnament
+import com.inhuman.core.engine.roleplay.StagePanelField
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The app-side mapping from a stored stage to what the page paints.
+ *
+ * The colour values themselves are the engine's and are covered by
+ * `RoleplayStageTest`; the risks here are different -- the wrong scheme was
+ * chosen, an override was dropped, or an unknown stored value produced nothing
+ * instead of the default page.
+ */
+class SceneSkinTest {
+
+	@Test
+	fun `no stage means no page skin`() {
+		assertNull(sceneSkin(null, dark = false))
+		assertNull(sceneSkin(SceneStage(), dark = false))
+	}
+
+	@Test
+	fun `the light and dark schemes select their own palettes`() {
+		val stage = SceneStage(mood = "ink")
+
+		val light = sceneSkin(stage, dark = false)!!
+		val dark = sceneSkin(stage, dark = true)!!
+
+		assertEquals(StageMood.Ink.light, light.palette)
+		assertEquals(StageMood.Ink.dark, dark.palette)
+	}
+
+	@Test
+	fun `an accent override replaces the mood accent in both schemes`() {
+		val stage = SceneStage(mood = "paper", accent = "cyan")
+
+		assertEquals(StageAccent.Cyan.light, sceneSkin(stage, dark = false)!!.palette.accent)
+		assertEquals(StageAccent.Cyan.dark, sceneSkin(stage, dark = true)!!.palette.accent)
+	}
+
+	@Test
+	fun `the reading face defaults to serif and sans is honoured`() {
+		assertTrue(sceneSkin(SceneStage(mood = "paper"), dark = false)!!.serif)
+		assertFalse(sceneSkin(SceneStage(mood = "paper", typeface = "sans"), dark = false)!!.serif)
+	}
+
+	@Test
+	fun `ornament kicker and panel are carried to the page`() {
+		val skin = sceneSkin(
+			SceneStage(
+				mood = "ink",
+				ornament = "seal",
+				kicker = "第三场 · 内景",
+				panel = listOf("time", "place"),
+				panelValues = mapOf("time" to "黄昏", "place" to "旧宅门廊"),
+			),
+			dark = false,
+		)!!
+
+		assertEquals(StageOrnament.Seal, skin.ornament)
+		assertEquals("第三场 · 内景", skin.kicker)
+		assertEquals(2, skin.panel.size)
+		assertEquals(
+			listOf(StagePanelField.Time to "黄昏", StagePanelField.Place to "旧宅门廊"),
+			skin.panelEntries,
+		)
+	}
+
+	@Test
+	fun `a panel field with no value is not shown`() {
+		val skin = sceneSkin(
+			SceneStage(panel = listOf("time", "bond"), panelValues = mapOf("time" to "黄昏")),
+			dark = false,
+		)!!
+
+		assertEquals(listOf(StagePanelField.Time to "黄昏"), skin.panelEntries)
+	}
+
+	@Test
+	fun `an unknown stored value falls back instead of removing the page`() {
+		val skin = sceneSkin(SceneStage(mood = "future", kicker = "Dusk"), dark = false)!!
+
+		assertEquals(StageMood.Paper, skin.mood)
+		assertEquals("Dusk", skin.kicker)
+		// The stored form is canonical, so a later release's unknown value does
+		// not get written back by this one.
+		assertEquals("paper", skin.stage.mood)
+		assertEquals(RoleplayStage.VERSION, skin.stage.version)
+	}
+}

@@ -120,16 +120,18 @@ object RoleplayValidator {
 		if (scene == null) {
 			return Result(Kind.Scene, issues, "roleplay scene: JSON shape does not match the format")
 		}
-		if (scene.isBlank) {
+		if (!scene.hasSetting) {
 			issues += Issue(
 				"",
-				"no field is set; this is equivalent to starting without a scene",
+				"no story text is set; the prompt has no scene block (a stage alone is " +
+					"appearance only)",
 				warning = true,
 			)
 		}
 		RoleplayLimits.sceneErrors(scene).forEach { error ->
 			issues += Issue(fieldName(error.field), lengthProblem(error))
 		}
+		scene.stage?.let { issues += RoleplayStage.validate(it) }
 		return Result(Kind.Scene, issues, sceneSummary(scene))
 	}
 
@@ -250,6 +252,9 @@ object RoleplayValidator {
 			listOf(scene.world, scene.premise, scene.userPersona, scene.format, scene.notes),
 		)
 		append(if (set.isEmpty()) "no fields set" else "fields set: ${set.size} (${set.joinToString(", ")})")
+		scene.stage?.let { stage ->
+			append("; ").append(RoleplayStage.describe(stage))
+		}
 	}
 
 	/**

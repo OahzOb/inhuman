@@ -2261,3 +2261,49 @@ an "obvious" simplification gets wrong:
 
 Deleting the conversation goes through the ordinary `delete`, so the files-before-rows
 order, the permanent-workspace rule and the startup sweep all still apply.
+
+### A38. A scene's stage is display configuration, and the page is not the window
+
+`conversations.sceneJson` may carry a `stage` (mood, ornament, accent, typeface,
+kicker, panel); `RoleplayStage` owns the vocabulary, the palettes and the contrast
+floor. Four rules keep it from becoming a second source of truth, and each is a
+failure the code now prevents:
+
+- **It never reaches the model.** `RoleplayPrompt.renderScene` renders the story
+  fields only; a page change therefore cannot change a request or its cache
+  prefix. Do not add the stage to the scene block "for completeness" -- that
+  would turn a cosmetic choice into a cold request.
+- **Tolerance points one way.** `RoleplayCodec` normalises a stored stage (an
+  unknown mood from a newer release falls back to the default page), while
+  `rp_validate` reports the unknown value for the author. Reading must never make
+  a scene unopenable; authoring must never silently accept a typo.
+- **Saving the story must not delete the page.** `SceneSettingsDialog` edits story
+  text and (today) mood + kicker; it carries every other stage field over. Without
+  that, opening the dialog and saving would silently drop a page designed elsewhere.
+- **The override is scoped to the transcript and composer.** `SceneTheme` wraps
+  those two subtrees only: the app bar, menus and dialogs keep the workbench
+  scheme. A staged reply also drops its per-message eyebrow, because the scene
+  header already names the single speaker; the transcript's chat grammar is not a
+  page's.
+- **The page's identity is the frozen name.** The header and the staged message
+  label read `ChatUiState.roleplayName`, which comes from `rpSnapshotJson` --
+  not the scene title, not the live assistant. A scene titled "The lamp is lit"
+  still introduces "The Lamp Keeper"; a title is a label for the conversation
+  list, and the chapter title belongs in the kicker. Falling back to the title is
+  only for a scene that has not pinned a snapshot yet.
+- **Panel values are scene content, and the strip is not a channel.** `panel` is
+  the field order and `panelValues` is a short text per field; both live in the
+  stage and are authored by the user or the workshop's proposal, never by the
+  live model. The strip is app data like the header: it cannot be spoofed by a
+  reply, and it is not updated at generation time. Keep it that way until the
+  state-channel design in §C of the proposal exists; do not let a reply write
+  panel values.
+- **Stage mode must keep its exits.** `immersive` hides the app bar, so the page
+  floats its own back control and the chat-menu control; the system back gesture
+  also works. Removing either exit, or gating the menu behind a second tap, turns
+  the feature into a trap. The stage remains display configuration: the system
+  status bar and the composer behave as they do on any page.
+
+Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and dark.
+`RoleplayStageTest` pins the vocabulary, the contrast floor and the tolerant
+normalisation; `SceneSkinTest` pins the scheme selection and the accent override.

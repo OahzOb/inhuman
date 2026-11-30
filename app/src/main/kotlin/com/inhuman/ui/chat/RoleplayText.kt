@@ -1,22 +1,42 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.inhuman.core.design.Layout
+import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.StageOrnament
+import com.inhuman.core.engine.roleplay.StagePresentation
 
 /**
  * The parts of a role-play reply, as the display sees them.
@@ -294,26 +314,46 @@ internal object RoleplayTypography {
 /**
  * Paints one role-play reply with the scene hierarchy.
  *
- * Deliberately quiet: narration is secondary text, speech is the normal reading
- * colour (a scene is mostly people talking), actions are the secondary colour in
- * italics, emphasis is bold, and a scene break is a hairline. A busier design --
- * colour per character, cards per line -- would fight the app's graphite
- * workbench language and small-screen density.
+ * Two readings share one parser:
  *
- * It re-parses on every stream snapshot rather than building a second
- * incremental renderer: the parser is a single linear scan with no AST, and a
- * reply is a few kilobytes, so the cost is far below the Markdown renderer's and
- * the live view never has to jump from "plain" to "styled" at the end.
+ * - **Neutral** (no stage): the app's own transcript voice -- narration in the
+ *   secondary colour, speech in the reading colour, a `---` paragraph a hairline.
+ * - **Staged** (a scene designed a page): the same hierarchy with the page's
+ *   language -- a dialogue paragraph becomes a block with a thin accent rule,
+ *   an action paragraph drops to the small size, prose gets a first-line indent,
+ *   the scene break uses the stage's ornament, and the streaming tail gets a
+ *   caret. Colours and the reading face come from `SceneTheme`; this file never
+ *   picks a palette.
+ *
+ * Both are display-only, and both re-parse on every stream snapshot rather than
+ * building a second incremental renderer: the parser is a single linear scan
+ * with no AST, and a reply is a few kilobytes, so the cost is far below the
+ * Markdown renderer's and the live view never has to jump from "plain" to
+ * "styled" at the end.
  */
 @Composable
 internal fun RoleplayText(
 	text: String,
 	isStreaming: Boolean,
+	/** The scene page, or null for the app's neutral transcript. */
+	stage: SceneStage? = null,
 	modifier: Modifier = Modifier,
 ) {
 	val blocks = remember(text, isStreaming) {
 		RoleplayTypography.parse(text, finished = !isStreaming)
 	}
+	if (stage == null) {
+		NeutralRoleplayText(blocks, modifier)
+	} else when (StagePresentation.from(stage.presentation)) {
+		StagePresentation.Chat -> ChatRoleplayText(blocks, isStreaming, stage, modifier)
+		StagePresentation.Screenplay -> ScreenplayRoleplayText(blocks, isStreaming, stage, modifier)
+		StagePresentation.Novel -> NovelRoleplayText(blocks, isStreaming, stage, modifier)
+	}
+}
+
+/** The pre-stage painter, kept for scenes that have not chosen a page. */
+@Composable
+private fun NeutralRoleplayText(blocks: List<RpBlock>, modifier: Modifier) {
 	val narrationColor = MaterialTheme.colorScheme.onSurfaceVariant
 	val speechColor = MaterialTheme.colorScheme.onSurface
 
@@ -358,3 +398,307 @@ internal fun RoleplayText(
 		}
 	}
 }
+
+/** One paragraph's role, when the whole paragraph is a single kind of line. */
+private enum class RpParagraphKind { Prose, Dialogue, Action }
+
+private fun RpBlock.Paragraph.kind(): RpParagraphKind {
+	val meaningful = spans.filter { it.paintedText.isNotBlank() }
+	return when {
+		meaningful.isEmpty() -> RpParagraphKind.Prose
+		meaningful.all { it.inline == RpInline.Dialogue } -> RpParagraphKind.Dialogue
+		meaningful.all { it.inline == RpInline.Action } -> RpParagraphKind.Action
+		else -> RpParagraphKind.Prose
+	}
+}
+
+/**
+ * The staged painter, novel layout.
+ *
+ * The block shapes are deliberately few: a scene is read, not scanned. Speech
+ * gets the only rule on the page so the eye can find who is talking; stage
+ * direction is smaller because it is not the story; prose keeps the app's line
+ * height and gains a two-character indent so a Chinese scene reads like a page
+ * rather than a chat log. There is no per-character colour: the implemented
+ * shape is a single speaker.
+ */
+@Composable
+private fun NovelRoleplayText(
+	blocks: List<RpBlock>,
+	isStreaming: Boolean,
+	stage: SceneStage,
+	modifier: Modifier,
+) {
+	val narrationColor = MaterialTheme.colorScheme.onSurfaceVariant
+	val speechColor = MaterialTheme.colorScheme.onSurface
+	val accent = MaterialTheme.colorScheme.primary
+	val body = MaterialTheme.typography.bodyLarge
+	val small = MaterialTheme.typography.bodyMedium
+	val indented = body.copy(textIndent = TextIndent(firstLine = 2.em))
+	val ornament = StageOrnament.from(stage.ornament)
+
+	Column(
+		modifier = modifier.fillMaxWidth(),
+		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
+	) {
+		blocks.forEachIndexed { index, block ->
+			val streamingTail = isStreaming && index == blocks.lastIndex
+			when (block) {
+				RpBlock.SceneBreak -> SceneOrnament(
+					ornament = ornament,
+					modifier = Modifier.padding(vertical = Layout.Space.BetweenCollapsed),
+				)
+				is RpBlock.Paragraph -> {
+					val painted = buildAnnotatedString {
+						block.spans.forEach { span ->
+							withStyle(spanStyle(span, narrationColor, speechColor)) {
+								append(span.paintedText)
+							}
+						}
+						// Paint-time only: the caret is never stored, copied or
+						// exported, and it marks "still speaking" without a
+						// second indicator stealing a line.
+						if (streamingTail) withStyle(SpanStyle(color = accent)) { append("▍") }
+					}
+					when (block.kind()) {
+						RpParagraphKind.Dialogue -> Row(
+							modifier = Modifier
+								.fillMaxWidth()
+								.height(IntrinsicSize.Min),
+						) {
+							Box(
+								modifier = Modifier
+									.width(2.dp)
+									.fillMaxHeight()
+									.background(accent.copy(alpha = 0.72f)),
+							)
+							Spacer(Modifier.width(12.dp))
+							Text(text = painted, style = body, color = speechColor)
+						}
+						RpParagraphKind.Action -> Text(
+							text = painted,
+							style = small,
+							color = narrationColor,
+						)
+						RpParagraphKind.Prose -> Text(
+							text = painted,
+							style = indented,
+							color = narrationColor,
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
+/**
+ * The staged painter, chat layout.
+ *
+ * Speech is the only block that looks like a message: it gets a bubble, the
+ * page's surface and an accent hairline, so a conversation is read at a glance.
+ * Narration and stage direction are smaller asides, not bubbles -- they are
+ * what frames the speech, and the scene header already names the speaker. The
+ * bubble is capped so a tablet line still breaks at a reading width.
+ */
+@Composable
+private fun ChatRoleplayText(
+	blocks: List<RpBlock>,
+	isStreaming: Boolean,
+	stage: SceneStage,
+	modifier: Modifier,
+) {
+	val narrationColor = MaterialTheme.colorScheme.onSurfaceVariant
+	val speechColor = MaterialTheme.colorScheme.onSurface
+	val accent = MaterialTheme.colorScheme.primary
+	val surface = MaterialTheme.colorScheme.surfaceVariant
+	val body = MaterialTheme.typography.bodyLarge
+	val small = MaterialTheme.typography.bodyMedium
+	val ornament = StageOrnament.from(stage.ornament)
+	val bubbleShape = RoundedCornerShape(12.dp)
+
+	Column(
+		modifier = modifier.fillMaxWidth(),
+		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
+	) {
+		blocks.forEachIndexed { index, block ->
+			val streamingTail = isStreaming && index == blocks.lastIndex
+			when (block) {
+				RpBlock.SceneBreak -> SceneOrnament(
+					ornament = ornament,
+					modifier = Modifier.padding(vertical = Layout.Space.BetweenCollapsed),
+				)
+				is RpBlock.Paragraph -> {
+					val painted = buildAnnotatedString {
+						block.spans.forEach { span ->
+							withStyle(spanStyle(span, narrationColor, speechColor)) {
+								append(span.paintedText)
+							}
+						}
+						if (streamingTail) withStyle(SpanStyle(color = accent)) { append("▍") }
+					}
+					when (block.kind()) {
+						RpParagraphKind.Dialogue -> Row(
+							modifier = Modifier.fillMaxWidth(),
+							horizontalArrangement = Arrangement.Start,
+						) {
+							Box(
+								modifier = Modifier
+									.widthIn(max = 520.dp)
+									.clip(bubbleShape)
+									.background(surface)
+									.border(1.dp, accent.copy(alpha = 0.28f), bubbleShape)
+									.padding(horizontal = 12.dp, vertical = 10.dp),
+							) {
+								Text(text = painted, style = body, color = speechColor)
+							}
+						}
+						RpParagraphKind.Action -> Text(
+							text = painted,
+							style = small,
+							color = narrationColor,
+						)
+						RpParagraphKind.Prose -> Text(
+							text = painted,
+							style = small,
+							color = narrationColor,
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
+/**
+ * The staged painter, screenplay layout.
+ *
+ * A speech line is recognized by its leading cue -- `名字：` or `名字:` -- and
+ * rendered as a speaker label above the line, the way a script reads. A
+ * paragraph without a cue is a stage direction: smaller, secondary and
+ * indented, so it frames the dialogue without competing with it. The cue is
+ * found in the painted text, so no parser change is needed: any plain
+ * `Name:` line an author writes gets the shape, and the label never appears in
+ * the stored reply.
+ */
+@Composable
+private fun ScreenplayRoleplayText(
+	blocks: List<RpBlock>,
+	isStreaming: Boolean,
+	stage: SceneStage,
+	modifier: Modifier,
+) {
+	val narrationColor = MaterialTheme.colorScheme.onSurfaceVariant
+	val speechColor = MaterialTheme.colorScheme.onSurface
+	val accent = MaterialTheme.colorScheme.primary
+	val body = MaterialTheme.typography.bodyLarge
+	val small = MaterialTheme.typography.bodyMedium
+	val cueStyle = MaterialTheme.typography.labelMedium
+	val ornament = StageOrnament.from(stage.ornament)
+
+	Column(
+		modifier = modifier.fillMaxWidth(),
+		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
+	) {
+		blocks.forEachIndexed { index, block ->
+			val streamingTail = isStreaming && index == blocks.lastIndex
+			when (block) {
+				RpBlock.SceneBreak -> SceneOrnament(
+					ornament = ornament,
+					modifier = Modifier.padding(vertical = Layout.Space.BetweenCollapsed),
+				)
+				is RpBlock.Paragraph -> {
+					val plain = block.spans.joinToString("") { it.paintedText }
+					val cue = screenplayCue(plain)
+					if (cue != null) {
+						Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+							Text(
+								text = cue.name,
+								style = cueStyle,
+								color = accent,
+								fontFamily = FontFamily.Monospace,
+							)
+							Text(
+								text = block.paintedAfterCue(
+									cueChars = cue.nameChars,
+									narration = narrationColor,
+									speech = speechColor,
+									streamingTail = streamingTail,
+									accent = accent,
+								),
+								style = body,
+								color = speechColor,
+							)
+						}
+					} else {
+						val painted = buildAnnotatedString {
+							block.spans.forEach { span ->
+								withStyle(spanStyle(span, narrationColor, speechColor)) {
+									append(span.paintedText)
+								}
+							}
+							if (streamingTail) withStyle(SpanStyle(color = accent)) { append("▍") }
+						}
+						Text(
+							text = painted,
+							style = small,
+							color = narrationColor,
+							modifier = Modifier.padding(start = 16.dp),
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
+/** A screenplay speaker cue: the name, and the cue's length in the painted text. */
+internal data class ScreenplayCue(val name: String, val nameChars: Int)
+
+/** The leading `名字：` cue of a script line, or null for a stage direction. */
+internal fun screenplayCue(painted: String): ScreenplayCue? {
+	val match = ScreenplayCuePattern.find(painted) ?: return null
+	return ScreenplayCue(match.groupValues[1], match.value.length)
+}
+
+/**
+ * `Name:` / `Name：` at the start of a line.
+ *
+ * The name cannot contain whitespace, sentence punctuation or digits: `10:30`
+ * is a time, not a speaker, and a quoted sentence never starts with a cue.
+ */
+private val ScreenplayCuePattern = Regex("^([^\\s：:，。！？、0-9]{1,12})[：:]\\s*")
+
+/** The paragraph's painted text after the cue, keeping the inline styles. */
+private fun RpBlock.Paragraph.paintedAfterCue(
+	cueChars: Int,
+	narration: Color,
+	speech: Color,
+	streamingTail: Boolean,
+	accent: Color,
+): AnnotatedString = buildAnnotatedString {
+	var consumed = 0
+	spans.forEach { span ->
+		val text = span.paintedText
+		val skip = if (consumed >= cueChars) 0 else (cueChars - consumed).coerceAtMost(text.length)
+		consumed += skip
+		val visible = text.substring(skip)
+		if (visible.isNotEmpty()) withStyle(spanStyle(span, narration, speech)) { append(visible) }
+	}
+	if (streamingTail) withStyle(SpanStyle(color = accent)) { append("▍") }
+}
+
+/**
+ * Inline styles inside a staged paragraph.
+ *
+ * No italic for actions: a Chinese scene's action line in synthetic oblique
+ * reads as a rendering fault, not emphasis. The stage direction in a mixed
+ * paragraph is already secondary because of its colour.
+ */
+private fun spanStyle(span: RpSpan, narration: Color, speech: Color): SpanStyle =
+	when (span.inline) {
+		RpInline.Plain -> SpanStyle(color = narration)
+		RpInline.Dialogue -> SpanStyle(color = speech, fontWeight = FontWeight.Medium)
+		RpInline.Action -> SpanStyle(color = narration)
+		RpInline.Emphasis -> SpanStyle(color = speech, fontWeight = FontWeight.Bold)
+	}
