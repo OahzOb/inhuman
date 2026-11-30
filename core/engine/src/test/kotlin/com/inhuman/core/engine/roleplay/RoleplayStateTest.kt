@@ -156,6 +156,79 @@ class RoleplayStateTest {
     }
 
     @Test
+    fun `updates are applied by kind and bad values are dropped`() {
+        val updated = RoleplayState.applyUpdates(
+            state,
+            mapOf(
+                "scene.time" to "midnight",
+                "people.archivist.bond" to "140",
+                "people.archivist.mood" to "calm",
+                "people.archivist.present" to "no",
+                "people.archivist.thought" to "still here",
+                "scene.missing" to "ignored",
+            ),
+        )!!
+
+        assertEquals("midnight", updated.scene.first { it.id == "time" }.text)
+        // Clamped, not rejected: numbers are a range, not a gate.
+        assertEquals(100.0, updated.people[0].fields.first { it.id == "bond" }.number!!, 0.0)
+        assertEquals("calm", updated.people[0].fields.first { it.id == "mood" }.text)
+        assertFalse(updated.people[0].present)
+        // The hidden field is still just a text field; the note, not the merge,
+        // keeps it private.
+        assertEquals("still here", updated.people[0].fields.first { it.id == "thought" }.text)
+    }
+
+    @Test
+    fun `unchanged or malformed updates are not a write`() {
+        assertNull(RoleplayState.applyUpdates(state, emptyMap()))
+        assertNull(RoleplayState.applyUpdates(state, mapOf("scene.time" to "dusk")))
+        assertNull(RoleplayState.applyUpdates(state, mapOf("people.archivist.bond" to "not a number")))
+        assertNull(RoleplayState.applyUpdates(state, mapOf("people.nobody.mood" to "x")))
+        // An enum value must be a declared option.
+        val withEnum = RoleplayState.normalize(
+            SceneState(
+                scene = listOf(
+                    StateField(
+                        id = "weather",
+                        label = "Weather",
+                        kind = "enum",
+                        options = listOf("rain", "snow"),
+                    ),
+                ),
+            ),
+        )!!
+        assertNull(RoleplayState.applyUpdates(withEnum, mapOf("scene.weather" to "fog")))
+        assertEquals(
+            "snow",
+            RoleplayState.applyUpdates(withEnum, mapOf("scene.weather" to "snow"))!!
+                .scene[0].option,
+        )
+    }
+
+    @Test
+    fun `the hot note is present people and the recall note is the rest`() {
+        val mixed = state.copy(
+            people = state.people + StatePerson(
+                id = "lin",
+                name = "Lin",
+                present = false,
+                fields = listOf(text("mood", "wary"), text("secret", "x").copy(hidden = true)),
+            ),
+        )
+
+        val hot = RoleplayState.hotNote(mixed)!!
+        assertTrue(hot, hot.contains("The Archivist"))
+        assertFalse("off-screen people are not hot", hot.contains("Lin ("))
+
+        val recalled = RoleplayState.recallNote(mixed, listOf("lin", "nobody"))!!
+        assertTrue(recalled, recalled.contains("Lin (lin) [off-screen]"))
+        assertTrue(recalled, recalled.contains("mood=wary"))
+        assertFalse("hidden fields stay out of the note", recalled.contains("secret="))
+        assertNull(RoleplayState.recallNote(mixed, emptyList()))
+    }
+
+    @Test
     fun `the codec keeps the state and normalizes it on read`() {
         val encoded = RoleplayCodec.encodeScene(RoleplayScene(world = "A drowned coast.", state = state))
         val decoded = RoleplayCodec.decodeScene(encoded)

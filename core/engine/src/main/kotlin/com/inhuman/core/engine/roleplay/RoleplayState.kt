@@ -316,15 +316,141 @@ object RoleplayState {
         state.scene.forEach { field ->
             lines += "  ${field.id} = ${renderValue(field)}"
         }
-        state.people.filter { it.present || it.fields.any { field -> !field.hidden } }.forEach { person ->
+        state.people.filter { it.present }.forEach { person ->
             val visible = person.fields.filter { !it.hidden }
             if (visible.isEmpty()) return@forEach
-            val presence = if (person.present) "" else " [off-screen]"
-            lines += "  ${person.name} (${person.id})$presence: " +
+            lines += "  ${person.name} (${person.id}): " +
                 visible.joinToString("; ") { "${it.id}=${renderValue(it)}" }
         }
         if (lines.size == 1) return null
         return lines.joinToString("\n")
+    }
+
+    /**
+     * Dossiers for the people a GM recall pass chose.
+     *
+     * Off-screen people are exactly the ones the hot note omits, so their fields
+     * are what the narrator needs to bring them back; hidden fields stay out.
+     */
+    fun recallNote(raw: SceneState?, ids: Collection<String>): String? {
+        val state = normalize(raw) ?: return null
+        val wanted = ids.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        if (wanted.isEmpty()) return null
+        val lines = state.people
+            .filter { it.id in wanted }
+            .mapNotNull { person ->
+                val visible = person.fields.filter { !it.hidden }
+                if (visible.isEmpty()) return@mapNotNull null
+                val presence = if (person.present) "present" else "off-screen"
+                "  ${person.name} (${person.id}) [$presence]: " +
+                    visible.joinToString("; ") { "${it.id}=${renderValue(it)}" }
+            }
+        if (lines.isEmpty()) return null
+        return "Recalled people (app data, not the user's words):\n" + lines.joinToString("\n")
+    }
+
+    /**
+     * Apply a batch of path/value updates, or null when nothing changed.
+     *
+     * Paths are `scene.<field>`, `people.<id>.<field>` or `people.<id>.present`.
+     * Values arrive as strings (the state pass and the user both speak text) and
+     * are interpreted by the target field's kind: numbers parse and clamp, enums
+     * must match a declared option, booleans accept true/false/yes/no, lists
+     * split on commas. Unknown paths and malformed values are dropped -- a bad
+     * update must never make the scene fail.
+     */
+    fun applyUpdates(raw: SceneState?, updates: Map<String, String>): SceneState? {
+        val state = normalize(raw) ?: return null
+        if (updates.isEmpty()) return null
+        var scene = state.scene
+        var people = state.people
+        var changed = false
+        updates.forEach { (rawPath, value) ->
+            val path = rawPath.trim()
+            val parts = path.split('.')
+            when {
+                parts.size == 2 && parts[0] == "scene" -> {
+                    val index = scene.indexOfFirst { it.id == parts[1] }
+                    if (index >= 0) {
+                        val updated = updatedField(scene[index], value)
+                        if (updated != null) {
+                            scene = scene.toMutableList().also { it[index] = updated }
+                            changed = true
+                        }
+                    }
+                }
+                parts.size == 3 && parts[0] == "people" -> {
+                    val personIndex = people.indexOfFirst { it.id == parts[1] }
+                    if (personIndex >= 0) {
+                        val person = people[personIndex]
+                        if (parts[2] == "present") {
+                            applyBoolean(value)?.let { present ->
+                                if (present != person.present) {
+                                    people = people.toMutableList().also {
+                                        it[personIndex] = person.copy(present = present)
+                                    }
+                                    changed = true
+                                }
+                            }
+                        } else {
+                            val fieldIndex = person.fields.indexOfFirst { it.id == parts[2] }
+                            if (fieldIndex >= 0) {
+                                val updated = updatedField(person.fields[fieldIndex], value)
+                                if (updated != null) {
+                                    val fields = person.fields.toMutableList().also {
+                                        it[fieldIndex] = updated
+                                    }
+                                    people = people.toMutableList().also {
+                                        it[personIndex] = person.copy(fields = fields)
+                                    }
+                                    changed = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!changed) return null
+        return normalize(state.copy(scene = scene, people = people))
+    }
+
+    private fun updatedField(field: StateField, rawValue: String): StateField? {
+        val value = rawValue.trim()
+        return when (StateValueKind.fromOrNull(field.kind)) {
+            StateValueKind.Text -> {
+                val text = value.take(RoleplayStateLimits.TEXT_MAX)
+                if (text == field.text) null else field.copy(text = text)
+            }
+            StateValueKind.Number -> {
+                val number = value.toDoubleOrNull()
+                    ?.let { clampNumber(it, field.min, field.max) }
+                    ?: return null
+                if (number == field.number) null else field.copy(number = number)
+            }
+            StateValueKind.Enum -> {
+                if (value.isBlank() || value !in field.options) return null
+                if (value == field.option) null else field.copy(option = value)
+            }
+            StateValueKind.Boolean -> {
+                val flag = applyBoolean(value) ?: return null
+                if (flag == field.flag) null else field.copy(flag = flag)
+            }
+            StateValueKind.List -> {
+                val items = value.split(',')
+                    .map { it.trim().take(RoleplayStateLimits.ITEM_MAX) }
+                    .filter { it.isNotEmpty() }
+                    .take(RoleplayStateLimits.MAX_ITEMS)
+                if (items == field.items) null else field.copy(items = items)
+            }
+            null -> null
+        }
+    }
+
+    private fun applyBoolean(raw: String): Boolean? = when (raw.trim().lowercase()) {
+        "true", "yes", "1", "present" -> true
+        "false", "no", "0", "absent" -> false
+        else -> null
     }
 
     private fun normalizeField(raw: StateField): StateField? {
