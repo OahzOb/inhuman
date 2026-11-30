@@ -43,6 +43,20 @@ object RoleplayPrompt {
 	private const val SCENE_FOOTER = "[END SCENE]"
 	private const val RULES_HEADER = "[ROLE-PLAY RULES]"
 	private const val RULES_FOOTER = "[END ROLE-PLAY RULES]"
+	private const val STATE_HEADER = "[SCENE STATUS STRIP]"
+	private const val STATE_FOOTER = "[END SCENE STATUS STRIP]"
+
+	/**
+	 * The marker of the machine-readable state line at the end of a scene reply.
+	 *
+	 * The app strips the line from every story surface and uses it to update the
+	 * scene page's status strip. The stored reply keeps the line, so the next
+	 * request carries the model's own record of the current state -- a feedback
+	 * channel that costs no extra request and does not move the system prompt.
+	 * The app must recognise exactly this marker; keep the instruction and the
+	 * parser reading the same constant.
+	 */
+	const val STATE_TRAILER = "@@state"
 
 	/**
 	 * Wire-only first user message when a scene opens with the character's
@@ -133,9 +147,50 @@ object RoleplayPrompt {
 	): List<String> {
 		val sections = mutableListOf<String>()
 		renderCard(card, characterName)?.let(sections::add)
-		if (scene != null) renderScene(scene, characterName)?.let(sections::add)
+		if (scene != null) {
+			renderScene(scene, characterName)?.let(sections::add)
+			stateInstruction(scene)?.let(sections::add)
+		}
 		sections += renderRules(characterName)
 		return sections
+	}
+
+	/**
+	 * How the model maintains the scene page's status strip.
+	 *
+	 * Only present when the stage actually has strip fields: a scene without a
+	 * strip should not pay tokens for a line it cannot show. The instruction is
+	 * a protocol, not story content -- it says the line is machine data and must
+	 * not be mentioned in the scene. Omitted fields keep their previous value,
+	 * which keeps the reply short and lets a turn update one thing.
+	 */
+	fun stateInstruction(scene: RoleplayScene): String? {
+		val fields = scene.stage?.panel
+			.orEmpty()
+			.mapNotNull { StagePanelField.fromOrNull(it) }
+			.distinct()
+		if (fields.isEmpty()) return null
+		val template = fields.joinToString("; ") { "${it.id}=<short text>" }
+		return buildString {
+			appendLine(STATE_HEADER)
+			appendLine(
+				"The scene page shows a status strip the app draws from a machine line at " +
+					"the end of your reply. The reader never sees that line; it is not part " +
+					"of the story and must not be mentioned, quoted or explained.",
+			)
+			appendLine(
+				"When the current time, place, mood or bond changes (or a different value " +
+					"should be shown), end the reply with exactly one final line:",
+			)
+			appendLine("$STATE_TRAILER $template")
+			appendLine(
+				"Use only ${fields.joinToString(", ") { it.id }}. Each value is plain text under " +
+					"${RoleplayStageLimits.PANEL_VALUE_MAX} characters, with no quotes, line breaks or " +
+					"other state lines. Omit a field to keep its current value. If nothing " +
+					"changes, omit the line entirely.",
+			)
+			append(STATE_FOOTER)
+		}
 	}
 
 	/** The card block, or null when the card has no text to show. */

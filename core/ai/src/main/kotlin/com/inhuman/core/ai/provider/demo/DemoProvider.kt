@@ -453,6 +453,8 @@ class DemoProvider(
 			*She waits, one hand on the rail, for you to answer.*
 
 			(Demo mode: this scene reply is scripted, not a model. Add a model key in settings to talk to a real character.)
+
+			@@state time=02:20; place=The drowned coast; mood=Lamplight
 		""".trimIndent()
 
 		val SUGGESTIONS = listOf("Continue", "Explain the demo", "Try another question")

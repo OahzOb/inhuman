@@ -1116,8 +1116,10 @@ Two special cases that exist for real reasons:
   message containing `scene` makes it call `rp_create_scene` -- the card is a
   small scripted character and the scene carries a `stage` with a status strip
   and the immersive window on, so the proposal card's preview, the
-  tap-to-create path, the strip and stage mode are all reachable offline. A
-  message containing `config` (or `配置`) makes it
+  tap-to-create path, the strip and stage mode are all reachable offline. Its
+  scene reply also carries the `@@state` protocol line, so one message in the new
+  scene updates the strip without a key. A message containing `config` (or
+  `配置`) makes it
   call `app_propose_assistant`, `app_propose_instruction` and
   `app_propose_prompt` in one turn, so the three draft cards and their editor /
   card handoffs are reachable too (`DemoProvider.kt:320-344`; the prompt draft is

@@ -583,7 +583,13 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   (speech bubbles) and `screenplay` (a `名字：` line gets a speaker label, other
   lines are directions); the schema publishes exactly the implemented layouts.
   The optional status strip is scene data (`panel` field order + `panelValues`
-  short text): the app paints it above the composer and no reply may write it.
+  short text): the app paints it above the composer. When a strip exists, the
+  model is told to end a reply with one `@@state field=value; ...` line; the app
+  hides that line from the story, copy, TTS and export, and applies it to the
+  strip after the reply is stored. The stored reply keeps the line so the next
+  request carries the model's own state record; the stage itself still never
+  reaches the model, and the update must not bump `updatedAt` or touch the
+  transcript (`docs/07-gotchas.md` A40). No other writer may change the strip.
   `immersive` hides the app bar and gives the window to the page, but must keep
   its floating back control, the chat menu and the system back gesture -- the
   stage is display configuration, never a trap. An unknown stored value falls

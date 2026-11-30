@@ -856,7 +856,7 @@ fun ChatScreen(
 	 */
 	fun prepareTalking(message: ChatMessageUi) {
 		if (speechPreparingId != null) return
-		viewModel.prepareSpeech(message.id, message.plainText)
+		viewModel.prepareSpeech(message.id, sceneStateVisible(message.plainText))
 	}
 
 	fun refreshSpeechSetup() {
@@ -5980,7 +5980,7 @@ private fun MessageBubble(
 						)
 					}
 					IconButton(
-						onClick = { copyReply(context, message.plainText) },
+						onClick = { copyReply(context, sceneStateVisible(message.plainText)) },
 					) {
 						Icon(
 							imageVector = Icons.Outlined.ContentCopy,

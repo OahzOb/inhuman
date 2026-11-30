@@ -289,7 +289,8 @@ as text (PNG, JSON and CHARX; the parts this app cannot use are reported as not
 imported). A scene's page is styleable independently of the app -- mood palette,
 one of three reply layouts (novel, chat, screenplay), reading face, scene-break
 ornament, a status strip and an immersive window -- without changing what is sent
-to the model. Multi-character scenes and world books are not implemented. Current
+to the model. The status strip follows the story: the character ends a reply with
+one machine line that the page hides and uses to update the strip. Multi-character scenes and world books are not implemented. Current
 behaviour and its invariants are in
 [06-agent-loop-ui.md](docs/06-agent-loop-ui.md) and
 [07-gotchas.md](docs/07-gotchas.md) A26.

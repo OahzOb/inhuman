@@ -98,6 +98,25 @@ serif 子集均已完成；自由皮肤编辑器按 §9 拒绝）。
 - 测试：engine 增加 panelValues 归一化/长度校验、immersive、描述输出；
   app 增加 `ScreenplayCueTest`、`SceneSkinTest` 的 panelEntries 用例。
 
+**状态条随对话更新（v1，已实现 2026-11-30）：**
+
+- 词表不变：字段 id、标签、最多 4 个、值 ≤40 字、页面配色都由 app 决定；变的只是**值**。
+- 通道是回复末尾的一行机器数据：`@@state time=02:20; place=旧宅门廊; mood=压抑`。
+  `RoleplayPrompt.stateInstruction` 只在场景页**确实有状态条**时把它写进系统提示，
+  并说明这是给 app 的协议、不能出现在正文里；省略的字段保留旧值。
+- app 侧：`SceneStateTrailer` 在渲染前把整行（以及流式中的半截标记）从正文移除；
+  复制、朗读 TTS、导出文档同样移除；存库的回复**保持原样**，所以下一轮请求里模型
+  能看到自己上一轮写的状态，不需要额外请求，也不改动系统提示前缀。
+- 回合收尾、回复行落库之后，`applySceneStateFromReply` 解析该行，只合并**已经在状态条
+  上的字段**（模型不能增加作者没选的字段），值不变则不写；写入仍走 `sceneJson`，
+  不碰 `updatedAt`、消息表和请求。
+- 未知字段、缺 `=`、空值、超长值都只丢弃该对，不会让回复或场景失败；解析失败等于
+  "本轮没有状态更新"。
+- 用户在场景设定里的手动编辑仍然有效；模型看不到这次编辑（除非之后自己重新写出），
+  这是 v1 的已知边界，不是回退。
+- 测试：`RoleplayPromptTest` 钉住"有状态条才有指令、只列状态条上的字段"；
+  `SceneStateTrailerTest` 钉住拆分、容错、流式半截标记、合并规则与幂等。
+
 **P1 工坊提案（已实现，同日）：**
 
 - `rp_create_scene` 的 `scene` 参数新增可选 `stage` 对象：`mood`/`presentation`/

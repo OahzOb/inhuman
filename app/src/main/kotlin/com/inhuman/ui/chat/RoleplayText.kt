@@ -339,8 +339,9 @@ internal fun RoleplayText(
 	stage: SceneStage? = null,
 	modifier: Modifier = Modifier,
 ) {
-	val blocks = remember(text, isStreaming) {
-		RoleplayTypography.parse(text, finished = !isStreaming)
+	val displayText = remember(text, isStreaming) { sceneStateVisible(text) }
+	val blocks = remember(displayText, isStreaming) {
+		RoleplayTypography.parse(displayText, finished = !isStreaming)
 	}
 	if (stage == null) {
 		NeutralRoleplayText(blocks, modifier)

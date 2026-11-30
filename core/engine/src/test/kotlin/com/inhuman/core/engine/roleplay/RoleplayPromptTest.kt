@@ -45,6 +45,35 @@ class RoleplayPromptTest {
 	}
 
 	@Test
+	fun `a scene with a status strip gets the state-line instruction`() {
+		val withStrip = scene.copy(
+			stage = SceneStage(panel = listOf("time", "place")),
+		)
+		val block = RoleplayPrompt.systemSections(card, withStrip, "Aster")
+			.single { it.startsWith("[SCENE STATUS STRIP]") }
+
+		assertTrue(block, block.contains(RoleplayPrompt.STATE_TRAILER))
+		// Only the fields the page actually shows: the model is not asked to
+		// maintain a strip the app will not draw.
+		assertTrue(block, block.contains("time=<short text>; place=<short text>"))
+		assertFalse(block, block.contains("mood="))
+		assertFalse(block, block.contains("bond="))
+		// A protocol line, not story: it must not leak into the narration.
+		assertTrue(block, block.contains("reader never sees"))
+		assertTrue(block, block.contains("Omit a field"))
+	}
+
+	@Test
+	fun `no status strip means no state instruction`() {
+		assertNull(RoleplayPrompt.stateInstruction(scene))
+		assertNull(RoleplayPrompt.stateInstruction(scene.copy(stage = SceneStage())))
+		assertTrue(
+			RoleplayPrompt.systemSections(card, scene, "Aster")
+				.none { it.contains(RoleplayPrompt.STATE_TRAILER) },
+		)
+	}
+
+	@Test
 	fun `the card carries the name every text field and labels the examples`() {
 		val block = RoleplayPrompt.renderCard(card, "Aster")!!
 

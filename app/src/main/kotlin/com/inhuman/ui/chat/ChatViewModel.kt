@@ -1680,6 +1680,18 @@ class ChatViewModel(
 	 */
 	fun setScene(scene: RoleplayScene?) {
 		if (_state.value.isStreaming || _state.value.isCompacting) return
+		storeScene(scene)
+	}
+
+	/**
+	 * Persist a scene and mirror it into the UI, without the streaming guard.
+	 *
+	 * The guard belongs to the user-facing path: a settings save must not race a
+	 * running turn. The status-strip update is not a user action -- it reads the
+	 * reply after it has been stored and must apply while the turn is still
+	 * closing, so it calls this directly.
+	 */
+	private fun storeScene(scene: RoleplayScene?) {
 		val entity = conversation ?: return
 		// A scene whose fields were all cleared is still a scene, so it is
 		// stored as `{}`; the empty string keeps its original meaning of "this
@@ -1704,6 +1716,17 @@ class ChatViewModel(
 					_state.update { it.copy(roleplayScene = roleplayScene()) }
 				}
 		}
+	}
+
+	/** Apply a scene reply's `@@state` trailer to this scene's status strip. */
+	private fun applySceneStateFromReply(text: String) {
+		val scene = roleplayScene() ?: return
+		val stage = scene.stage ?: return
+		val split = splitSceneState(text)
+		if (!split.markerFound || split.values.isEmpty()) return
+		val updated = stage.withSceneState(split.values) ?: return
+		Diag.i("roleplay", "status strip updated fields=${split.values.keys.joinToString(",")}")
+		storeScene(scene.copy(stage = updated))
 	}
 
 	/**
@@ -6150,6 +6173,10 @@ class ChatViewModel(
 						)
 					}
 					if (wroteRow) refreshContext()
+					// The reply may carry the status-strip protocol line. It is
+					// applied only after the row is stored, so the transcript and
+					// the strip cannot describe two different states.
+					applySceneStateFromReply(text)
 				}.onFailure { closing ->
 					Diag.e("chat", "closing the turn failed", closing)
 					// The stream channel belongs to the turn, not to the write

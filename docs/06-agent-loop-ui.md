@@ -635,9 +635,15 @@ premise) is an app-data row above the transcript, and a staged reply drops its
 per-message eyebrow because the one speaker is already named once. The page is
 capped at `ReadableMeasure` (640dp) and centred, and the composer is capped to
 the same column. A stage with `panelValues` paints a status strip between the
-page and the composer (mono labels, values, only filled fields); one with
-`immersive` hides the app bar, gives the window to the page and floats a back
-control plus the chat menu over it, so the reader cannot be locked into a page.
+page and the composer (mono labels, values, only filled fields); when the page
+has a strip, the model is told to end a reply with one machine line
+(`@@state time=...; place=...`), which the painter hides and the turn applies to
+the strip after the reply is stored. The line is protocol, not story: copy, TTS
+and export remove it too, and the stored row keeps it so the next request
+carries the model's own record without a second request or a prompt change. A
+stage with `immersive` hides the app bar, gives the window to the page and
+floats a back control plus the chat menu over it, so the reader cannot be locked
+into a page.
 
 The stage is display configuration: `RoleplayPrompt.renderScene` never renders
 it, so changing a page cannot change a request or a cache prefix.

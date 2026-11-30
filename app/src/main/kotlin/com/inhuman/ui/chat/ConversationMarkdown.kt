@@ -123,7 +123,12 @@ private fun section(
 	} else {
 		"## $role"
 	}
-	val content = message.content.trim()
+	val content = message.content.trim().let { raw ->
+		// A scene reply may end with the status-strip protocol line. It is
+		// machine data, not story, so exports leave it out the way the page
+		// does; the stored row keeps it.
+		if (message.role == "assistant") sceneStateVisible(raw) else raw
+	}
 	val reasoning = message.reasoning?.trim().orEmpty()
 	val attachments = attachments(message.attachmentsJson)
 	val calls = if (includeToolResults) ToolCallsColumn.decode(message.toolCallsJson) else emptyList()

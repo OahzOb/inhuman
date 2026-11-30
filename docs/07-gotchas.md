@@ -2335,3 +2335,33 @@ The scene filter is a view over the same list, not a second list: search,
 selection and deletion keep operating on what is shown, and the row says how many
 scenes exist even while the filter is off. Scene rows carry a scene badge so a
 scene is recognisable before it is opened.
+
+### A40. The status strip is updated by a protocol line, and that line is not story
+
+When the scene page has a status strip, `RoleplayPrompt.stateInstruction` tells
+the model to end a reply with one line such as
+`@@state time=02:20; place=旧宅门廊`. Five rules keep this from becoming a second
+transcript or a broken format:
+
+- **The line is machine data.** `SceneStateTrailer` removes it (and a partial
+  marker while the reply streams) before `RoleplayText` parses; copy, TTS and the
+  Markdown export remove it too. The stored message keeps it unchanged -- rewriting
+  the row would erase the model's own record of the state, which is exactly what
+  the next turn reads back for continuity.
+- **Only fields already on the strip can be merged.** The model cannot add a row
+  the author did not choose, and a scene without a strip gets no instruction at
+  all. Unknown ids, missing `=`, blank or over-long values drop only that pair; an
+  unparseable line is "no update this turn", never a failed reply.
+- **The update runs after the row is stored, through the unguarded scene write.**
+  `applySceneStateFromReply` calls `storeScene`, not `setScene` (which refuses
+  while streaming). It must not bump `updatedAt`, touch the transcript or change
+  the request: the stage is never rendered by `renderScene`, so a strip update is
+  not a cold request.
+- **The prompt and the parser share one constant.** `RoleplayPrompt.STATE_TRAILER`
+  is what the instruction prints and what the parser looks for. Rename one side
+  only and the strip silently stops updating while the protocol line leaks into
+  the story.
+- **The line stays in the assistant history sent to the provider.** It is how the
+  model knows the current values; do not strip it from requests. Conversely, a
+  user's manual edit in Scene settings is not fed back to the model in this
+  version -- the model only learns it if it writes the values again.
