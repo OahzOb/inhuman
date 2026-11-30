@@ -124,6 +124,18 @@ internal fun SceneProposalPreviewPage(
 								SceneStatusColumn(state = state)
 							}
 						}
+						PreviewSection(text = stringResource(R.string.chat_scene_preview_opening)) {
+							val opening = scene?.opening
+							if (opening == null) {
+								Text(
+									text = stringResource(R.string.chat_scene_preview_no_opening),
+									style = MaterialTheme.typography.bodyMedium,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+								)
+							} else {
+								OpeningSummary(opening = opening)
+							}
+						}
 						PreviewSection(text = stringResource(R.string.chat_scene_preview_setting)) {
 							SceneSettingsSummary(scene = scene, card = card)
 						}

@@ -730,6 +730,20 @@ It is read-only: **Create** is still the ordinary creation path and nothing on
 the preview writes. Phone full screen, wide-window right pane, like the status
 page.
 
+**A scene may open with a questionnaire instead of straight into the story.**
+`sceneJson.opening` (`SceneOpening`) is authored by the user or the workshop agent
+and rendered by the app once, before the first user turn: text, a closed choice,
+or a boolean, each with a required flag, an optional default and a target
+(`userPersona`, or a typed state field). Required questions gate **Begin**; if
+every question is optional the sheet offers **Skip**, and skipping still consumes
+the form so it never asks again. Submitting goes through the view model's
+`submitSceneOpening`, which applies the answers with
+`RoleplayOpening.applyAnswers` (persona lines / `RoleplayState.applyUpdates`) and
+saves the scene without the opening. The sheet is blocking but writes nothing
+itself, and the proposal preview shows the same questions before Create. Answers
+reach the narrator through the scene's `userPersona` and the wire-only state
+note -- there is no extra message or request.
+
 ## The chat screen
 
 `app/src/main/kotlin/com/inhuman/ui/chat/ChatScreen.kt`.

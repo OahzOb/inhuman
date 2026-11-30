@@ -61,6 +61,7 @@ import com.inhuman.core.engine.projection.weightedChars
 import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayFormatTool
+import com.inhuman.core.engine.roleplay.RoleplayOpening
 import com.inhuman.core.engine.roleplay.RoleplayPersona
 import com.inhuman.core.engine.roleplay.RoleplayPersonaResolver
 import com.inhuman.core.engine.roleplay.RoleplayPrompt
@@ -1693,6 +1694,23 @@ class ChatViewModel(
 	fun setScene(scene: RoleplayScene?) {
 		if (_state.value.isStreaming || _state.value.isCompacting) return
 		storeScene(scene)
+	}
+
+	/**
+	 * Apply the opening questionnaire's answers and consume the form.
+	 *
+	 * The sheet gates **Begin** on required answers; this checks the same rule
+	 * because the view model is the only writer. Answers go to `userPersona`
+	 * and/or the typed status document, and the opening is cleared so a reopened
+	 * scene does not ask again. A scene with all-optional questions may submit an
+	 * empty map (Skip), which still consumes the form.
+	 */
+	fun submitSceneOpening(answers: Map<String, String>) {
+		if (_state.value.isStreaming) return
+		val scene = roleplayScene() ?: return
+		val opening = scene.opening ?: return
+		if (!RoleplayOpening.requiredSatisfied(opening, answers)) return
+		storeScene(RoleplayOpening.applyAnswers(scene, answers))
 	}
 
 	/**

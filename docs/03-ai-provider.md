@@ -1117,12 +1117,15 @@ Two special cases that exist for real reasons:
   small scripted character and the scene carries a `stage` with a status strip
   and the immersive window on **and a `state` document** (two scene fields, one
   person, three pins), so the proposal card's preview, the tap-to-create path,
-  the stage strip/status HUD and stage mode are all reachable offline. Its
-  scene reply also carries the `@@state` protocol line, so one message in the new
-  scene updates the legacy strip without a key; the scene's typed state HUD is
-  painted from the proposed document (the GM/state passes are skipped in demo
-  mode, because the scripted provider is not a narrator). A message containing
-  `config` (or
+  the stage strip/status HUD and stage mode are all reachable offline. The
+  proposal also carries an `opening` questionnaire (a name, an identity and a
+  route), so the demo shows the preview's Opening section, the blocking opening
+  sheet after Create, and the route/name landing in the scene's persona and
+  status fields. Its scene reply also carries the `@@state` protocol line, so one
+  message in the new scene updates the legacy strip without a key; the scene's
+  typed state HUD is painted from the proposed document (the GM/state passes are
+  skipped in demo mode, because the scripted provider is not a narrator). A
+  message containing `config` (or
   `配置`) makes it
   call `app_propose_assistant`, `app_propose_instruction` and
   `app_propose_prompt` in one turn, so the three draft cards and their editor /

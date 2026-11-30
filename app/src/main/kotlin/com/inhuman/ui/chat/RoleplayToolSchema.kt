@@ -1,6 +1,7 @@
 package com.inhuman.ui.chat
 
 import com.inhuman.core.engine.roleplay.RoleplayLimits
+import com.inhuman.core.engine.roleplay.RoleplayOpeningLimits
 import com.inhuman.core.engine.roleplay.RoleplayStateLimits
 import com.inhuman.core.engine.roleplay.RoleplayStageLimits
 import com.inhuman.core.engine.roleplay.StageAccent
@@ -9,6 +10,7 @@ import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePresentation
 import com.inhuman.core.engine.roleplay.StageTypeface
+import com.inhuman.core.engine.roleplay.OpeningFieldKind
 import com.inhuman.core.engine.roleplay.StateValueKind
 
 /**
@@ -192,6 +194,73 @@ internal object RoleplayToolSchema {
 			),
 			"additionalProperties" to false,
 		),
+		// The opening questionnaire, rendered by the app once before the first
+		// turn. The agent writes the questions (a closed vocabulary it can check
+		// with rp_validate) and the targets; it never draws the form.
+		"opening" to mapOf(
+			"type" to "object",
+			"description" to "Optional questionnaire asked once before the first turn: " +
+				"who the player is, which route they take, and so on. The app renders it " +
+				"with closed widgets; answers are applied to userPersona or to typed status " +
+				"fields, then the opening is cleared. Display/context data, never sent to " +
+				"the model. Omit it for a scene that should start immediately.",
+			"properties" to mapOf(
+				"intro" to mapOf(
+					"type" to "string",
+					"description" to "One short paragraph above the questions, at most " +
+						"${RoleplayOpeningLimits.INTRO_MAX} characters.",
+				),
+				"fields" to mapOf(
+					"type" to "array",
+					"maxItems" to RoleplayOpeningLimits.MAX_FIELDS,
+					"items" to openingFieldSchema(),
+					"description" to "The questions, in order.",
+				),
+			),
+			"additionalProperties" to false,
+		),
+	)
+
+	/** One opening question. */
+	private fun openingFieldSchema(): Map<String, Any?> = mapOf(
+		"type" to "object",
+		"properties" to mapOf(
+			"id" to mapOf(
+				"type" to "string",
+				"description" to "Stable slug, at most ${RoleplayOpeningLimits.ID_MAX} characters.",
+			),
+			"label" to mapOf(
+				"type" to "string",
+				"description" to "The question, at most ${RoleplayOpeningLimits.LABEL_MAX} characters.",
+			),
+			"kind" to mapOf(
+				"type" to "string",
+				"enum" to OpeningFieldKind.entries.map { it.id },
+				"description" to "text (one line), choice (fixed options) or boolean.",
+			),
+			"options" to mapOf(
+				"type" to "array",
+				"items" to mapOf("type" to "string"),
+				"maxItems" to RoleplayOpeningLimits.MAX_OPTIONS,
+				"description" to "choice: the options.",
+			),
+			"required" to mapOf(
+				"type" to "boolean",
+				"description" to "A required question blocks Begin until answered.",
+			),
+			"target" to mapOf(
+				"type" to "string",
+				"description" to "Where the answer goes: userPersona (default; appends a " +
+					"label：answer line to the player's persona), scene.<field> or " +
+					"people.<id>.<field> (a field the STATE object defines).",
+			),
+			"default" to mapOf(
+				"type" to "string",
+				"description" to "Optional pre-filled answer (text/choice).",
+			),
+		),
+		"required" to listOf("id", "label", "kind"),
+		"additionalProperties" to false,
 	)
 
 	/** One field of the status document. */

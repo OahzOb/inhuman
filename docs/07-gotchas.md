@@ -2436,3 +2436,29 @@ from the card's **预览** row) is the fix and the rule:
 - If a new field kind or setting is added to scene creation, add it here in the
   same commit: a proposal that hides a setting is the user approving something
   they did not see.
+
+### A43. The opening questionnaire is asked once, blocks Begin, and is consumed on submit
+
+`sceneJson.opening` (`SceneOpening`) is the one structured input at scene start:
+who the player is, which road they take. It is display/context data and is never
+rendered by `RoleplayPrompt`; answers reach the narrator through `userPersona`
+and the wire-only state note. Rules:
+
+- **The app draws it, the author names the questions.** Closed kinds (text /
+  choice / boolean) and limits in `RoleplayOpeningLimits`; unknown kinds are
+  dropped on read and reported by `rp_validate`. Never hand the agent HTML or a
+  free-form layout.
+- **Targets must exist.** `userPersona` appends `label：answer` lines to the
+  player's persona; `scene.<field>` / `people.<id>.<field>` go through
+  `RoleplayState.applyUpdates` and must be fields the STATE object defines.
+  `rp_validate` is the authority; a target the page does not draw is a bug.
+- **Required gates Begin.** `SceneOpeningSheet` disables **Begin** until
+  `RoleplayOpening.requiredSatisfied`; the view model repeats the check because
+  it is the only writer. All-optional forms also offer **Skip**.
+- **Submitting consumes the opening.** `submitSceneOpening` applies the answers
+  and clears `opening`, so a reopened scene (or a scene-settings save) never asks
+  again. Skipping consumes it too: "begin without answering" must not re-prompt.
+- **Scene settings must carry `opening` over**, like `state`/`stage`; deleting it
+  on an unrelated save would silently drop the questionnaire.
+- The proposal's **预览** shows the same questions before Create, so approving
+  the proposal means approving the form the user will be asked.

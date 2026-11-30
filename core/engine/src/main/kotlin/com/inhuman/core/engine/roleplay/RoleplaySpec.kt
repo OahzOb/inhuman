@@ -121,6 +121,13 @@ object RoleplaySpec {
 				"display/context only, never sent to the model). See STATE below",
 			shape = "object, optional",
 		),
+		Field(
+			"opening",
+			"optional opening questionnaire asked once before the first turn " +
+				"(rendered by the app; answers go to userPersona/status fields). " +
+				"See OPENING below",
+			shape = "object, optional",
+		),
 	)
 
 	val exampleCard: String = """
@@ -168,6 +175,16 @@ object RoleplaySpec {
 		      }
 		    ],
 		    "pins": ["scene.time", "people.archivist.bond"]
+		  },
+		  "opening": {
+		    "intro": "Before the door opens: who are you, and which road did you take?",
+		    "fields": [
+		      {"id": "name", "label": "Name", "kind": "text", "required": true},
+		      {"id": "identity", "label": "Identity", "kind": "choice",
+		       "options": ["clerk", "thief", "envoy"], "required": true},
+		      {"id": "road", "label": "Road", "kind": "choice",
+		       "options": ["the archive", "the drowned quarter"], "target": "scene.place", "default": "the archive"}
+		    ]
 		  }
 		}
 	""".trimIndent()
@@ -208,6 +225,8 @@ object RoleplaySpec {
 		appendStage()
 		appendLine()
 		appendState()
+		appendLine()
+		appendOpening()
 		appendLine()
 		appendLine("RULES")
 		appendLine(
@@ -361,6 +380,53 @@ object RoleplaySpec {
 			"An unknown kind is dropped when an existing scene is opened; rp_validate " +
 				"reports it so the file can be fixed. The value is maintained by the app's " +
 				"status pass/user edits, not by the narrator's own reply.",
+		)
+	}
+
+	/**
+	 * The OPENING subsection.
+	 *
+	 * The form is rendered by the app exactly once, before the first turn; the
+	 * agent writes the questions and where their answers go, never the layout.
+	 */
+	private fun StringBuilder.appendOpening() {
+		appendLine("OPENING — optional \"opening\" object inside scene.json (asked once)")
+		appendLine(
+			"The opening questionnaire is shown before the first turn. The user fills it " +
+				"in the app; the answers are applied to the scene's userPersona or to typed " +
+				"status fields, then the opening is cleared. It is display/context data, " +
+				"never part of the system prompt. On an already-started scene the opening is " +
+				"ignored.",
+		)
+		appendLine(
+			"  - intro (string, ≤${RoleplayOpeningLimits.INTRO_MAX} characters): one short " +
+				"paragraph above the questions",
+		)
+		appendLine(
+			"  - fields (array of question objects, at most " +
+				"${RoleplayOpeningLimits.MAX_FIELDS}): each has id (slug), label " +
+				"(≤${RoleplayOpeningLimits.LABEL_MAX} characters), required (boolean) and one " +
+				"of the kinds below",
+		)
+		appendLine(
+			"    - kind (one of ${OpeningFieldKind.entries.joinToString(" | ") { it.id }}): " +
+				"text (≤${RoleplayOpeningLimits.ANSWER_MAX} characters), choice (options, " +
+				"≤${RoleplayOpeningLimits.MAX_OPTIONS}, each ≤" +
+				"${RoleplayOpeningLimits.OPTION_MAX} characters) or boolean",
+		)
+		appendLine(
+			"    - target (default \"userPersona\"): where the answer goes -- " +
+				"\"userPersona\" appends a label：answer line to the player's persona; " +
+				"\"scene.<field>\" or \"people.<id>.<field>\" writes a typed status field " +
+				"(the field must exist in the STATE object)",
+		)
+		appendLine(
+			"    - default (string, optional): pre-filled answer; a required question with " +
+				"no answer blocks Begin",
+		)
+		appendLine(
+			"rp_validate reports unknown kinds, duplicate ids, choice problems and targets " +
+				"the status document does not define.",
 		)
 	}
 }

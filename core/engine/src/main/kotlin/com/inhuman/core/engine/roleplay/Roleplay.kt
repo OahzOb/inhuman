@@ -104,6 +104,15 @@ data class RoleplayScene(
 	 * status page is configured. See [SceneState].
 	 */
 	val state: SceneState? = null,
+	/**
+	 * The opening questionnaire, asked once before the first turn.
+	 *
+	 * Authored by the user or the workshop agent and rendered by the app; its
+	 * answers are applied to [userPersona] and/or [state] and the opening is
+	 * cleared. Display/context data, never rendered by [RoleplayPrompt]. See
+	 * [SceneOpening].
+	 */
+	val opening: SceneOpening? = null,
 ) {
 	/**
 	 * True when any story text is set.
@@ -118,7 +127,7 @@ data class RoleplayScene(
 
 	/** True when nothing at all is set, i.e. the scene is not worth storing. */
 	val isBlank: Boolean
-		get() = !hasSetting && stage == null && state == null
+		get() = !hasSetting && stage == null && state == null && opening == null
 }
 
 /**
@@ -202,6 +211,7 @@ object RoleplayCodec {
 		return scene.copy(
 			stage = RoleplayStage.normalize(scene.stage),
 			state = RoleplayState.normalize(scene.state),
+			opening = RoleplayOpening.normalize(scene.opening),
 		).takeUnless { it.isBlank }
 	}
 
@@ -209,6 +219,7 @@ object RoleplayCodec {
 		val canonical = scene.copy(
 			stage = RoleplayStage.normalize(scene.stage),
 			state = RoleplayState.normalize(scene.state),
+			opening = RoleplayOpening.normalize(scene.opening),
 		)
 		return if (canonical.isBlank) "" else json.encodeToString(RoleplayScene.serializer(), canonical)
 	}

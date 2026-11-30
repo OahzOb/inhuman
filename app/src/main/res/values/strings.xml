@@ -899,6 +899,14 @@
 	<string name="chat_scene_preview_boundaries">Boundaries</string>
 	<string name="chat_scene_preview_author_note">Author note</string>
 	<string name="chat_scene_preview_unset">(not set)</string>
+	<string name="scene_opening_title">Before you begin</string>
+	<string name="scene_opening_begin">Begin</string>
+	<string name="scene_opening_skip">Skip</string>
+	<string name="scene_opening_required">required</string>
+	<string name="scene_opening_required_hint">Answer the required questions to begin.</string>
+	<string name="scene_opening_text_kind">free text</string>
+	<string name="chat_scene_preview_opening">Opening</string>
+	<string name="chat_scene_preview_no_opening">No opening questions.</string>
 	<string name="scene_save">Save scene</string>
 	<string name="scene_save_intro">Changes apply from the next turn and rebuild one request prefix.</string>
 	<string name="scene_stage_title">Page style</string>

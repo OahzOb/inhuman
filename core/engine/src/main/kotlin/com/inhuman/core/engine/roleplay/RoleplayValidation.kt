@@ -133,6 +133,7 @@ object RoleplayValidator {
 		}
 		scene.stage?.let { issues += RoleplayStage.validate(it) }
 		scene.state?.let { issues += RoleplayState.validate(it) }
+		scene.opening?.let { issues += RoleplayOpening.validate(it, scene.state) }
 		return Result(Kind.Scene, issues, sceneSummary(scene))
 	}
 
@@ -258,6 +259,9 @@ object RoleplayValidator {
 		}
 		scene.state?.let { state ->
 			append("; ").append(RoleplayState.describe(state))
+		}
+		scene.opening?.let { opening ->
+			append("; ").append(RoleplayOpening.describe(opening))
 		}
 	}
 

@@ -67,7 +67,12 @@ private val WORKSHOP = """
 	text you can check with rp_validate, the app draws the strip and the status
 	page, and the app's own state pass maintains the values after each reply.
 	Author the vocabulary, not the rendering; state is display/context data and
-	never part of the system prompt. This is the workshop, not a scene:
+	never part of the system prompt. If the player should choose who they are or
+	which road to take before the story starts, give rp_create_scene an optional
+	opening: questions with closed kinds (text/choice/boolean), required flags and
+	targets (userPersona, or a field the state object defines). The app renders the
+	form once before the first turn and applies the answers; never ask the same
+	questions as free text in the story. This is the workshop, not a scene:
 	no character is in play, and the scene is a separate conversation you cannot enter.
 	App configuration: use app_list_*
 	and app_read_* to read the user's assistants, each permanent workspace's root

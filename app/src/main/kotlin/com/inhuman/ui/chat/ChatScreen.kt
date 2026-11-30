@@ -2424,6 +2424,19 @@ fun ChatScreen(
 		)
 	}
 
+	// The opening questionnaire is the start of the scene, not a dialog over it:
+	// it appears on a scene with no user turn yet and blocks Begin until the
+	// required answers exist. Submitting consumes it in the scene document, so
+	// the sheet disappears and the same questions never return.
+	val openingMessages by fieldOf(viewModel.state, emptyList()) { it.messages }
+	val pendingOpening = roleplayScene?.opening
+	if (pendingOpening != null && openingMessages.none { it.fromUser } && !isStreaming) {
+		SceneOpeningSheet(
+			opening = pendingOpening,
+			onBegin = viewModel::submitSceneOpening,
+		)
+	}
+
 	if (showStatusPage) {
 		val statusState = roleplayScene?.state
 		if (statusState != null) {
@@ -7962,6 +7975,8 @@ private fun SceneSettingsDialog(
 		// Story text and appearance are edited here; the status document belongs
 		// to the status pass and the status page, so it is carried over untouched.
 		state = base.state,
+		// The opening is asked once at start; an unrelated save must not cancel it.
+		opening = base.opening,
 	)
 	val errors = RoleplayLimits.sceneErrors(scene)
 

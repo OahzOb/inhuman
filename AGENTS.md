@@ -637,7 +637,13 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   HUD pins), the status document through the same `SceneStatusColumn`, and every
   story/card setting in full with blank fields marked *not set*. It is read-only
   -- Create is still the only write -- and it must be extended in the same commit
-  as any new scene setting or field kind (`docs/07-gotchas.md` A42). Editing and
+  as any new scene setting or field kind (`docs/07-gotchas.md` A42). A scene may
+  also open with `scene.opening` (`SceneOpening`): the app renders the questions
+  once before the first turn (`SceneOpeningSheet`), required answers gate Begin,
+  all-optional forms may be skipped, and `submitSceneOpening` applies the answers
+  to `userPersona`/typed state fields and consumes the opening. Targets must be
+  fields the STATE object defines, and the scene-settings save carries `opening`
+  over like `state`/`stage` (`docs/07-gotchas.md` A43). Editing and
   locking are S3 and the cast library is S4 (see
   `docs/proposals/rp-state-page.md` A41 is the status document's own invariant);
   never turn role-play into a second turn loop or give the narrator a state tool.
