@@ -350,6 +350,34 @@ object RoleplayState {
     }
 
     /**
+     * The HUD's entries: the pinned fields, in pin order, as label/value pairs.
+     *
+     * This is what the conversation page shows at a glance. The detailed page
+     * reuses the same document but renders every field. Empty when nothing is
+     * pinned or the document is unreadable.
+     */
+    fun pinnedEntries(raw: SceneState?): List<Pair<String, String>> {
+        val state = normalize(raw) ?: return emptyList()
+        if (state.pins.isEmpty()) return emptyList()
+        val out = mutableListOf<Pair<String, String>>()
+        state.pins.forEach { path ->
+            val parts = path.split('.')
+            when {
+                parts.size == 2 && parts[0] == "scene" -> {
+                    val field = state.scene.firstOrNull { it.id == parts[1] } ?: return@forEach
+                    out += field.label to renderValue(field)
+                }
+                parts.size == 3 && parts[0] == "people" -> {
+                    val person = state.people.firstOrNull { it.id == parts[1] } ?: return@forEach
+                    val field = person.fields.firstOrNull { it.id == parts[2] } ?: return@forEach
+                    out += "${person.name} · ${field.label}" to renderValue(field)
+                }
+            }
+        }
+        return out
+    }
+
+    /**
      * Apply a batch of path/value updates, or null when nothing changed.
      *
      * Paths are `scene.<field>`, `people.<id>.<field>` or `people.<id>.present`.

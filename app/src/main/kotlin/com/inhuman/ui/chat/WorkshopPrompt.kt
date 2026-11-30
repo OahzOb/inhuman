@@ -61,7 +61,13 @@ private val WORKSHOP = """
 	status-strip panel, immersive) are a closed vocabulary that rp_format's STAGE
 	section documents and rp_create_scene validates, and the app draws the page
 	from it; never write HTML, CSS or pixel values, and note that the page is
-	display-only -- it never reaches the model. This is the workshop, not a scene:
+	display-only -- it never reaches the model. If the user wants the scene to
+	track status (time or place, people and their fields, HUD pins), give
+	rp_create_scene an optional state: the field ids, labels, kinds and pins are
+	text you can check with rp_validate, the app draws the strip and the status
+	page, and the app's own state pass maintains the values after each reply.
+	Author the vocabulary, not the rendering; state is display/context data and
+	never part of the system prompt. This is the workshop, not a scene:
 	no character is in play, and the scene is a separate conversation you cannot enter.
 	App configuration: use app_list_*
 	and app_read_* to read the user's assistants, each permanent workspace's root

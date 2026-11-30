@@ -844,6 +844,9 @@
 	<string name="scene_start">开始场景</string>
 	<string name="scene_settings">场景设定</string>
 	<string name="scene_settings_detail">世界、情境、你扮演谁、叙事格式。</string>
+	<string name="scene_show_internals">显示思考与工具</string>
+	<string name="scene_show_internals_shown">开：场景会显示模型的思考过程和工具调用。</string>
+	<string name="scene_show_internals_hidden">关：场景只显示故事。点按可查看内部过程。</string>
 	<string name="scene_save">保存场景</string>
 	<string name="scene_save_intro">改动从下一回合生效，会重建一次请求前缀。</string>
 	<string name="scene_stage_title">页面外观</string>

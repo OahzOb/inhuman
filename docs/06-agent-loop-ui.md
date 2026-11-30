@@ -667,6 +667,45 @@ the character name from the frozen snapshot (`ChatUiState.roleplayName`), not
 from the scene title or the live assistant: a scene titled "The lamp is lit"
 still shows its character, "The Lamp Keeper".
 
+### The status document, the GM/state passes, and the hidden machinery
+
+A scene may also carry a typed **status document** (`sceneJson.state`,
+`SceneState` in `core/engine/.../roleplay/RoleplayState.kt`): scene fields and
+people, each field one of five closed kinds (text/number/enum/boolean/list),
+plus HUD pins. It is display/context data, not story text: `renderScene` never
+renders it, so a state change cannot change a system prompt or cache prefix. The
+conversation page paints the pins through `SceneStateHud` between the page and
+the composer (falling back to the stage's four-field strip when no document is
+configured), and the whole document is the basis for the status page the
+proposal calls S2.
+
+The values are maintained by two hidden passes around the narrator turn, through
+`ScenePassPrompts`:
+
+- **GM recall (before the request).** A short JSON-classification call reads the
+  user's message, the last few rows and the cast index and returns at most four
+  ids. `RoleplayState.recallNote` turns those into dossiers; the hot state is
+  `RoleplayState.hotNote`. Both are appended to **the newest user message only**
+  as one wire-only `[App state note -- data, not the user's words]` block: not
+  stored, not the system prompt, so the cache prefix is untouched and the stored
+  user row keeps exactly what was typed. A failed, slow (4 s) or malformed GM
+  answer is an empty recall -- the deterministic state note still goes out and
+  the turn never fails.
+- **State pass (after the turn).** When the reply has been stored and the turn
+  gate released, `launchSceneStatePass` asks the model for
+  `{"updates":{"path":"value"}}`, parses it, merges it with
+  `RoleplayState.applyUpdates` (numbers clamp, enums must match, unknown paths
+  drop) and writes the scene through `storeScene` (no `updatedAt` bump). It runs
+  off the turn path, one pass per conversation at a time, and merges onto the
+  latest document so an edit made meanwhile is not overwritten.
+
+Neither pass is an agent: same assistant configuration, no tools, no approval,
+no capability. A **scene hides all of this by default** -- reasoning and tool
+rows are painted only when the reader turns on the chat menu row **Show thinking
+and tools** (`ChatUiState.showRoleplayInternals`, memory-only); the story is what
+a scene is for. The scene-settings save carries an unedited `state` over, so
+saving the story text cannot delete a status document designed elsewhere.
+
 ## The chat screen
 
 `app/src/main/kotlin/com/inhuman/ui/chat/ChatScreen.kt`.

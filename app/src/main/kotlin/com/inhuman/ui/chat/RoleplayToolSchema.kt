@@ -1,6 +1,7 @@
 package com.inhuman.ui.chat
 
 import com.inhuman.core.engine.roleplay.RoleplayLimits
+import com.inhuman.core.engine.roleplay.RoleplayStateLimits
 import com.inhuman.core.engine.roleplay.RoleplayStageLimits
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageMood
@@ -8,6 +9,7 @@ import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePresentation
 import com.inhuman.core.engine.roleplay.StageTypeface
+import com.inhuman.core.engine.roleplay.StateValueKind
 
 /**
  * The JSON schemas the role-play-shaped tools share.
@@ -158,5 +160,109 @@ internal object RoleplayToolSchema {
 			),
 			"additionalProperties" to false,
 		),
+		// Status data, not story. The app draws the HUD/status page from it and
+		// the app's own state pass maintains the values; the narrator only gets a
+		// compact wire-only note. The agent authors the field vocabulary (ids,
+		// labels, kinds, pins), which is text it can validate with rp_validate.
+		"state" to mapOf(
+			"type" to "object",
+			"description" to "Optional status document: scene fields, people and HUD pins. " +
+				"Display/context data, never sent to the model; the app maintains the values " +
+				"after each reply. Author the field ids, labels, kinds and pins; initial " +
+				"values are optional. Omit it for a scene with no status page.",
+			"properties" to mapOf(
+				"scene" to mapOf(
+					"type" to "array",
+					"maxItems" to RoleplayStateLimits.MAX_SCENE_FIELDS,
+					"items" to stateFieldSchema(),
+					"description" to "Scene-level fields (time, place, weather...).",
+				),
+				"people" to mapOf(
+					"type" to "array",
+					"maxItems" to RoleplayStateLimits.MAX_PEOPLE,
+					"items" to statePersonSchema(),
+					"description" to "Tracked people; one narrator still voices the story.",
+				),
+				"pins" to mapOf(
+					"type" to "array",
+					"maxItems" to RoleplayStateLimits.MAX_PINS,
+					"items" to mapOf("type" to "string"),
+					"description" to "HUD paths, e.g. scene.time or people.shen.bond.",
+				),
+			),
+			"additionalProperties" to false,
+		),
+	)
+
+	/** One field of the status document. */
+	private fun stateFieldSchema(): Map<String, Any?> = mapOf(
+		"type" to "object",
+		"properties" to mapOf(
+			"id" to mapOf(
+				"type" to "string",
+				"description" to "Stable slug: lower-case letters/digits/underscore/hyphen, " +
+					"at most ${RoleplayStateLimits.ID_MAX} characters.",
+			),
+			"label" to mapOf(
+				"type" to "string",
+				"description" to "Authored label, at most ${RoleplayStateLimits.LABEL_MAX} characters.",
+			),
+			"kind" to mapOf(
+				"type" to "string",
+				"enum" to StateValueKind.entries.map { it.id },
+				"description" to "How the app draws and validates the value. text is one line " +
+					"(${RoleplayStateLimits.TEXT_MAX} characters); number has optional min/max; " +
+					"enum needs options; boolean is a flag; list is short items.",
+			),
+			"text" to mapOf("type" to "string", "description" to "text kind: the value."),
+			"number" to mapOf("type" to "number", "description" to "number kind: the value."),
+			"min" to mapOf("type" to "number", "description" to "number kind: lower bound."),
+			"max" to mapOf("type" to "number", "description" to "number kind: upper bound."),
+			"option" to mapOf("type" to "string", "description" to "enum kind: selected option."),
+			"options" to mapOf(
+				"type" to "array",
+				"items" to mapOf("type" to "string"),
+				"maxItems" to RoleplayStateLimits.MAX_OPTIONS,
+				"description" to "enum kind: the authored options.",
+			),
+			"flag" to mapOf("type" to "boolean", "description" to "boolean kind: the value."),
+			"items" to mapOf(
+				"type" to "array",
+				"items" to mapOf("type" to "string"),
+				"maxItems" to RoleplayStateLimits.MAX_ITEMS,
+				"description" to "list kind: short items.",
+			),
+			"pin" to mapOf("type" to "boolean", "description" to "Show on the HUD."),
+			"hidden" to mapOf(
+				"type" to "boolean",
+				"description" to "Keep out of the HUD and the narrator note (inner thoughts).",
+			),
+		),
+		"required" to listOf("id", "label", "kind"),
+		"additionalProperties" to false,
+	)
+
+	/** One person of the status document. */
+	private fun statePersonSchema(): Map<String, Any?> = mapOf(
+		"type" to "object",
+		"properties" to mapOf(
+			"id" to mapOf("type" to "string", "description" to "Stable slug, used by pins and paths."),
+			"name" to mapOf("type" to "string", "description" to "Display name."),
+			"aliases" to mapOf(
+				"type" to "array",
+				"items" to mapOf("type" to "string"),
+				"maxItems" to RoleplayStateLimits.MAX_ALIASES,
+				"description" to "Other names the story may use for this person.",
+			),
+			"present" to mapOf("type" to "boolean", "description" to "In the current scene."),
+			"fields" to mapOf(
+				"type" to "array",
+				"maxItems" to RoleplayStateLimits.MAX_FIELDS_PER_PERSON,
+				"items" to stateFieldSchema(),
+				"description" to "This person's typed fields.",
+			),
+		),
+		"required" to listOf("id", "name"),
+		"additionalProperties" to false,
 	)
 }

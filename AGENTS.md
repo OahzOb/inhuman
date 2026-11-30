@@ -606,6 +606,29 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `THIRD-PARTY-NOTICES.md`); glyphs outside the subset fall back to the system
   font, so keep the notices entry and the script's source hash in sync when the
   font changes.
+- **A scene's typed status document is display data with two hidden passes, and
+  nothing may block the turn.** `sceneJson.state` (`SceneState`,
+  `core/engine/.../roleplay/RoleplayState.kt`: kinds/limits/`normalize`/
+  `validate`/`hotNote`/`recallNote`/`applyUpdates`) holds typed scene fields,
+  people (stable ids, aliases, presence, hidden fields) and HUD pins. The user or
+  the workshop authors it (`rp_create_scene.state`, the `rp_format` STATE section,
+  `rp_validate` reports it) and the app renders it (`SceneStateHud`; the status
+  page is still proposed S2). `renderScene` never renders the document and the
+  narrator never receives it: before a request a **GM recall pass**
+  (`ScenePassPrompts`) may choose at most four people, and the hot/recall notes
+  go into a wire-only app-data block appended to the newest user message only;
+  after the turn a **state pass** returns a JSON diff that `applyUpdates` merges
+  into `sceneJson.state`. Both are hidden completions of the same assistant
+  configuration -- no tools, approval or capability -- and both fail safe (empty
+  recall / last state stands): a GM timeout must never delay or fail the turn,
+  and the state pass runs after the turn gate is released. Scenes **hide reasoning
+  and tool rows by default**; the chat menu's **Show thinking and tools** row
+  (`ChatUiState.showRoleplayInternals`, memory-only) is the only way back,
+  because the story is what a scene is for. The scene-settings save carries
+  `state` over untouched. S1 keeps the whole document in `sceneJson` and **Rewind
+  does not restore it yet**; per-message `rpStateJson` snapshots are S2 (see
+  `docs/proposals/rp-state-page.md`, `docs/07-gotchas.md` A41). Never turn
+  role-play into a second turn loop or give the narrator a state tool.
 - **An imported character card is untrusted text, never a runtime.**
   `RoleplayCardImport` (`core/engine/.../roleplay/RoleplayCardImport.kt`) reads
   PNG (`chara` tEXt/iTXt base64), JSON (Character Card v1/v2/v3 and this app's

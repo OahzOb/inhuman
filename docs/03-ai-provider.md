@@ -1115,10 +1115,14 @@ Two special cases that exist for real reasons:
 - **In a workshop conversation the demo proposes, and writes nothing.** A
   message containing `scene` makes it call `rp_create_scene` -- the card is a
   small scripted character and the scene carries a `stage` with a status strip
-  and the immersive window on, so the proposal card's preview, the
-  tap-to-create path, the strip and stage mode are all reachable offline. Its
+  and the immersive window on **and a `state` document** (two scene fields, one
+  person, three pins), so the proposal card's preview, the tap-to-create path,
+  the stage strip/status HUD and stage mode are all reachable offline. Its
   scene reply also carries the `@@state` protocol line, so one message in the new
-  scene updates the strip without a key. A message containing `config` (or
+  scene updates the legacy strip without a key; the scene's typed state HUD is
+  painted from the proposed document (the GM/state passes are skipped in demo
+  mode, because the scripted provider is not a narrator). A message containing
+  `config` (or
   `配置`) makes it
   call `app_propose_assistant`, `app_propose_instruction` and
   `app_propose_prompt` in one turn, so the three draft cards and their editor /

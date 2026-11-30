@@ -161,6 +161,7 @@ import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayStage
+import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.RoleplayStageLimits
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
@@ -1571,6 +1572,11 @@ fun ChatScreen(
 		// Markdown renderer. The flag is a property of the conversation, so it
 		// is read once here rather than per row.
 		val roleplayActive = roleplayCharacter || roleplayScene != null
+		// A scene hides its machinery unless the reader asked to see it: the
+		// page is the story, and the reply's reasoning/tool rows are the app's
+		// bookkeeping. The chat menu's toggle flips this for the sitting.
+		val showRoleplayInternals by fieldOf(viewModel.state, false) { it.showRoleplayInternals }
+		val hideRoleplayInternals = roleplayActive && !showRoleplayInternals
 		// ## The measure, and why the bottom of the screen needed it too
 		//
 		// A message bubble is capped at [Layout.ReadableMeasure] so a paragraph
@@ -1977,6 +1983,7 @@ fun ChatScreen(
 							isStreaming = isStreaming,
 							roleplay = roleplayActive,
 							roleplayName = if (roleplayActive) roleplayName.ifBlank { displayTitle } else "",
+							hideInternals = hideRoleplayInternals,
 							sceneStage = sceneSkin?.stage,
 							showRewind = showRewind,
 							turnUsage = turn?.usage,
@@ -2114,21 +2121,22 @@ fun ChatScreen(
 				if (sceneSkin != null) SceneTheme(sceneSkin) { transcript() } else transcript()
 			}
 
-			// The status strip sits between the page and the composer: a glance
-			// at the scene's time/place/mood/bond, painted in the page's palette.
-			sceneSkin?.panelEntries?.takeIf { it.isNotEmpty() }?.let { entries ->
-				SceneTheme(sceneSkin) {
-					Box(
-						modifier = Modifier.fillMaxWidth(),
-						contentAlignment = Alignment.TopCenter,
-					) {
-						Box(
-							modifier = Modifier
-								.widthIn(max = Layout.ReadableMeasure)
-								.fillMaxWidth(),
-						) {
-							ScenePanelStrip(entries = entries)
-						}
+			// The status HUD sits between the page and the composer. A scene with
+			// a typed status document shows its authored pins; an older scene
+			// falls back to the stage's four-field strip.
+			val stateEntries = remember(roleplayScene?.state) {
+				RoleplayState.pinnedEntries(roleplayScene?.state)
+			}
+			when {
+				stateEntries.isNotEmpty() && sceneSkin != null -> {
+					SceneTheme(sceneSkin) { StatusHudSlot { SceneStateHud(stateEntries) } }
+				}
+				stateEntries.isNotEmpty() -> {
+					StatusHudSlot { SceneStateHud(stateEntries) }
+				}
+				sceneSkin != null && sceneSkin.panelEntries.isNotEmpty() -> {
+					SceneTheme(sceneSkin) {
+						StatusHudSlot { ScenePanelStrip(entries = sceneSkin.panelEntries) }
 					}
 				}
 			}
@@ -2410,6 +2418,7 @@ fun ChatScreen(
 	}
 
 	if (showChatMenu) {
+		val showInternals by fieldOf(viewModel.state, false) { it.showRoleplayInternals }
 		ChatWorkbenchDialog(
 			title = displayTitle,
 			workspaceName = workspaceName.ifBlank { displayTitle },
@@ -2426,6 +2435,10 @@ fun ChatScreen(
 			availableToolCount = toolPlan.available.size,
 			toolRoundLimit = toolRoundLimit,
 			roleplayActive = roleplayCharacter || roleplayScene != null,
+			showRoleplayInternals = showInternals,
+			onToggleRoleplayInternals = {
+				viewModel.setShowRoleplayInternals(!showInternals)
+			},
 			workspaceInstructionsPinned = workspaceInstructionsPinned,
 			workspaceInstructionsChars = workspaceInstructionsChars,
 			hasWire = wire != null,
@@ -4600,6 +4613,9 @@ private fun ChatWorkbenchDialog(
 	availableToolCount: Int,
 	toolRoundLimit: Int,
 	roleplayActive: Boolean,
+	/** Whether a scene shows its reasoning/tool rows; the scene settings row flips it. */
+	showRoleplayInternals: Boolean,
+	onToggleRoleplayInternals: () -> Unit,
 	workspaceInstructionsPinned: Boolean,
 	workspaceInstructionsChars: Int,
 	hasWire: Boolean,
@@ -4788,6 +4804,17 @@ private fun ChatWorkbenchDialog(
 						detail = stringResource(R.string.scene_settings_detail),
 						enabled = !isStreaming,
 						onClick = onOpenSceneSettings,
+					)
+					ChatWorkbenchRow(
+						title = stringResource(R.string.scene_show_internals),
+						detail = stringResource(
+							if (showRoleplayInternals) {
+								R.string.scene_show_internals_shown
+							} else {
+								R.string.scene_show_internals_hidden
+							},
+						),
+						onClick = onToggleRoleplayInternals,
 					)
 				}
 				if (isContinuous) {
@@ -5435,6 +5462,8 @@ private fun MessageBubble(
 	roleplayName: String = "",
 	/** The scene's page, when it has one; null keeps the neutral transcript. */
 	sceneStage: SceneStage? = null,
+	/** Hide the reply's reasoning and tool rows (a scene's default). */
+	hideInternals: Boolean = false,
 	showRewind: Boolean,
 	turnUsage: UsageUi?,
 	isTurnEnd: Boolean,
@@ -5502,6 +5531,10 @@ private fun MessageBubble(
 	// The row names the tool and summarises what came back, because those are
 	// the two things that decide whether it is worth opening.
 	if (message.isToolResult) {
+		// A scene is the story, not its machinery: tool rows are hidden unless
+		// the reader turned them on in the chat menu. The status page still
+		// shows what the pass concluded.
+		if (hideInternals) return
 		// A scene proposal is the one tool result that is not machinery: it is
 		// an offer with a button. Everything about it is app data -- the card is
 		// rendered from the proposal, and the conversation is created on tap, not
@@ -5707,7 +5740,7 @@ private fun MessageBubble(
 					toolCallCount = calls.size,
 					answerAfterCalls = message.answerAfterCalls,
 				)
-				if (reasoning.isNotBlank() && !message.fromUser) {
+				if (reasoning.isNotBlank() && !message.fromUser && !hideInternals) {
 					CollapsibleSection(
 						summary = stringResource(R.string.chat_thinking),
 						trailing = stringResource(R.string.chat_chars, reasoning.length),
@@ -5724,7 +5757,7 @@ private fun MessageBubble(
 				// eight times would otherwise produce eight headers, and the
 				// question a reader has is "what did it do", not "what did the
 				// fourth call do".
-				if (calls.isNotEmpty()) {
+				if (calls.isNotEmpty() && !hideInternals) {
 					CollapsibleSection(
 						summary = if (calls.size == 1) {
 							stringResource(R.string.chat_used_one_tool)
@@ -7865,6 +7898,9 @@ private fun SceneSettingsDialog(
 				immersive = immersive,
 			),
 		),
+		// Story text and appearance are edited here; the status document belongs
+		// to the status pass and the status page, so it is carried over untouched.
+		state = base.state,
 	)
 	val errors = RoleplayLimits.sceneErrors(scene)
 
@@ -8063,6 +8099,20 @@ private fun SceneSettingsDialog(
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.error,
 			)
+		}
+	}
+}
+
+/** Centres a full-width status HUD on the page's reading column. */
+@Composable
+private fun StatusHudSlot(content: @Composable () -> Unit) {
+	Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+		Box(
+			modifier = Modifier
+				.widthIn(max = Layout.ReadableMeasure)
+				.fillMaxWidth(),
+		) {
+			content()
 		}
 	}
 }

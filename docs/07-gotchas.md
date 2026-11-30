@@ -2365,3 +2365,41 @@ transcript or a broken format:
   model knows the current values; do not strip it from requests. Conversely, a
   user's manual edit in Scene settings is not fed back to the model in this
   version -- the model only learns it if it writes the values again.
+
+### A41. The typed status document is display data with two hidden passes, and nothing may block the turn
+
+`sceneJson.state` (`SceneState`) is richer than A40's strip: typed scene fields,
+people with stable ids/aliases/presence/hidden fields, and pins. The rules that
+keep it from becoming a second prompt, a second turn loop or a broken page:
+
+- **It is display/context data, never story text.** `RoleplayPrompt.renderScene`
+  does not render it; the narrator receives at most a compact wire-only note
+  (`RoleplayState.hotNote` plus `recallNote` for GM-recalled people) appended to
+  the newest user message. The block is labelled app data, is not stored and is
+  not part of the system message, so a state change cannot move the cache
+  prefix. Never inject the document into the system prompt "for continuity".
+- **Closed kinds, authored vocabulary, app rendering.** `text/number/enum/
+  boolean/list` and the caps in `RoleplayStateLimits`; the app draws the HUD and
+  (later) the status page. A stored unknown kind is dropped on read; `rp_validate`
+  reports it. Do not let a model or a user invent a widget/HTML skin.
+- **Values have exactly two writers.** The post-turn state pass (a hidden
+  completion that returns a JSON diff, merged by `applyUpdates`) and the user's
+  eventual status-page edits. The narrator does not call tools and does not
+  write `@@state` for a new-style document; A40's line remains the legacy strip
+  path only.
+- **Both passes fail safe.** A failed/slow/malformed GM recall is an empty
+  list; a failed state pass leaves the last document standing. Nothing about
+  either pass may fail, delay or abort the narrator turn: the GM pass has a 4 s
+  timeout and the state pass runs after the turn gate is released, one per
+  conversation, merging onto the latest document.
+- **A scene hides reasoning and tool rows by default.** `ChatScreen` passes
+  `hideInternals = roleplayActive && !showRoleplayInternals`; the chat menu's
+  **Show thinking and tools** row flips it. The flag is memory-only. A scene's
+  status page/HUD is the intended way to see the outcome, not the tool rows.
+- **The scene-settings save must carry `state` over.** It edits story text and
+  stage, not the status document; dropping it on save silently deletes the HUD
+  and the pins (the same failure A38 records for `stage`).
+- **Rewind does not yet restore state.** S1 keeps the whole document in
+  `sceneJson`; per-message `rpStateJson` snapshots are S2 work in
+  `docs/proposals/rp-state-page.md`. Until then, a rewind leaves the last written
+  values in place -- documented, not accidental.

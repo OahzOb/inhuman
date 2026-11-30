@@ -864,6 +864,9 @@
 	<string name="scene_start">Start scene</string>
 	<string name="scene_settings">Scene settings</string>
 	<string name="scene_settings_detail">World, premise, who you play, narration format.</string>
+	<string name="scene_show_internals">Show thinking and tools</string>
+	<string name="scene_show_internals_shown">On: a scene shows the model\'s reasoning and tool calls.</string>
+	<string name="scene_show_internals_hidden">Off: a scene shows only the story. Tap to reveal the machinery.</string>
 	<string name="scene_save">Save scene</string>
 	<string name="scene_save_intro">Changes apply from the next turn and rebuild one request prefix.</string>
 	<string name="scene_stage_title">Page style</string>

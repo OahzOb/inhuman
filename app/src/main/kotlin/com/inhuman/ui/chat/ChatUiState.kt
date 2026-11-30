@@ -151,6 +151,15 @@ data class ChatUiState(
 	 * in an ordinary conversation, and that one keeps its workspace.
 	 */
 	val isRoleplayScene: Boolean = false,
+	/**
+	 * Whether a scene shows its machinery: reasoning and tool calls.
+	 *
+	 * A scene defaults to the story only -- the reader asked for prose, and a
+	 * status/tool pass is app bookkeeping they did not ask to read. The chat menu
+	 * flips this; memory-only like the composer draft, because it is a reading
+	 * preference for this sitting, not a document.
+	 */
+	val showRoleplayInternals: Boolean = false,
 	/** The workspace switch sheet, non-null only while it is open. */
 	val workspaceSwitch: WorkspaceSwitchUi? = null,
 	val messages: List<ChatMessageUi> = emptyList(),

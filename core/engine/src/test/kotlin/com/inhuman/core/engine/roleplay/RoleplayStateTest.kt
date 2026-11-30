@@ -207,6 +207,24 @@ class RoleplayStateTest {
     }
 
     @Test
+    fun `pinned entries follow pin order and name the person`() {
+        val entries = RoleplayState.pinnedEntries(state)
+
+        assertEquals(
+            listOf(
+                "Time" to "dusk",
+                "The Archivist · bond" to "42",
+            ),
+            entries,
+        )
+        assertEquals(emptyList<Pair<String, String>>(), RoleplayState.pinnedEntries(null))
+        assertEquals(
+            emptyList<Pair<String, String>>(),
+            RoleplayState.pinnedEntries(state.copy(pins = emptyList())),
+        )
+    }
+
+    @Test
     fun `the hot note is present people and the recall note is the rest`() {
         val mixed = state.copy(
             people = state.people + StatePerson(
@@ -260,8 +278,9 @@ class RoleplayStateTest {
         val result = RoleplayValidator.validateScene(RoleplaySpec.exampleScene)
 
         assertTrue(result.issues.joinToString { it.render() }, result.ok)
-        val scene = RoleplayCodec.decodeScene(RoleplaySpec.exampleScene)
-        assertEquals("archivist", scene!!.state!!.people[0].id)
-        assertEquals("dusk", scene.state!!.scene[0].text)
+        val decoded = RoleplayCodec.decodeScene(RoleplaySpec.exampleScene)!!
+        val loaded = decoded.state!!
+        assertEquals("archivist", loaded.people[0].id)
+        assertEquals("dusk", loaded.scene[0].text)
     }
 }

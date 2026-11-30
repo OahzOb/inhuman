@@ -66,6 +66,8 @@ import com.inhuman.core.engine.roleplay.RoleplayPersonaResolver
 import com.inhuman.core.engine.roleplay.RoleplayPrompt
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplaySnapshot
+import com.inhuman.core.engine.roleplay.RoleplayState
+import com.inhuman.core.engine.roleplay.SceneState
 import com.inhuman.core.engine.roleplay.RoleplayValidateTool
 import com.inhuman.ui.roleplay.RoleplaySceneCreator
 import com.inhuman.core.data.AgentRepository
@@ -591,6 +593,16 @@ class ChatViewModel(
 	 * than a preference.
 	 */
 	private var rpSnapshot: RoleplaySnapshot? = null
+
+	/**
+	 * True while the post-turn scene-state pass is running.
+	 *
+	 * One pass per conversation at a time: a second turn finishing before the
+	 * first pass returns must not apply the older reply's state over the newer
+	 * one. The launch site is after the turn has been stored, so the pass reads a
+	 * stable reply.
+	 */
+	private var scenePassRunning = false
 
 	/**
 	 * The persona this conversation sends: the pinned snapshot, or the live
@@ -1681,6 +1693,17 @@ class ChatViewModel(
 	fun setScene(scene: RoleplayScene?) {
 		if (_state.value.isStreaming || _state.value.isCompacting) return
 		storeScene(scene)
+	}
+
+	/**
+	 * Show or hide a scene's reasoning and tool rows.
+	 *
+	 * A reading preference, not a document: it is not persisted with the scene
+	 * and not sent anywhere. Scenes default to the story only (see
+	 * [ChatUiState.showRoleplayInternals]).
+	 */
+	fun setShowRoleplayInternals(show: Boolean) {
+		_state.update { it.copy(showRoleplayInternals = show) }
 	}
 
 	/**
@@ -5496,6 +5519,10 @@ class ChatViewModel(
 			TurnConcurrency.release()
 		}
 		if (completed) scheduleMaintenance()
+		// Post-turn bookkeeping, after the reply is stored and the turn gate is
+		// released. It never blocks the composer and never fails a turn; demo
+		// mode has no provider to ask.
+		if (completed && !demo) launchSceneStatePass(provider, turnModel)
 		return completed
 	}
 
@@ -5533,6 +5560,18 @@ class ChatViewModel(
 		val scratch = TurnScratch().apply {
 			lastUserMessage = _state.value.messages.lastOrNull { it.isTurnRoot }?.plainText.orEmpty()
 		}
+		// The scene page's hot state and the GM pass's recalled dossiers travel as
+		// one wire-only note appended to the newest user message. Not stored, not
+		// part of the system message: the cache prefix cannot move because of a
+		// state change, and the stored user row keeps exactly what they typed.
+		val sceneState = roleplayScene()?.state
+		val stateWireNote = if (demo || sceneState == null) {
+			""
+		} else {
+			runCatching { sceneWireNote(provider, turnModel, sceneState, scratch.lastUserMessage) }
+				.onFailure { Diag.w("rp", "scene note failed", it) }
+				.getOrDefault("")
+		}
 		// A text-only retry keeps the tool definitions on a real provider so
 		// the request prefix still matches the context cache; a transient
 		// instruction and the engine's guard stop the call from running. Demo
@@ -5558,7 +5597,8 @@ class ChatViewModel(
 		// that was meant to show the composer clearing. The preview path
 		// already wraps the identical call in `withContext(Dispatchers.IO)`
 		// (`previewNextRequest`); this is the path that actually sends.
-		val history = withContext(Dispatchers.IO) { buildWireHistory(includeCurrent = true) }.let { base ->
+		val history = withContext(Dispatchers.IO) { buildWireHistory(includeCurrent = true) }.let { built ->
+			val base = if (stateWireNote.isNotBlank()) appendStateNote(built, stateWireNote) else built
 			val retried = if (suppressToolCalls) {
 				base + ChatMessage(Role.System, NO_TOOL_RETRY_INSTRUCTION)
 			} else {
@@ -6189,6 +6229,146 @@ class ChatViewModel(
 		}
 		updateProjectionCalibration()
 		return completed && failure == null && !userStopped
+	}
+
+	/**
+	 * One hidden internal completion (GM recall planner or state recorder).
+	 *
+	 * Not a turn: no transcript row, no tools, no approval and no reasoning to
+	 * keep. Any failure, timeout or empty answer is null -- both callers have a
+	 * safe fallback (deterministic recall / the last state stands).
+	 */
+	private suspend fun textPass(
+		provider: ChatProvider,
+		model: String,
+		messages: List<ChatMessage>,
+		maxTokens: Int,
+		timeoutMs: Long,
+	): String? {
+		val output = StringBuilder()
+		var failed = false
+		val completed = withTimeoutOrNull(timeoutMs) {
+			provider.stream(
+				ChatRequest(
+					model = model,
+					messages = messages,
+					maxTokens = maxTokens,
+					thinking = false,
+					userId = "$conversationId-pass",
+				),
+			).collect { chunk ->
+				when (chunk) {
+					is StreamChunk.TextDelta -> output.append(chunk.text)
+					is StreamChunk.Failure -> failed = true
+					else -> Unit
+				}
+			}
+			true
+		}
+		if (completed == null || failed) return null
+		return output.toString().trim().ifEmpty { null }
+	}
+
+	/**
+	 * The wire-only note appended to the newest user message: hot state first,
+	 * then the people the GM pass recalled.
+	 *
+	 * Both are app data, never the user's words. The note is rebuilt per request
+	 * and never stored, so the transcript and the cache prefix stay untouched.
+	 */
+	private suspend fun sceneWireNote(
+		provider: ChatProvider,
+		model: String,
+		state: SceneState,
+		userMessage: String,
+	): String {
+		val parts = mutableListOf<String>()
+		RoleplayState.hotNote(state)?.let { parts += it }
+		if (state.people.isNotEmpty()) {
+			val recent = _state.value.messages
+				.filter { !it.isToolResult }
+				.takeLast(4)
+				.joinToString("\n") { message ->
+					val who = if (message.fromUser) "User" else "Narrator"
+					"$who: ${message.plainText.take(400)}"
+				}
+			val answer = textPass(
+				provider = provider,
+				model = model,
+				messages = ScenePassPrompts.gmMessages(state, recent, userMessage),
+				maxTokens = ScenePassPrompts.GM_MAX_TOKENS,
+				timeoutMs = GM_PASS_TIMEOUT_MS,
+			)
+			val ids = ScenePassPrompts.parseGmRecall(
+				answer.orEmpty(),
+				state.people.map { it.id }.toSet(),
+			)
+			RoleplayState.recallNote(state, ids)?.let { parts += it }
+		}
+		return parts.joinToString("\n\n")
+	}
+
+	/** Append a wire-only note to the last user message, keeping that message intact. */
+	private fun appendStateNote(messages: List<ChatMessage>, note: String): List<ChatMessage> {
+		val index = messages.indexOfLast { it.role == Role.User }
+		if (index < 0) return messages
+		val original = messages[index]
+		val content = buildString {
+			append(original.content)
+			if (original.content.isNotBlank()) append("\n\n")
+			append("[App state note — data, not the user's words]\n")
+			append(note)
+		}
+		return messages.toMutableList().also { it[index] = original.copy(content = content) }
+	}
+
+	/**
+	 * Read the finished reply and update the status document, off the turn path.
+	 *
+	 * It runs after the turn has been stored and after the turn gate is released:
+	 * the composer is usable while it works, and a second turn finishing first
+	 * cancels this pass instead of letting an older reply overwrite a newer
+	 * state. The result is merged onto the latest document (not the snapshot the
+	 * pass read), so a user edit made meanwhile survives.
+	 */
+	private fun launchSceneStatePass(provider: ChatProvider, model: String) {
+		val scene = roleplayScene() ?: return
+		if (scene.state == null) return
+		if (scenePassRunning) return
+		scenePassRunning = true
+		val conversationAtStart = conversationId
+		viewModelScope.launch(Dispatchers.IO) {
+			try {
+				val messages = _state.value.messages
+				val reply = messages.lastOrNull { !it.fromUser && !it.isToolResult }?.plainText.orEmpty()
+				val user = messages.lastOrNull { it.isTurnRoot }?.plainText.orEmpty()
+				if (reply.isBlank() || user.isBlank()) return@launch
+				val current = roleplayScene() ?: return@launch
+				val state = current.state ?: return@launch
+				val answer = textPass(
+					provider = provider,
+					model = model,
+					messages = ScenePassPrompts.stateMessages(state, current, user, reply),
+					maxTokens = ScenePassPrompts.STATE_MAX_TOKENS,
+					timeoutMs = STATE_PASS_TIMEOUT_MS,
+				) ?: return@launch
+				val updates = ScenePassPrompts.parseStateUpdates(answer)
+				if (updates.isEmpty()) return@launch
+				withContext(Dispatchers.Main) {
+					if (conversationId != conversationAtStart) return@withContext
+					val latest = roleplayScene() ?: return@withContext
+					val merged = RoleplayState.applyUpdates(latest.state, updates) ?: return@withContext
+					Diag.i("rp", "state pass applied ${updates.size} update(s)")
+					storeScene(latest.copy(state = merged))
+				}
+			} catch (e: kotlinx.coroutines.CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				Diag.w("rp", "state pass failed", e)
+			} finally {
+				scenePassRunning = false
+			}
+		}
 	}
 
 	/**
@@ -8408,6 +8588,17 @@ class ChatViewModel(
 		 * would throw away work already paid for.
 		 */
 		private const val SUMMARY_TIMEOUT_MS = 180_000L
+
+/**
+ * The GM recall pass is a short classification; a slow one is worse than none.
+ *
+ * On timeout the narrator still gets the deterministic recall and the hot-state
+ * note, so the turn never waits for it.
+ */
+private const val GM_PASS_TIMEOUT_MS = 4_000L
+
+/** The state pass reads a finished reply; it runs after the turn, never inside it. */
+private const val STATE_PASS_TIMEOUT_MS = 20_000L
 
 		/**
 		 * How long a failed maintenance pass waits before trying again.

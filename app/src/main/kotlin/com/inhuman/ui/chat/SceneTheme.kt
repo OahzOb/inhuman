@@ -255,6 +255,47 @@ private fun panelLabel(field: StagePanelField): String = stringResource(
 )
 
 /**
+ * The status document's HUD: the pinned fields, in author order.
+ *
+ * Same place and chrome as the stage's four-field strip, but the entries come
+ * from `sceneJson.state.pins`, so a scene can pin any authored field -- a scene
+ * field or one person's field -- without a second rendering rule. Empty entries
+ * render nothing (the caller falls back to the stage strip).
+ */
+@Composable
+internal fun SceneStateHud(
+    entries: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    if (entries.isEmpty()) return
+    Column(modifier = modifier.fillMaxWidth()) {
+        Hairline(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            entries.forEach { (label, value) ->
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Eyebrow(text = label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = value.ifBlank { "—" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * The scene's reading face and colours, applied to the app's type scale.
  *
  * Only the face changes: the sizes and line heights are the app's, because they

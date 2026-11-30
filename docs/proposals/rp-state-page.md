@@ -1,8 +1,8 @@
 # 状态文档与状态页（RP State Document & Status Page）
 
-> **状态：S0（引擎状态 schema/校验/格式）已实现 2026-11-30；S1+ 未实现。** 本文记录
-> 调研、产品形态建议、数据与协议方向，以及需要拍板的点（§8）。现有行为以编号文档
-> （`04` / `06` / `07` / `13`）为准。
+> **状态：S0 + S1（部分）已实现 2026-11-30；状态页/快照/编辑（S2–S4）未实现。**
+> 本文记录调研、产品形态建议、数据与协议方向，以及需要拍板的点（§8）。现有行为以
+> 编号文档（`04` / `06` / `07` / `13`）为准。
 >
 > 关联：[rp-stage-authoring.md](rp-stage-authoring.md)（`@@state` v1 与状态条现状）、
 > [cast-run.md](cast-run.md)（那是**多演员模拟**，本文不是它）、
@@ -351,6 +351,15 @@ wire-only 数据。它也让"模型写错后被丢弃"变成可见：下一轮�
 - **S1**（可看）：HUD pins + 人物摘要、**三层里的 GM 召回 pass（默认开、只召回）**、
   回合后的状态整理 pass、C 状态注记、conversations.rpStateJson 存储、每回合快照与
   Rewind 恢复；**RP 默认隐藏思考/工具 + 聊天菜单开关**（显示层与状态一起落）。
+  **已实现（部分，2026-11-30）**：`sceneJson.state` 文档与校验（S0）；
+  `ScenePassPrompts`（GM/状态两个 pass 的提示与解析）；GM pass 在请求前把
+  hot note + 召回档案作为 wire-only 注记追加到最新用户消息；状态 pass 在回合结束后
+  用 JSON diff 更新 `sceneJson.state`（`RoleplayState.applyUpdates`）；`SceneStateHud`
+  画 pins（无文档时回退到 stage strip）；场景默认隐藏思考/工具，聊天菜单
+  **Show thinking and tools** 开关（内存态）；`rp_create_scene` 的 `state` schema 与
+  workshop 提示词；scene 设定保存携带 state。**仍未做**：状态页（S2）、
+  `conversations.rpStateJson`/`messages.rpStateJson` 独立列与每回合快照（Rewind 不恢复
+  状态）、编辑/锁（S3）、cast 档案库与按需召回工具（S4）。
 - **S2**（详情 + 结构）：状态页（手机整页 / 平板侧栏，只读）；状态整理 pass 决定
   present/active/archive；别名命中自动召回与注入预算；用户可在状态页覆盖 active；
   **前置 GM pass（按需触发）用于语义指代/长间隔召回与意图 brief**（§10.7）。
