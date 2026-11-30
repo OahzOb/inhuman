@@ -117,6 +117,10 @@ serif 子集均已完成；自由皮肤编辑器按 §9 拒绝）。
 - 测试：`RoleplayPromptTest` 钉住"有状态条才有指令、只列状态条上的字段"；
   `SceneStateTrailerTest` 钉住拆分、容错、流式半截标记、合并规则与幂等。
 
+> **更丰富的状态**（人物多维信息、单对话多人物、详细状态页、每回合快照）：状态条只是
+> v1；数据模型、HUD/状态页、`@@state` v2 块协议与调研见
+> [rp-state-page.md](rp-state-page.md)。
+
 **P1 工坊提案（已实现，同日）：**
 
 - `rp_create_scene` 的 `scene` 参数新增可选 `stage` 对象：`mood`/`presentation`/
