@@ -92,6 +92,9 @@ serif 子集均已完成；自由皮肤编辑器按 §9 拒绝）。
   浮动「返回 + 更多」始终可见，系统返回手势也可用，因此不会把自己锁在页面里。
 - schema/`rp_format` 同步发布 `panelValues` 与 `immersive`；demo 的场景提案带上
   面板与 immersed 页面，整条链路可离线验证。
+- 工坊的系统提示（`WorkshopPrompt`）明确写出：页面是 `rp_create_scene` 的可选
+  `stage`，字段与取值由 `rp_format` 的 STAGE 节记录、由工具校验，**不要写 HTML/CSS/
+  像素值**，页面只影响显示、不进模型。这样 agent 不必从工具描述里猜出整个设计入口。
 - 测试：engine 增加 panelValues 归一化/长度校验、immersive、描述输出；
   app 增加 `ScreenplayCueTest`、`SceneSkinTest` 的 panelEntries 用例。
 

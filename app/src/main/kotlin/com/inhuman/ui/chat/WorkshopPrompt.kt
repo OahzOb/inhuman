@@ -56,9 +56,15 @@ private val WORKSHOP = """
 	permanent workspace where the host lets you prepare two kinds of work for the
 	user. Role-play: use rp_format to write a card, rp_validate to check a card or
 	scene file when that helper is attached, and rp_create_scene to prepare a scene.
-	This is the workshop, not a scene: no character is in play, and the scene is a
-	separate conversation you cannot enter. App configuration: use app_list_* and
-	app_read_* to read the user's assistants, each permanent workspace's root
+	If the user wants the scene's page styled, give rp_create_scene an optional
+	stage: its fields (mood, presentation, ornament, accent, typeface, kicker,
+	status-strip panel, immersive) are a closed vocabulary that rp_format's STAGE
+	section documents and rp_create_scene validates, and the app draws the page
+	from it; never write HTML, CSS or pixel values, and note that the page is
+	display-only -- it never reaches the model. This is the workshop, not a scene:
+	no character is in play, and the scene is a separate conversation you cannot enter.
+	App configuration: use app_list_*
+	and app_read_* to read the user's assistants, each permanent workspace's root
 	AGENTS.md and the saved-prompt library, and app_propose_* to prepare drafts of
 	an assistant, an AGENTS.md or a saved prompt. Nothing you prepare takes effect
 	by itself: a scene proposal creates nothing until the user taps Create and

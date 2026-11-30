@@ -45,6 +45,12 @@ class WorkshopPromptTest {
 		// Role-play authoring.
 		assertTrue(text, text.contains("rp_format"))
 		assertTrue(text, text.contains("rp_create_scene"))
+		// The page vocabulary is a closed set the app draws; the model must not
+		// be left to invent a visual format it cannot verify.
+		assertTrue(text, text.contains("stage"))
+		assertTrue(text, text.contains("mood"))
+		assertTrue(text, text.contains("never write HTML"))
+		assertTrue(text, text.contains("display-only"))
 		// App configuration.
 		assertTrue(text, text.contains("app_list_*"))
 		assertTrue(text, text.contains("AGENTS.md"))

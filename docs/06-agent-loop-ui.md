@@ -1095,7 +1095,11 @@ for both jobs** the workshop serves: role-play authoring (a card written with
 `rp_format`, checked with `rp_validate` when that helper is attached, and a
 scene prepared with `rp_create_scene`) and app-configuration drafts (the
 `app_*` helpers that read assistants, `AGENTS.md` and the saved-prompt library,
-and prepare a draft). It says that this is the workshop and not a scene, and
+and prepare a draft). It also names the scene-page vocabulary: a styled page is
+an optional `stage` on `rp_create_scene`, its fields are documented by
+`rp_format`'s STAGE section and validated by the tool, and the model must not
+write HTML, CSS or pixel values for it. It says that this is the workshop and
+not a scene, and
 that nothing prepared takes effect by itself — a scene proposal creates nothing
 until the user taps Create and open, a draft only opens an editor prefilled
 until the user saves there, and a saved-prompt proposal is written only when the
