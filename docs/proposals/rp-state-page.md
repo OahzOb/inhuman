@@ -1,8 +1,8 @@
 # 状态文档与状态页（RP State Document & Status Page）
 
-> **状态：提案，未实现（2026-11-30）。** 本文记录调研、产品形态建议、数据与
-> 协议方向，以及需要拍板的点（§8）。**不含**实现计划与验收标准；现有行为以
-> 编号文档（`04` / `06` / `07` / `13`）为准。
+> **状态：S0（引擎状态 schema/校验/格式）已实现 2026-11-30；S1+ 未实现。** 本文记录
+> 调研、产品形态建议、数据与协议方向，以及需要拍板的点（§8）。现有行为以编号文档
+> （`04` / `06` / `07` / `13`）为准。
 >
 > 关联：[rp-stage-authoring.md](rp-stage-authoring.md)（`@@state` v1 与状态条现状）、
 > [cast-run.md](cast-run.md)（那是**多演员模拟**，本文不是它）、
@@ -344,7 +344,10 @@ wire-only 数据。它也让"模型写错后被丢弃"变成可见：下一轮�
 ## 7. 分期（建议）
 
 - **S0**（纯引擎 + 文档）：状态 schema、字段种类、校验、`rp_format`/`rp_validate`
-  的 STATE 一节。agent 可以先写状态定义，但 app 还不显示。
+  的 STATE 一节。agent 可以先写状态定义，但 app 还不显示。**已实现 2026-11-30：
+  `RoleplayState`（`sceneJson.state`，Kind/limits/normalize/validate/describe/
+  hotNote）、codec 宽容读取、validator 报告、`roleplay-files/2` 的 STATE 一节与
+  示例；`RoleplayStateTest` 13 个用例。**
 - **S1**（可看）：HUD pins + 人物摘要、**三层里的 GM 召回 pass（默认开、只召回）**、
   回合后的状态整理 pass、C 状态注记、conversations.rpStateJson 存储、每回合快照与
   Rewind 恢复；**RP 默认隐藏思考/工具 + 聊天菜单开关**（显示层与状态一起落）。

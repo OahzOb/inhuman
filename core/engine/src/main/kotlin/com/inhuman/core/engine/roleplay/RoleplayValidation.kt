@@ -123,8 +123,8 @@ object RoleplayValidator {
 		if (!scene.hasSetting) {
 			issues += Issue(
 				"",
-				"no story text is set; the prompt has no scene block (a stage alone is " +
-					"appearance only)",
+				"no story text is set; the prompt has no scene block (a stage or a status " +
+					"document alone is not story setting)",
 				warning = true,
 			)
 		}
@@ -132,6 +132,7 @@ object RoleplayValidator {
 			issues += Issue(fieldName(error.field), lengthProblem(error))
 		}
 		scene.stage?.let { issues += RoleplayStage.validate(it) }
+		scene.state?.let { issues += RoleplayState.validate(it) }
 		return Result(Kind.Scene, issues, sceneSummary(scene))
 	}
 
@@ -254,6 +255,9 @@ object RoleplayValidator {
 		append(if (set.isEmpty()) "no fields set" else "fields set: ${set.size} (${set.joinToString(", ")})")
 		scene.stage?.let { stage ->
 			append("; ").append(RoleplayStage.describe(stage))
+		}
+		scene.state?.let { state ->
+			append("; ").append(RoleplayState.describe(state))
 		}
 	}
 

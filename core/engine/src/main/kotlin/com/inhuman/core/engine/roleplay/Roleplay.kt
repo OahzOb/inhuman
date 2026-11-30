@@ -96,13 +96,21 @@ data class RoleplayScene(
 	 * prefix, and it adds no capability. See [RoleplayStage].
 	 */
 	val stage: SceneStage? = null,
+	/**
+	 * The typed status document: scene fields, people and HUD pins.
+	 *
+	 * Also display/context data, not story text: the narrator request receives
+	 * only a compact wire-only note, never the stored document. Null means no
+	 * status page is configured. See [SceneState].
+	 */
+	val state: SceneState? = null,
 ) {
 	/**
 	 * True when any story text is set.
 	 *
-	 * The stage is appearance, not setting: a scene with a stage and no text is
-	 * still "no scene block" for the prompt, which is why the renderer asks this
-	 * rather than [isBlank].
+	 * The stage is appearance and the state is status data, not setting: a scene
+	 * with either and no text is still "no scene block" for the prompt, which is
+	 * why the renderer asks this rather than [isBlank].
 	 */
 	val hasSetting: Boolean
 		get() = world.isNotBlank() || premise.isNotBlank() || userPersona.isNotBlank() ||
@@ -110,7 +118,7 @@ data class RoleplayScene(
 
 	/** True when nothing at all is set, i.e. the scene is not worth storing. */
 	val isBlank: Boolean
-		get() = !hasSetting && stage == null
+		get() = !hasSetting && stage == null && state == null
 }
 
 /**
@@ -191,12 +199,17 @@ object RoleplayCodec {
 		// A stored stage is read leniently: an unknown value from a newer release
 		// falls back to the default rather than making the scene unreadable. The
 		// authoring path validates strictly before writing (RoleplayStage.validate).
-		return scene.copy(stage = RoleplayStage.normalize(scene.stage))
-			.takeUnless { it.isBlank }
+		return scene.copy(
+			stage = RoleplayStage.normalize(scene.stage),
+			state = RoleplayState.normalize(scene.state),
+		).takeUnless { it.isBlank }
 	}
 
 	fun encodeScene(scene: RoleplayScene): String {
-		val canonical = scene.copy(stage = RoleplayStage.normalize(scene.stage))
+		val canonical = scene.copy(
+			stage = RoleplayStage.normalize(scene.stage),
+			state = RoleplayState.normalize(scene.state),
+		)
 		return if (canonical.isBlank) "" else json.encodeToString(RoleplayScene.serializer(), canonical)
 	}
 

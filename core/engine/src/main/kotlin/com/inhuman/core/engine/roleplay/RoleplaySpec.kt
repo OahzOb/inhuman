@@ -115,6 +115,12 @@ object RoleplaySpec {
 				"See STAGE below for the object's fields",
 			shape = "object, optional",
 		),
+		Field(
+			"state",
+			"optional typed status document (scene fields, people, HUD pins; " +
+				"display/context only, never sent to the model). See STATE below",
+			shape = "object, optional",
+		),
 	)
 
 	val exampleCard: String = """
@@ -146,6 +152,22 @@ object RoleplaySpec {
 		    "accent": "cinnabar",
 		    "kicker": "The floating archive · dusk",
 		    "panel": ["time", "place"]
+		  },
+		  "state": {
+		    "scene": [
+		      {"id": "time", "label": "Time", "kind": "text", "text": "dusk", "pin": true},
+		      {"id": "place", "label": "Place", "kind": "text", "text": "The floating archive", "pin": true}
+		    ],
+		    "people": [
+		      {
+		        "id": "archivist", "name": "The Archivist", "present": true,
+		        "fields": [
+		          {"id": "bond", "label": "Bond", "kind": "number", "number": 20, "min": 0, "max": 100, "pin": true},
+		          {"id": "mood", "label": "Mood", "kind": "text", "text": "wary"}
+		        ]
+		      }
+		    ],
+		    "pins": ["scene.time", "people.archivist.bond"]
 		  }
 		}
 	""".trimIndent()
@@ -184,6 +206,8 @@ object RoleplaySpec {
 		appendLine("  total scene text: ≤ ${RoleplayLimits.MAX_SCENE_CHARS} characters")
 		appendLine()
 		appendStage()
+		appendLine()
+		appendState()
 		appendLine()
 		appendLine("RULES")
 		appendLine(
@@ -284,6 +308,59 @@ object RoleplaySpec {
 		appendLine(
 			"An unknown stage value falls back to the default when an existing scene is " +
 				"opened; rp_validate reports it so the file can be fixed.",
+		)
+	}
+
+	/**
+	 * The STATE subsection.
+	 *
+	 * The kinds and every limit are interpolated from the engine's own constants,
+	 * so the published vocabulary cannot drift from what the validator accepts.
+	 */
+	private fun StringBuilder.appendState() {
+		appendLine("STATE — optional \"state\" object inside scene.json (status page data)")
+		appendLine(
+			"The state document is what the conversation page's status strip/HUD and the " +
+				"detailed status page show: typed fields for the scene and for the people in " +
+				"it. It is display/context data, not story text: the narrator receives only a " +
+				"compact wire-only note, never this object, and changing it does not change " +
+				"the system prompt. Omit it for a scene with no status page.",
+		)
+		appendLine(
+			"  - scene (array of field objects, at most " +
+				"${RoleplayStateLimits.MAX_SCENE_FIELDS}): e.g. time, place, weather",
+		)
+		appendLine(
+			"  - people (array of person objects, at most " +
+				"${RoleplayStateLimits.MAX_PEOPLE}): each has id (slug), name, aliases " +
+				"(≤${RoleplayStateLimits.MAX_ALIASES}), present (boolean) and fields " +
+				"(≤${RoleplayStateLimits.MAX_FIELDS_PER_PERSON})",
+		)
+		appendLine(
+			"  - pins (array of field paths, at most ${RoleplayStateLimits.MAX_PINS}): " +
+				"what the HUD shows, e.g. \"scene.time\", \"people.archivist.bond\"",
+		)
+		appendLine("  A field object:")
+		appendLine(
+			"    - id (slug: lower-case letters/digits/underscore/hyphen, " +
+				"≤${RoleplayStateLimits.ID_MAX}) and label (≤${RoleplayStateLimits.LABEL_MAX} " +
+				"characters, authored)",
+		)
+		appendLine(
+			"    - kind (one of ${StateValueKind.entries.joinToString(" | ") { it.id }}): " +
+				"text (≤${RoleplayStateLimits.TEXT_MAX} characters), number (min/max optional), " +
+				"enum (options, ≤${RoleplayStateLimits.MAX_OPTIONS}), boolean, list " +
+				"(≤${RoleplayStateLimits.MAX_ITEMS} items, each ≤" +
+				"${RoleplayStateLimits.ITEM_MAX} characters)",
+		)
+		appendLine(
+			"    - the matching value slot: text, number, option, flag or items; plus " +
+				"pin (show on the HUD) and hidden (omit from the HUD and the narrator note)",
+		)
+		appendLine(
+			"An unknown kind is dropped when an existing scene is opened; rp_validate " +
+				"reports it so the file can be fixed. The value is maintained by the app's " +
+				"status pass/user edits, not by the narrator's own reply.",
 		)
 	}
 }
