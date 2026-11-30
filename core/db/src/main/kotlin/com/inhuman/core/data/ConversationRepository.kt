@@ -1357,6 +1357,15 @@ class ConversationRepository(
 		db.messages().setChangedFiles(messageId, json)
 
 	/**
+	 * Record the status document after this turn on the message row.
+	 *
+	 * Display/context data only: no request reads it, and it must not bump a
+	 * conversation's `updatedAt` or change the transcript.
+	 */
+	suspend fun setMessageRpState(messageId: String, json: String?) =
+		db.messages().setRpState(messageId, json)
+
+	/**
 	 * Record that a reply changed the workspace.
 	 *
 	 * Called after its tools have run, which is after the row was written --

@@ -349,6 +349,9 @@ object RoleplayState {
         return "Recalled people (app data, not the user's words):\n" + lines.joinToString("\n")
     }
 
+    /** The kind a stored field declares, or null for an unknown one. */
+    fun kindOf(field: StateField): StateValueKind? = StateValueKind.fromOrNull(field.kind)
+
     /**
      * The HUD's entries: the pinned fields, in pin order, as label/value pairs.
      *

@@ -625,9 +625,15 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   and tool rows by default**; the chat menu's **Show thinking and tools** row
   (`ChatUiState.showRoleplayInternals`, memory-only) is the only way back,
   because the story is what a scene is for. The scene-settings save carries
-  `state` over untouched. S1 keeps the whole document in `sceneJson` and **Rewind
-  does not restore it yet**; per-message `rpStateJson` snapshots are S2 (see
-  `docs/proposals/rp-state-page.md`, `docs/07-gotchas.md` A41). Never turn
+  `state` over untouched. The whole document also has a **read-only status
+  page** (`SceneStatusPage`): full screen on a phone, a capped right pane on a
+  wide window, opened from the HUD or the chat menu; number fields get a bar,
+  enums a tag, hidden fields a collapsed private section. Every turn snapshots
+  the document onto its rows (`messages.rpStateJson`, schema v33): the user row
+  before the turn, the assistant row after the state pass, and `rollbackTo` /
+  `selectBranch` restore the matching snapshot so the page never describes a turn
+  that is no longer on screen. Editing/locking are S3 and the cast library is S4
+  (see `docs/proposals/rp-state-page.md`, `docs/07-gotchas.md` A41). Never turn
   role-play into a second turn loop or give the narrator a state tool.
 - **An imported character card is untrusted text, never a runtime.**
   `RoleplayCardImport` (`core/engine/.../roleplay/RoleplayCardImport.kt`) reads

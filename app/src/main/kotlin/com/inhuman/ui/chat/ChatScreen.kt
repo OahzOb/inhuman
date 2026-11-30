@@ -736,6 +736,7 @@ fun ChatScreen(
 	val isRoleplayScene by fieldOf(viewModel.state, false) { it.isRoleplayScene }
 	val workspaceSwitch by fieldOf(viewModel.state, null as WorkspaceSwitchUi?) { it.workspaceSwitch }
 	var showChatMenu by remember { mutableStateOf(false) }
+	var showStatusPage by remember { mutableStateOf(false) }
 	var showGenerateImage by remember { mutableStateOf(false) }
 	var showDecision by remember { mutableStateOf(false) }
 	// The reply that the speech dialog was opened for. Null means closed; an
@@ -2129,10 +2130,16 @@ fun ChatScreen(
 			}
 			when {
 				stateEntries.isNotEmpty() && sceneSkin != null -> {
-					SceneTheme(sceneSkin) { StatusHudSlot { SceneStateHud(stateEntries) } }
+					SceneTheme(sceneSkin) {
+						StatusHudSlot {
+							SceneStateHud(stateEntries, onClick = { showStatusPage = true })
+						}
+					}
 				}
 				stateEntries.isNotEmpty() -> {
-					StatusHudSlot { SceneStateHud(stateEntries) }
+					StatusHudSlot {
+						SceneStateHud(stateEntries, onClick = { showStatusPage = true })
+					}
 				}
 				sceneSkin != null && sceneSkin.panelEntries.isNotEmpty() -> {
 					SceneTheme(sceneSkin) {
@@ -2417,6 +2424,17 @@ fun ChatScreen(
 		)
 	}
 
+	if (showStatusPage) {
+		val statusState = roleplayScene?.state
+		if (statusState != null) {
+			SceneStatusPage(
+				state = statusState,
+				skin = sceneSkin,
+				onDismiss = { showStatusPage = false },
+			)
+		}
+	}
+
 	if (showChatMenu) {
 		val showInternals by fieldOf(viewModel.state, false) { it.showRoleplayInternals }
 		ChatWorkbenchDialog(
@@ -2438,6 +2456,11 @@ fun ChatScreen(
 			showRoleplayInternals = showInternals,
 			onToggleRoleplayInternals = {
 				viewModel.setShowRoleplayInternals(!showInternals)
+			},
+			roleplayHasState = roleplayScene?.state != null,
+			onOpenStatusPage = {
+				showStatusPage = true
+				showChatMenu = false
 			},
 			workspaceInstructionsPinned = workspaceInstructionsPinned,
 			workspaceInstructionsChars = workspaceInstructionsChars,
@@ -4616,6 +4639,9 @@ private fun ChatWorkbenchDialog(
 	/** Whether a scene shows its reasoning/tool rows; the scene settings row flips it. */
 	showRoleplayInternals: Boolean,
 	onToggleRoleplayInternals: () -> Unit,
+	/** True when the scene has a typed status document to show in detail. */
+	roleplayHasState: Boolean,
+	onOpenStatusPage: () -> Unit,
 	workspaceInstructionsPinned: Boolean,
 	workspaceInstructionsChars: Int,
 	hasWire: Boolean,
@@ -4816,6 +4842,13 @@ private fun ChatWorkbenchDialog(
 						),
 						onClick = onToggleRoleplayInternals,
 					)
+					if (roleplayHasState) {
+						ChatWorkbenchRow(
+							title = stringResource(R.string.scene_status_page),
+							detail = stringResource(R.string.scene_status_page_detail),
+							onClick = onOpenStatusPage,
+						)
+					}
 				}
 				if (isContinuous) {
 					ChatWorkbenchRow(

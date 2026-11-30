@@ -505,6 +505,16 @@ interface MessageDao {
 	suspend fun setChangedFiles(id: String, json: String?)
 
 	/**
+	 * Record the role-play status document after a turn.
+	 *
+	 * A snapshot, not the canonical state: the scene holds the current document
+	 * and this is what lets a rewind or a branch switch restore the page to the
+	 * state of the turn that remains. No transcript or `updatedAt` change.
+	 */
+	@Query("UPDATE messages SET rpStateJson = :json WHERE id = :id")
+	suspend fun setRpState(id: String, json: String?)
+
+	/**
 	 * Mark a message as having changed the workspace.
 	 *
 	 * Its own statement because the fact is only known *after* the row is
@@ -783,12 +793,14 @@ interface SavedPromptDao {
 	// role-play cards and scenes, again for the per-conversation URL
 	// download acknowledgement, again for the workspace kind that marks the
 	// built-in role-play workshop, and again for merging the two built-in
-	// workshops into one, again for the rehearsal trial budget, and again for the assistant-level rehearsal model list. Room refuses to open a database whose schema
+	// workshops into one, again for the rehearsal trial budget, again for the
+	// assistant-level rehearsal model list, and again for the per-message
+	// role-play status snapshot. Room refuses to open a database whose schema
 	// hash does not match rather than guessing, which is how each was caught:
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 32,
+	version = 33,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -807,7 +819,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 32
+		const val VERSION = 33
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1520,6 +1532,19 @@ abstract class InhumanDatabase : RoomDatabase() {
 			}
 		}
 		/**
+		 * The role-play status snapshot, per message.
+		 *
+		 * Additive and nullable: an upgraded transcript has no status page, and
+		 * a null snapshot means "no state recorded for this row", not "empty
+		 * state". Display/context data only; never part of a request.
+		 */
+		val MIGRATION_32_33 = object : Migration(32, 33) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE messages ADD COLUMN rpStateJson TEXT")
+			}
+		}
+
+		/**
 		 * Every migration, in order.
 		 *
 		 * A builder must not copy this list. `:core:data` uses
@@ -1559,6 +1584,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_29_30,
 			MIGRATION_30_31,
 			MIGRATION_31_32,
+			MIGRATION_32_33,
 		)
 
 		/**

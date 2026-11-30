@@ -680,9 +680,7 @@ configured), and the whole document is the basis for the status page the
 proposal calls S2.
 
 The values are maintained by two hidden passes around the narrator turn, through
-`ScenePassPrompts`:
-
-- **GM recall (before the request).** A short JSON-classification call reads the
+`ScenePassPrompts`:- **GM recall (before the request).** A short JSON-classification call reads the
   user's message, the last few rows and the cast index and returns at most four
   ids. `RoleplayState.recallNote` turns those into dossiers; the hot state is
   `RoleplayState.hotNote`. Both are appended to **the newest user message only**
@@ -705,6 +703,20 @@ rows are painted only when the reader turns on the chat menu row **Show thinking
 and tools** (`ChatUiState.showRoleplayInternals`, memory-only); the story is what
 a scene is for. The scene-settings save carries an unedited `state` over, so
 saving the story text cannot delete a status document designed elsewhere.
+
+**The detailed status page** (`SceneStatusPage`) shows the whole document rather
+than the pins: scene fields, then one card per person with a presence tag, a bar
+for number fields, a tag for enum fields and a collapsed **私有信息** section for
+hidden fields. It opens from a tap on the HUD or the chat menu's **状态页** row.
+Its shape follows the window: full screen on a phone, a capped right-hand pane
+over the transcript on a wide window, with the same renderers in both. It is
+read-only in this version -- editing and locking are S3 in the proposal. The
+values come from `sceneJson.state`, and **every turn snapshots the document onto
+its rows** (`messages.rpStateJson`, schema v33): the user row before the turn, the
+assistant row after the state pass. A rewind restores the target user row's
+snapshot and a branch switch restores the active path's newest one, so the page
+never describes a turn that is no longer on screen. A missing snapshot is "no
+state recorded", not an empty document.
 
 ## The chat screen
 

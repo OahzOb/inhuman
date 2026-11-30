@@ -791,6 +791,18 @@ data class MessageEntity(
 	val changedFilesJson: String? = null,
 
 	/**
+	 * The role-play status document's values after this turn, as JSON.
+	 *
+	 * A per-row snapshot rather than a mutable conversation-level copy, because
+	 * Rewind and branch switching are row operations: deleting a turn must put
+	 * the status page back to what it said before that turn, and switching a
+	 * branch must show the state that branch ended in. Nullable: an ordinary
+	 * chat has no status page, and rows written before schema v33 predate the
+	 * column. Display/context data only, never part of a request.
+	 */
+	val rpStateJson: String? = null,
+
+	/**
 	 * Images attached to this message, as a JSON array of
 	 * `{"path": ..., "mime": ...}`.
 	 *

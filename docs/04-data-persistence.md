@@ -20,10 +20,10 @@ The app installs `InhumanDatabase.MIGRATIONS` and
 `Context` builder. The callback seeds the DeepSeek provider and the default
 assistant on create, so an install does not start from an empty schema.
 
-## The schema, version 32
+## The schema, version 33
 
 `InhumanDatabase` (`core/db/src/main/kotlin/com/inhuman/core/data/db/InhumanDatabase.kt`):
-`version = 32`, `exportSchema = true`, database file `inhuman.db`. Schemas are
+`version = 33`, `exportSchema = true`, database file `inhuman.db`. Schemas are
 exported to `core/db/schemas/` by KSP — configured in `core/db/build.gradle`
 with the reason stated: without it the schemas exist only inside the build
 directory and are lost on clean, which makes a missed migration impossible to
@@ -206,6 +206,18 @@ created from a workspace folder stores the card file's JSON **verbatim** and
 uses the card's optional `name` (then the chosen assistant's name, then the
 folder name) as the display name. Prompt content, not capability: no tool or
 approval reads the column.
+
+### `messages.rpStateJson` — added in 32→33
+
+The role-play status document (see `docs/proposals/rp-state-page.md`) after one
+turn, as JSON (`SceneState`). A **per-row snapshot**, because Rewind and branch
+switching are row operations: the turn's user row carries the document as it
+stood *before* the turn, and the assistant row carries it after the state pass, so
+deleting a turn or switching a branch can put the status page back to the state
+that path ended in. Nullable: an ordinary chat has no status page, and a row
+written before v33 predates the column. Display/context data only -- no request
+reads it and it does not change the transcript; `Rewind` and
+`selectBranch` restore the scene from it.
 
 ### `workspaces.kind` — added in 27→28, values rewritten in 28→29
 

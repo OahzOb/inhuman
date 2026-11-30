@@ -4115,6 +4115,9 @@ class ChatViewModel(
 		viewModelScope.launch {
 			repository.selectBranch(parentId, childId)
 			reload()
+			// The active path now ends somewhere else; the page must show that
+			// branch's state, not the one the previous branch left on screen.
+			applyLatestSceneStateSnapshot()
 		}
 	}
 
@@ -4204,6 +4207,9 @@ class ChatViewModel(
 				return@launch
 			}
 			repository.deleteTurnSnapshot(conversationId, target.id)
+			// The target user row snapshotted the document as it stood before
+			// this turn; that is exactly where the page has to return.
+			applySceneStateSnapshot(target.rpStateJson)
 			_state.update {
 				it.copy(
 					input = target.plainText,
@@ -5519,6 +5525,9 @@ class ChatViewModel(
 			TurnConcurrency.release()
 		}
 		if (completed) scheduleMaintenance()
+		// The assistant row carries the state *after* this turn as a baseline;
+		// the pass below overwrites it with the merged document when it lands.
+		if (completed) snapshotSceneStateOnLatestAssistant()
 		// Post-turn bookkeeping, after the reply is stored and the turn gate is
 		// released. It never blocks the composer and never fails a turn; demo
 		// mode has no provider to ask.
@@ -5559,6 +5568,13 @@ class ChatViewModel(
 		// would bill it twice and could truncate it.
 		val scratch = TurnScratch().apply {
 			lastUserMessage = _state.value.messages.lastOrNull { it.isTurnRoot }?.plainText.orEmpty()
+		}
+		// The turn's user row carries the state as it stood *before* the turn, so
+		// a rewind can put the status page back there. Written before any tool or
+		// state pass can change the document; a replay of an old conversation
+		// simply has no snapshots.
+		_state.value.messages.lastOrNull { it.isTurnRoot }?.let { row ->
+			snapshotSceneStateOn(row.id)
 		}
 		// The scene page's hot state and the GM pass's recalled dossiers travel as
 		// one wire-only note appended to the newest user message. Not stored, not
@@ -6323,6 +6339,39 @@ class ChatViewModel(
 	}
 
 	/**
+	 * Record the current status document on a message row.
+	 *
+	 * Display/context data only: a failure is diagnostics, not a turn failure.
+	 * Called with the user row before a turn and the assistant row after it, so
+	 * both ends of a turn are addressable by a rewind or a branch switch.
+	 */
+	private suspend fun snapshotSceneStateOn(messageId: String) {
+		val state = roleplayScene()?.state ?: return
+		runCatching {
+			repository.setMessageRpState(messageId, RoleplayCodec.encodeState(state))
+		}.onFailure { Diag.w("roleplay", "state snapshot write failed", it) }
+	}
+
+	/** The baseline snapshot on the reply that just finished; the pass may replace it. */
+	private suspend fun snapshotSceneStateOnLatestAssistant() {
+		val row = _state.value.messages.lastOrNull { !it.fromUser && !it.isToolResult } ?: return
+		snapshotSceneStateOn(row.id)
+	}
+
+	/** Put the page back on a stored snapshot (rewind/branch); no-op when absent. */
+	private fun applySceneStateSnapshot(raw: String?) {
+		val snapshot = RoleplayCodec.decodeState(raw) ?: return
+		val scene = roleplayScene() ?: return
+		storeScene(scene.copy(state = snapshot))
+	}
+
+	/** After a branch switch, the active path's newest snapshot is the truth. */
+	private fun applyLatestSceneStateSnapshot() {
+		val raw = _state.value.messages.lastOrNull { it.rpStateJson != null }?.rpStateJson
+		applySceneStateSnapshot(raw)
+	}
+
+	/**
 	 * Read the finished reply and update the status document, off the turn path.
 	 *
 	 * It runs after the turn has been stored and after the turn gate is released:
@@ -6337,6 +6386,11 @@ class ChatViewModel(
 		if (scenePassRunning) return
 		scenePassRunning = true
 		val conversationAtStart = conversationId
+		// The row whose snapshot this pass owns. Captured now: the reply is
+		// stored and no later turn can start before this coroutine reads it.
+		val assistantAtStart = _state.value.messages
+			.lastOrNull { !it.fromUser && !it.isToolResult }
+			?.id
 		viewModelScope.launch(Dispatchers.IO) {
 			try {
 				val messages = _state.value.messages
@@ -6360,6 +6414,15 @@ class ChatViewModel(
 					val merged = RoleplayState.applyUpdates(latest.state, updates) ?: return@withContext
 					Diag.i("rp", "state pass applied ${updates.size} update(s)")
 					storeScene(latest.copy(state = merged))
+					// The page and the row must agree: a rewind/branch restore
+					// reads this snapshot, not the scene's mutable copy.
+					assistantAtStart?.let { id ->
+						runCatching {
+							repository.setMessageRpState(id, RoleplayCodec.encodeState(merged))
+						}.onFailure {
+							Diag.w("roleplay", "state snapshot write failed", it)
+						}
+					}
 				}
 			} catch (e: kotlinx.coroutines.CancellationException) {
 				throw e
@@ -8866,6 +8929,7 @@ private fun MessageEntity.toUi(
 		reasoningText = reasoning.orEmpty(),
 		reasoningSignature = reasoningSignature,
 		providerState = providerState,
+		rpStateJson = rpStateJson,
 		// Present only while this reply is the one arriving; see replyDeltas.
 		deltas = deltas,
 		finishReason = finishReason,

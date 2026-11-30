@@ -1,8 +1,9 @@
 # 状态文档与状态页（RP State Document & Status Page）
 
-> **状态：S0 + S1（部分）已实现 2026-11-30；状态页/快照/编辑（S2–S4）未实现。**
-> 本文记录调研、产品形态建议、数据与协议方向，以及需要拍板的点（§8）。现有行为以
-> 编号文档（`04` / `06` / `07` / `13`）为准。
+> **状态：S0 + S1 + S2（部分）已实现 2026-11-30；编辑/锁（S3）、档案库（S4）未实现。**
+> 状态页为只读；每回合快照已落库（`messages.rpStateJson`，schema v33），Rewind 与
+> 分支切换会恢复对应快照。本文记录调研、产品形态建议、数据与协议方向，以及需要拍板
+> 的点（§8）。现有行为以编号文档（`04` / `06` / `07` / `13`）为准。
 >
 > 关联：[rp-stage-authoring.md](rp-stage-authoring.md)（`@@state` v1 与状态条现状）、
 > [cast-run.md](cast-run.md)（那是**多演员模拟**，本文不是它）、
@@ -357,12 +358,19 @@ wire-only 数据。它也让"模型写错后被丢弃"变成可见：下一轮�
   用 JSON diff 更新 `sceneJson.state`（`RoleplayState.applyUpdates`）；`SceneStateHud`
   画 pins（无文档时回退到 stage strip）；场景默认隐藏思考/工具，聊天菜单
   **Show thinking and tools** 开关（内存态）；`rp_create_scene` 的 `state` schema 与
-  workshop 提示词；scene 设定保存携带 state。**仍未做**：状态页（S2）、
-  `conversations.rpStateJson`/`messages.rpStateJson` 独立列与每回合快照（Rewind 不恢复
-  状态）、编辑/锁（S3）、cast 档案库与按需召回工具（S4）。
-- **S2**（详情 + 结构）：状态页（手机整页 / 平板侧栏，只读）；状态整理 pass 决定
+  workshop 提示词；scene 设定保存携带 state。**仍未做**：`conversations.rpStateJson`
+  独立列（当前值和场景定义仍同在 `sceneJson.state`，快照在 `messages.rpStateJson`）、
+  编辑/锁（S3）、cast 档案库与按需召回工具（S4）。
+- **S2**（详情 + 快照）：状态页（手机整页 / 平板侧栏，只读）；状态整理 pass 决定
   present/active/archive；别名命中自动召回与注入预算；用户可在状态页覆盖 active；
   **前置 GM pass（按需触发）用于语义指代/长间隔召回与意图 brief**（§10.7）。
+  **已实现（部分，2026-11-30）**：`SceneStatusPage` 只读页（手机整屏 / 宽窗口右侧
+  固定宽度侧栏，同一套字段渲染；数字进度条、枚举标签、布尔、列表、私有字段折叠）；
+  HUD 可点开，聊天菜单有“状态页”入口；每回合把文档快照写到行上
+  （`messages.rpStateJson`，schema v33，迁移 `MIGRATION_32_33`）：用户行是回合前、
+  助手行是状态 pass 之后，`rollbackTo` 恢复目标用户行的快照、`selectBranch` 恢复活动
+  路径最新快照。**仍未做**：状态页编辑/锁（S3）、active/archive 的显式 UI 控制与
+  状态 pass 的归档决策、GM 语义召回的评测数据。
 - **S3**（可控）：编辑模式、锁字段、`private` 字段、用户覆盖 active。
 - **S4**（可选）：新增人物自动建档、人物合并、状态历史/关系曲线、
   用户手改后的提示同步、规模大时的本地 embedding；如届时要"叙事模型直接查询/操作

@@ -274,6 +274,19 @@ class RoleplayStateTest {
     }
 
     @Test
+    fun `the state codec round-trips a snapshot`() {
+        val encoded = RoleplayCodec.encodeState(state)
+        val decoded = RoleplayCodec.decodeState(encoded)!!
+
+        assertEquals("dusk", decoded.scene[0].text)
+        assertEquals("archivist", decoded.people[0].id)
+        assertEquals(listOf("scene.time", "people.archivist.bond"), decoded.pins)
+        assertEquals("", RoleplayCodec.encodeState(null))
+        assertNull(RoleplayCodec.decodeState(""))
+        assertNull(RoleplayCodec.decodeState("not json"))
+    }
+
+    @Test
     fun `a validated example scene decodes with its state`() {
         val result = RoleplayValidator.validateScene(RoleplaySpec.exampleScene)
 

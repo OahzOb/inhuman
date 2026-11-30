@@ -555,6 +555,14 @@ data class ChatMessageUi(
 	val reasoningSignature: String? = null,
 	/** OpenAI Responses input items to replay, as opaque JSON. */
 	val providerState: String? = null,
+	/**
+	 * The role-play status document after this row, when one was recorded.
+	 *
+	 * Rewind restores the state of the turn that remains and a branch switch
+	 * shows the state its path ended in; the row is the snapshot's address.
+	 * Display/context data only, never part of a request.
+	 */
+	val rpStateJson: String? = null,
 	val isStreaming: Boolean = false,
 	/**
 	 * The deltas this reply is still arriving in, or null once it is complete.

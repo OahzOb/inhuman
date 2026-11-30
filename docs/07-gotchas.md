@@ -2399,7 +2399,18 @@ keep it from becoming a second prompt, a second turn loop or a broken page:
 - **The scene-settings save must carry `state` over.** It edits story text and
   stage, not the status document; dropping it on save silently deletes the HUD
   and the pins (the same failure A38 records for `stage`).
-- **Rewind does not yet restore state.** S1 keeps the whole document in
-  `sceneJson`; per-message `rpStateJson` snapshots are S2 work in
-  `docs/proposals/rp-state-page.md`. Until then, a rewind leaves the last written
-  values in place -- documented, not accidental.
+- **State snapshots follow the row, not the conversation.** The whole document
+  still lives in `sceneJson.state` as the current copy, but every turn's user row
+  snapshots it *before* the turn and the assistant row snapshots it after the
+  state pass (`messages.rpStateJson`, schema v33). `rollbackTo` restores the
+  target user row's snapshot and `selectBranch` restores the active path's newest
+  one; without both, a rewind or a branch switch leaves the page describing a
+  turn that is no longer on screen. A missing snapshot means "no state recorded",
+  which is different from an empty document -- do not decode `""` as a state.
+- **The status page is read-only and window-shaped.** `SceneStatusPage` opens
+  full-screen on a phone and as a capped right pane on a wide window; both forms
+  read the same document through the same `StatusFieldRow`, so a field cannot
+  look different in the two. It is opened from the HUD (the pins are tappable) or
+  the chat menu's **状态页** row, and it is a reader, not a writer: editing and
+  locking are a later phase. Values are the state pass's output; do not add a
+  second painter for the same field kinds.

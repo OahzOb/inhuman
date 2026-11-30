@@ -1,6 +1,7 @@
 package com.inhuman.ui.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -266,9 +267,14 @@ private fun panelLabel(field: StagePanelField): String = stringResource(
 internal fun SceneStateHud(
     entries: List<Pair<String, String>>,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     if (entries.isEmpty()) return
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = onClick != null) { onClick?.invoke() },
+    ) {
         Hairline(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
             modifier = Modifier

@@ -214,6 +214,26 @@ object RoleplayCodec {
 	}
 
 	/**
+	 * The status document alone, for per-message snapshots.
+	 *
+	 * Empty for "no state"; a snapshot is decoded leniently by [decodeState] for
+	 * the same reason a stored scene is: an unknown kind from a newer release
+	 * must not make a rewind fail.
+	 */
+	fun encodeState(state: SceneState?): String {
+		val canonical = RoleplayState.normalize(state) ?: return ""
+		return json.encodeToString(SceneState.serializer(), canonical)
+	}
+
+	fun decodeState(raw: String?): SceneState? {
+		val text = raw?.trim().orEmpty()
+		if (text.isEmpty()) return null
+		val state = runCatching { json.decodeFromString(SceneState.serializer(), text) }
+			.getOrNull() ?: return null
+		return RoleplayState.normalize(state)
+	}
+
+	/**
 	 * Decode a stored persona snapshot.
 	 *
 	 * Null means "not pinned yet" -- the projection falls back to the live
