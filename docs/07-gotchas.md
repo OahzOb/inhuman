@@ -2414,3 +2414,25 @@ keep it from becoming a second prompt, a second turn loop or a broken page:
   the chat menu's **状态页** row, and it is a reader, not a writer: editing and
   locking are a later phase. Values are the state pass's output; do not add a
   second painter for the same field kinds.
+
+### A42. A scene proposal must preview the scene it will create, not a thumbnail of it
+
+`rp_create_scene` returns a proposal, not a scene, and a thumbnail shows maybe a
+tenth of what the user is approving: the stage header and one line of premise. The
+status document, the card's voice and the story settings were invisible unless the
+user opened the transcript's raw tool result. `SceneProposalPreviewPage` (opened
+from the card's **预览** row) is the fix and the rule:
+
+- It renders the page exactly as the created scene will: stage header, greeting
+  and the HUD pins, using the same `SceneTheme` and `RoleplayState.pinnedEntries`.
+- The status document goes through `SceneStatusColumn`, the same composable the
+  status page uses, so the proposal cannot describe a field the scene does not
+  draw; a blank document says so instead of showing an empty section.
+- Story and card text are shown in full, every blank field named as *not set* --
+  "the agent left narration format empty" is a decision, not a gap.
+- It is **read-only**. Create is still the ordinary creation path; the preview
+  never writes a row or a file, and an ignored proposal still leaves no trace.
+- Window rule: full screen on a phone, capped right pane on a wide window.
+- If a new field kind or setting is added to scene creation, add it here in the
+  same commit: a proposal that hides a setting is the user approving something
+  they did not see.

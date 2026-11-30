@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -120,41 +119,62 @@ private fun SceneStatusBody(
 			}
 		}
 		HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-		LazyColumn(
-			modifier = Modifier.fillMaxSize(),
-			contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-			verticalArrangement = Arrangement.spacedBy(14.dp),
-		) {
-			if (state.scene.isNotEmpty()) {
-				item(key = "scene-heading") {
-					SectionHeading(text = stringResource(R.string.scene_status_scene))
-				}
-				items(state.scene, key = { "scene-${it.id}" }) { field ->
-					Surface(
-						color = MaterialTheme.colorScheme.surface,
-						shape = RoundedCornerShape(8.dp),
-					) {
-						StatusFieldRow(field = field, modifier = Modifier.padding(12.dp))
-					}
+		SceneStatusContent(state = state, modifier = Modifier.fillMaxSize())
+	}
+}
+
+/**
+ * The document's sections, without page chrome.
+ *
+ * Shared by the status page and the proposal preview: a proposal has to show the
+ * exact same fields the scene will show, or the user is approving a different
+ * document from the one they get.
+ */
+@Composable
+internal fun SceneStatusContent(
+	state: SceneState,
+	modifier: Modifier = Modifier,
+) {
+	LazyColumn(modifier = modifier) {
+		item(key = "content") {
+			SceneStatusColumn(
+				state = state,
+				modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+			)
+		}
+	}
+}
+
+/** The same sections as a plain column, for pages that already scroll. */
+@Composable
+internal fun SceneStatusColumn(
+	state: SceneState,
+	modifier: Modifier = Modifier,
+) {
+	Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+		if (state.scene.isNotEmpty()) {
+			SectionHeading(text = stringResource(R.string.scene_status_scene))
+			state.scene.forEach { field ->
+				Surface(
+					color = MaterialTheme.colorScheme.surface,
+					shape = RoundedCornerShape(8.dp),
+				) {
+					StatusFieldRow(field = field, modifier = Modifier.padding(12.dp))
 				}
 			}
-			if (state.people.isNotEmpty()) {
-				item(key = "people-heading") {
-					SectionHeading(text = stringResource(R.string.scene_status_people))
-				}
-				items(state.people, key = { "person-${it.id}" }) { person ->
-					ScenePersonCard(person = person)
-				}
+		}
+		if (state.people.isNotEmpty()) {
+			SectionHeading(text = stringResource(R.string.scene_status_people))
+			state.people.forEach { person ->
+				ScenePersonCard(person = person)
 			}
-			if (state.scene.isEmpty() && state.people.isEmpty()) {
-				item(key = "empty") {
-					Text(
-						text = stringResource(R.string.scene_status_empty),
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-				}
-			}
+		}
+		if (state.scene.isEmpty() && state.people.isEmpty()) {
+			Text(
+				text = stringResource(R.string.scene_status_empty),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
 		}
 	}
 }

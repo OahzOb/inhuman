@@ -632,9 +632,15 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   the document onto its rows (`messages.rpStateJson`, schema v33): the user row
   before the turn, the assistant row after the state pass, and `rollbackTo` /
   `selectBranch` restore the matching snapshot so the page never describes a turn
-  that is no longer on screen. Editing/locking are S3 and the cast library is S4
-  (see `docs/proposals/rp-state-page.md`, `docs/07-gotchas.md` A41). Never turn
-  role-play into a second turn loop or give the narrator a state tool.
+  that is no longer on screen. A `rp_create_scene` proposal's **预览** opens
+  `SceneProposalPreviewPage`: the page as it will look (stage header, greeting,
+  HUD pins), the status document through the same `SceneStatusColumn`, and every
+  story/card setting in full with blank fields marked *not set*. It is read-only
+  -- Create is still the only write -- and it must be extended in the same commit
+  as any new scene setting or field kind (`docs/07-gotchas.md` A42). Editing and
+  locking are S3 and the cast library is S4 (see
+  `docs/proposals/rp-state-page.md` A41 is the status document's own invariant);
+  never turn role-play into a second turn loop or give the narrator a state tool.
 - **An imported character card is untrusted text, never a runtime.**
   `RoleplayCardImport` (`core/engine/.../roleplay/RoleplayCardImport.kt`) reads
   PNG (`chara` tEXt/iTXt base64), JSON (Character Card v1/v2/v3 and this app's

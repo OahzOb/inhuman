@@ -6185,11 +6185,27 @@ private fun SceneProposalCard(
 			RoleplayCodec.decodeScene(proposal.sceneJson)
 		}
 		val proposedSkin = rememberSceneSkin(proposedScene?.stage)
+		var showFullPreview by remember(proposal.sceneJson) { mutableStateOf(false) }
 		if (proposedSkin != null) {
 			SceneProposalPreview(
 				skin = proposedSkin,
 				name = proposal.characterName,
 				premise = proposedScene?.premise.orEmpty(),
+			)
+		}
+		// A proposal is more than a header: the full settings, the card text and
+		// the status document are all editable-by-author decisions the user is
+		// being asked to accept. The card cannot show them in a thumbnail.
+		proposedScene?.state?.takeIf { !it.isBlank }?.let { state ->
+			Text(
+				text = stringResource(
+					R.string.chat_scene_proposal_state_summary,
+					state.scene.size,
+					state.people.size,
+					state.pins.size,
+				),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 		}
 		if (modelLabel.isNotBlank()) {
@@ -6227,9 +6243,21 @@ private fun SceneProposalCard(
 					),
 				)
 			}
+			TextButton(onClick = { showFullPreview = true }, enabled = !busy) {
+				Text(stringResource(R.string.chat_scene_proposal_preview))
+			}
 			TextButton(onClick = onDismiss, enabled = !busy) {
 				Text(stringResource(R.string.chat_scene_proposal_dismiss))
 			}
+		}
+		if (showFullPreview) {
+			SceneProposalPreviewPage(
+				proposal = proposal,
+				busy = busy,
+				error = error,
+				onCreate = onCreate,
+				onDismiss = { showFullPreview = false },
+			)
 		}
 	}
 }

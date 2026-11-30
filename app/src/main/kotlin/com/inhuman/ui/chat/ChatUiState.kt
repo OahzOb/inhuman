@@ -653,8 +653,10 @@ data class ChatMessageUi(
 	 * result.
 	 *
 	 * Transient like [suggestions]: the proposal is parsed from the tool result
-	 * that is already in the transcript, and a reopened conversation shows the
-	 * plain result line instead. Nothing here is created until the user taps.
+	 * that is already in the transcript, but only while the turn is live -- the
+	 * stored row keeps the model-facing summary, not the proposal JSON, so a
+	 * reopened conversation shows the plain result line instead. Nothing here is
+	 * created until the user taps.
 	 */
 	val sceneProposal: SceneProposal? = null,
 	/** True while the tap's create request is running; disables the card. */

@@ -718,6 +718,18 @@ snapshot and a branch switch restores the active path's newest one, so the page
 never describes a turn that is no longer on screen. A missing snapshot is "no
 state recorded", not an empty document.
 
+**The proposal card cannot show what it is offering, so it opens a full preview.**
+`rp_create_scene` returns a `SceneProposal` card whose body is a header and a
+thumbnail; everything else the scene will contain -- the world/premise/format
+text, the card's description and greeting, and the typed status document -- is
+only visible through **预览**. That page (`SceneProposalPreviewPage`) renders the
+page exactly as the created scene will (stage header, greeting, HUD pins), the
+status document through the same `SceneStatusColumn` the status page uses, and
+the story/card text in full with an explicit *not set* for every blank field.
+It is read-only: **Create** is still the ordinary creation path and nothing on
+the preview writes. Phone full screen, wide-window right pane, like the status
+page.
+
 ## The chat screen
 
 `app/src/main/kotlin/com/inhuman/ui/chat/ChatScreen.kt`.
