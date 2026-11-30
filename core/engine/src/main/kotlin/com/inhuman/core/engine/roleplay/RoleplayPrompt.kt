@@ -179,8 +179,9 @@ object RoleplayPrompt {
 					"of the story and must not be mentioned, quoted or explained.",
 			)
 			appendLine(
-				"When the current time, place, mood or bond changes (or a different value " +
-					"should be shown), end the reply with exactly one final line:",
+				"When the ${fields.joinToString(", ") { it.id }} shown on that page changes " +
+					"(or a different value should be shown), end the reply with exactly one " +
+					"final line:",
 			)
 			appendLine("$STATE_TRAILER $template")
 			appendLine(
