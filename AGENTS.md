@@ -551,6 +551,17 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   as the device picker. The workshop is app-owned: no rename, no single or bulk
   delete. One host-written `Workshop context` block covers both jobs and the
   prompt library, from the kind alone; `docs/07-gotchas.md` A31 is the invariant.
+- **Leaving a conversation is one press, and the home's Scenes/Workshop rows are
+  its doors.** Back from any conversation -- scene, workshop chat or ordinary
+  chat -- returns Home; Files, Assistants and Settings opened over a
+  conversation still close back into it. Do not reintroduce
+  `chatOriginWorkspaceId`-style origin chaining: unwinding conversation →
+  workspace → Workspaces list → Home made exiting cost three presses, and the
+  hubs are re-enterable entries, not ancestors. The two rows above the home list
+  carry their own one-tap start actions (Scenes → **New** opens the new-scene
+  dialog; Workshop → **New chat** creates a workshop conversation and opens it),
+  and the Scenes row toggles a filter over the same list rather than opening a
+  second list. See `docs/07-gotchas.md` A39, `docs/06-agent-loop-ui.md`.
 - **A role-play reply is painted, not rewritten.** In a scene assistant text
   goes through `RoleplayText` (`app/.../ui/chat/RoleplayText.kt`), not the
   Markdown renderer: narration secondary, quoted speech in the reading colour,

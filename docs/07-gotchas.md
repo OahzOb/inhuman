@@ -2277,9 +2277,11 @@ failure the code now prevents:
   unknown mood from a newer release falls back to the default page), while
   `rp_validate` reports the unknown value for the author. Reading must never make
   a scene unopenable; authoring must never silently accept a typo.
-- **Saving the story must not delete the page.** `SceneSettingsDialog` edits story
-  text and (today) mood + kicker; it carries every other stage field over. Without
-  that, opening the dialog and saving would silently drop a page designed elsewhere.
+- **Saving the story must not delete the page.** `SceneSettingsDialog` edits the
+  story text, the whole page vocabulary (mood, layout, ornament, accent,
+  typeface, kicker), the status strip's values and the window mode; it carries
+  every stage field it does not show over. Without that, opening the dialog and
+  saving would silently drop a page designed elsewhere.
 - **The override is scoped to the transcript and composer.** `SceneTheme` wraps
   those two subtrees only: the app bar, menus and dialogs keep the workbench
   scheme. A staged reply also drops its per-message eyebrow, because the scene
@@ -2307,3 +2309,29 @@ failure the code now prevents:
 Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and dark.
 `RoleplayStageTest` pins the vocabulary, the contrast floor and the tolerant
 normalisation; `SceneSkinTest` pins the scheme selection and the accent override.
+
+### A39. Leaving a conversation is one press, and the home's two authoring rows are doors
+
+The home screen keeps **Scenes** and **Workshop** as persistent rows above the
+conversation record: scenes are conversations with a frozen persona and cannot be
+found in a mixed list by scrolling, and the workshop is where the agent prepares
+the cards and pages those scenes use. Each row's body opens its destination
+(scene filter / workshop hub), and its trailing action starts the thing in one
+tap (`New` opens `NewSceneDialog`; `New chat` creates a workshop conversation and
+opens it). Both were reachable before, but only through the Create sheet or a
+second screen, and the entry the user wanted most often was the last thing they
+could see.
+
+**Back from any conversation returns Home, in one press.** The previous stack
+unwound conversation → workspace detail → Workspaces list → Home, so a scene or
+a workshop chat cost three presses to leave. The screen a conversation was
+opened from is an entry, not a step in a task; `chatOriginWorkspaceId` and its
+origin chaining were removed with that rule. Do not reintroduce origin tracking
+to make Back retrace: the workspace and workshop hubs are re-enterable, and the
+cost of the extra hop is paid on every exit, while the benefit is skipping one
+tap only when the user wanted the hub.
+
+The scene filter is a view over the same list, not a second list: search,
+selection and deletion keep operating on what is shown, and the row says how many
+scenes exist even while the filter is off. Scene rows carry a scene badge so a
+scene is recognisable before it is opened.

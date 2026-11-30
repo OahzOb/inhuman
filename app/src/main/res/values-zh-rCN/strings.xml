@@ -1773,4 +1773,19 @@
 	<string name="chat_config_list_prompts_title">提示词库</string>
 	<string name="chat_config_read_prompt_title">已保存提示词</string>
 	<string name="chat_config_propose_prompt_title">提示词库草稿</string>
+	<string name="home_scene_entry">场景</string>
+	<string name="home_scene_entry_detail">从角色卡或素材开始一段场景。</string>
+	<string name="home_scene_new">新建</string>
+	<string name="home_scene_show_all">全部</string>
+	<string name="home_scene_none_yet">还没有场景。</string>
+	<string name="home_scene_empty_title">还没有场景</string>
+	<string name="home_scene_empty_body">场景从一张角色卡或一个角色扮演素材文件夹开始；工坊里的 agent 可以帮你准备卡和页面。</string>
+	<string name="home_scene_badge">场景</string>
+	<string name="home_workshop_new">新建对话</string>
+	<plurals name="home_scene_count">
+		<item quantity="other">%d 个场景</item>
+	</plurals>
+	<plurals name="home_scene_showing">
+		<item quantity="other">只看 %d 个场景</item>
+	</plurals>
 </resources>

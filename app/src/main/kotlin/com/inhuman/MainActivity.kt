@@ -334,8 +334,6 @@ private fun InhumanRoot(
 	var backupReminder by remember { mutableStateOf<BackupReminderUi?>(null) }
 	/** Files opened from a workspace rather than from a chat. */
 	var filesWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
-	/** Where Back returns after closing a conversation opened inside a workspace. */
-	var chatOriginWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
 	/**
 	 * A configuration-workshop draft waiting for the assistants screen.
 	 *
@@ -369,7 +367,7 @@ private fun InhumanRoot(
 			showFiles = false
 			showWorkspaces = false
 			openWorkspaceId = null
-			chatOriginWorkspaceId = null
+			workspaceFromHome = false
 			chatFocusMessageId = null
 			openConversationId = pendingConversation
 			onDeepLinkConsumed()
@@ -557,13 +555,16 @@ private fun InhumanRoot(
 			showSettings -> showSettings = false
 			openConversationId != null -> {
 				chatLeave()
+				// One press leaves a conversation, whatever opened it. The old
+				// unwind (conversation -> workspace -> workspaces list -> Home)
+				// made a scene or a workshop chat cost three presses to leave;
+				// the screens it passed through are re-enterable entries, not
+				// steps in the task the user is doing.
 				openConversationId = null
-				val origin = chatOriginWorkspaceId
-				chatOriginWorkspaceId = null
-				if (origin != null) {
-					openWorkspaceId = origin
-					showWorkspaces = true
-				}
+				chatFocusMessageId = null
+				showWorkspaces = false
+				openWorkspaceId = null
+				workspaceFromHome = false
 			}
 			showWorkspaces && openWorkspaceId == null -> showWorkspaces = false
 			openWorkspaceId != null -> {
@@ -776,15 +777,9 @@ private fun InhumanRoot(
 					vm.discardIfUntouched()
 					openConversationId = null
 					chatFocusMessageId = null
-					val origin = chatOriginWorkspaceId
-					chatOriginWorkspaceId = null
-					if (origin != null) {
-						openWorkspaceId = origin
-						// Return to where the workspace was entered from: the
-						// workshop's persistent home entry means the Workspaces
-						// list is not always the parent.
-						showWorkspaces = !workspaceFromHome
-					}
+					showWorkspaces = false
+					openWorkspaceId = null
+					workspaceFromHome = false
 				},
 				onOpenSettings = { showSettings = true },
 				onOpenFiles = { showFiles = true },
@@ -831,7 +826,6 @@ private fun InhumanRoot(
 					}
 				},
 				onOpenConversation = { conversationId ->
-					chatOriginWorkspaceId = id
 					openConversationId = conversationId
 				},
 				onOpenFiles = {
@@ -880,12 +874,10 @@ private fun InhumanRoot(
 			ConversationsScreen(
 				viewModel = vm,
 				onOpenConversation = {
-					chatOriginWorkspaceId = null
 					chatFocusMessageId = null
 					openConversationId = it
 				},
 				onOpenSearchHit = { hit ->
-					chatOriginWorkspaceId = null
 					chatFocusMessageId = hit.messageId
 					openConversationId = hit.conversationId
 				},
@@ -908,6 +900,14 @@ private fun InhumanRoot(
 						showWorkspaces = false
 						workspaceFromHome = true
 						openWorkspaceId = workspaceId
+					}
+				},
+				// The row's primary action: a fresh workshop conversation,
+				// created and opened without visiting the hub first.
+				onNewWorkshopConversation = {
+					vm.startWorkshopConversation(workshopName) { id ->
+						chatFocusMessageId = null
+						openConversationId = id
 					}
 				},
 				sshToolEnabled = secure.get(SecureStore.KEY_SSH_TOOL_ENABLED) == "1",

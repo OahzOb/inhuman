@@ -1403,7 +1403,11 @@ that opens `RoleplayCardEditor` (`app/.../ui/agents/RoleplayCardEditor.kt`): the
 seven prose fields plus optional temperature / top-p / reply-token limits. A card
 alone is enough to save an assistant — the card is the character, the system
 prompt is supplementary. The home screen's Create sheet has **New role-play
-scene** (`NewSceneDialog`), which offers two sources:
+scene**, and the home list's persistent **Scenes** row is the direct door: its
+trailing **New** opens the same `NewSceneDialog` in one tap, and tapping the row
+filters the conversation list to scenes (the row states the count and the filter
+can be cleared inline). Scene rows carry a scene badge. The dialog offers two
+sources:
 
 - **Assistant card** (the original flow): the list holds only assistants whose
   card decodes; the five scene fields are typed here; the title is the
@@ -1431,7 +1435,10 @@ over from v28 is an ordinary permanent workspace with its files and
 conversations intact), created lazily the first time the user opens it. It is
 reached from **one** persistent home row above the conversation list and **one**
 Create-sheet choice; both call `ConversationsViewModel.openWorkshop` and open the
-workspace detail screen as the workshop's hub. That page shows an explainer
+workspace detail screen as the workshop's hub. The home row's trailing **New
+chat** skips the hub: it creates a conversation in the workshop and opens it
+directly (`startWorkshopConversation`), which is the common case. That page
+shows an explainer
 block when the kind is the workshop -- that it is built in, what the assistant
 can prepare there, that nothing takes effect until the user taps Create or saves,
 and that it cannot be renamed or deleted -- hides Rename/Delete, and keeps **New
@@ -1855,7 +1862,7 @@ sent.
 workspace is a container for files and conversations, not a conversation
 property:
 
-- **Create** is the single creation entry on the home screen: a FAB on a phone, a
+- **Create** is the single creation *sheet* on the home screen: a FAB on a phone, a
   top-bar button on a tablet. It opens a sheet — **New conversation** (the default
   assistant, temporary workspace), **Choose an assistant…** (the picker, for a
   non-default assistant or none), **New role-play scene**,
@@ -1864,7 +1871,13 @@ property:
   second-level list of permanent workspaces). Choosing a workspace carries its
   `workspaceId` through the assistant picker; the conversation row is then
   inserted in that workspace. Each row has one short description, and there is
-  no workspace list on the first level.
+  no workspace list on the first level. The two authoring destinations also have
+  persistent rows above the list, with their own one-tap start actions.
+- **Back from a conversation returns Home in one press.** The conversation's own
+  back control, the floating control in a scene's stage mode and the system back
+  gesture all do the same thing; Files, Assistants and Settings opened over a
+  conversation still close back into it. The workspace and workshop screens are
+  entries the user can re-enter, not ancestors to unwind.
 - **Workspaces** is reachable directly from the home top bar (the folder icon on
   a phone, the text action on a tablet); it lists permanent workspaces with name,
   conversation count, and update time. The home top bar no longer has an overflow

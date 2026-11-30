@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inhuman.R
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.inhuman.core.data.db.ConversationEntity
 import com.inhuman.core.data.ConversationSearchHit
 import com.inhuman.core.design.Eyebrow
@@ -126,6 +128,14 @@ fun ConversationsScreen(
 	 * one level down.
 	 */
 	onOpenWorkshop: () -> Unit = {},
+	/**
+	 * Create a conversation in the built-in workshop and open it.
+	 *
+	 * The one-tap counterpart to [onOpenWorkshop]: opening the hub is for
+	 * browsing its files and conversations, starting a workshop conversation is
+	 * the common case and should not cost a hop through the hub first.
+	 */
+	onNewWorkshopConversation: () -> Unit = {},
 	sshToolEnabled: Boolean = false,
 	bilibiliEnabled: Boolean = false,
 	downloadEnabled: Boolean = false,
@@ -211,6 +221,17 @@ fun ConversationsScreen(
 	val twoPane = frame.usesTwoPane
 	val wideHeader = frame.widthClass == WindowWidthClass.Expanded
 	val compactActions = frame.usesHeaderOverflow
+	// Scenes are a destination of their own: they are conversations with a
+	// frozen persona, and in a list that also holds chat logs and workshop
+	// sessions they are otherwise found by scrolling. The row above the list
+	// toggles this filter and starts a new one; the list itself stays one list.
+	var scenesOnly by rememberSaveable { mutableStateOf(false) }
+	val sceneCount = state.conversations.count { it.isRoleplayScene() }
+	val visibleConversations = if (scenesOnly) {
+		state.conversations.filter { it.isRoleplayScene() }
+	} else {
+		state.conversations
+	}
 
 	Scaffold(
 		topBar = {
@@ -265,7 +286,7 @@ fun ConversationsScreen(
 							.weight(1f),
 					) {
 						ConversationPanel(
-							conversations = state.conversations,
+							conversations = visibleConversations,
 							workspaceNames = state.workspaceNames,
 							agentNames = state.agentNames,
 							speechReady = state.speechReadyConversations,
@@ -296,6 +317,11 @@ fun ConversationsScreen(
 							workshopName = workshopName,
 							compactLayout = frame.isCompact,
 							showStartButton = true,
+							scenesOnly = scenesOnly,
+							sceneCount = sceneCount,
+							onSceneFilterChange = { scenesOnly = it },
+							onNewScene = { viewModel.openSceneDialog() },
+							onNewWorkshopConversation = onNewWorkshopConversation,
 							backupReminder = backupReminder,
 							onOpenBackup = onOpenBackup,
 							onLaterBackup = onLaterBackup,
@@ -304,7 +330,7 @@ fun ConversationsScreen(
 				}
 
 				else -> ConversationPanel(
-					conversations = state.conversations,
+					conversations = visibleConversations,
 					workspaceNames = state.workspaceNames,
 					agentNames = state.agentNames,
 					speechReady = state.speechReadyConversations,
@@ -335,6 +361,11 @@ fun ConversationsScreen(
 					workshopName = workshopName,
 					compactLayout = frame.isCompact,
 					showStartButton = false,
+					scenesOnly = scenesOnly,
+					sceneCount = sceneCount,
+					onSceneFilterChange = { scenesOnly = it },
+					onNewScene = { viewModel.openSceneDialog() },
+					onNewWorkshopConversation = onNewWorkshopConversation,
 					backupReminder = backupReminder,
 					onOpenBackup = onOpenBackup,
 					onLaterBackup = onLaterBackup,
@@ -1230,6 +1261,13 @@ private fun ConversationPanel(
 	workshopName: String?,
 	/** Open the built-in workshop from the persistent home entry. */
 	onOpenWorkshop: () -> Unit = {},
+	/** Create a workshop conversation directly, without visiting the hub. */
+	onNewWorkshopConversation: () -> Unit = {},
+	/** Whether the list is showing scenes only. */
+	scenesOnly: Boolean = false,
+	sceneCount: Int = 0,
+	onSceneFilterChange: (Boolean) -> Unit = {},
+	onNewScene: () -> Unit = {},
 	compactLayout: Boolean,
 	showStartButton: Boolean,
 	backupReminder: BackupReminderUi?,
@@ -1323,9 +1361,21 @@ private fun ConversationPanel(
 			Spacer(Modifier.height(10.dp))
 			Hairline()
 			if (!selecting) {
+				// Two authored-content destinations above the record: a scene
+				// starts from a card or materials, and the workshop is where the
+				// agent prepares those materials. Both are rows with their own
+				// primary action, so neither is buried behind the Create sheet.
+				SceneEntryRow(
+					sceneCount = sceneCount,
+					scenesOnly = scenesOnly,
+					onToggleScenes = { onSceneFilterChange(!scenesOnly) },
+					onNewScene = onNewScene,
+				)
+				Hairline()
 				WorkshopEntryRow(
 					name = workshopName ?: stringResource(R.string.workshop_name),
 					onOpen = onOpenWorkshop,
+					onNewConversation = onNewWorkshopConversation,
 				)
 				Hairline()
 				backupReminder?.let { reminder ->
@@ -1430,6 +1480,8 @@ private fun ConversationPanel(
 						onCreate = onCreate,
 						onOpenWorkspaces = onOpenWorkspaces,
 						onOpenAssistants = onOpenAssistants,
+						scenesOnly = scenesOnly,
+						onNewScene = onNewScene,
 					)
 
 					else -> ConversationList(
@@ -1453,6 +1505,83 @@ private fun ConversationPanel(
 }
 
 /**
+ * Whether a home row is a role-play scene.
+ *
+ * Both columns are the scene's own frozen data: `sceneJson` is the scene text,
+ * and `rpSnapshotJson` is the persona frozen at creation. A scene always has at
+ * least one of them, including a pre-snapshot scene and a scene created from a
+ * card with no scene text yet. Reading only the title would be guesswork.
+ */
+private fun ConversationEntity.isRoleplayScene(): Boolean =
+	sceneJson.isNotBlank() || rpSnapshotJson.isNotBlank()
+
+/**
+ * The persistent scene entry.
+ *
+ * A scene is a conversation with a frozen persona, and that is not visible in a
+ * mixed record of chat logs. The row is the scene list's door: tapping it
+ * filters the list to scenes (and back), while its trailing action starts a new
+ * one. It is a row for the same reason the workshop entry is: the list below is
+ * the record, and these two are the authoring destinations.
+ */
+@Composable
+private fun SceneEntryRow(
+	sceneCount: Int,
+	scenesOnly: Boolean,
+	onToggleScenes: () -> Unit,
+	onNewScene: () -> Unit,
+) {
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.clickable(onClick = onToggleScenes)
+			.padding(vertical = 12.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Icon(
+			Icons.Outlined.AutoStories,
+			contentDescription = null,
+			modifier = Modifier.size(18.dp),
+			tint = MaterialTheme.colorScheme.primary,
+		)
+		Spacer(Modifier.width(12.dp))
+		Column(modifier = Modifier.weight(1f)) {
+			Text(
+				text = stringResource(R.string.home_scene_entry),
+				style = MaterialTheme.typography.bodyLarge,
+				color = MaterialTheme.colorScheme.onSurface,
+			)
+			Text(
+				text = when {
+					scenesOnly && sceneCount > 0 -> pluralStringResource(
+						R.plurals.home_scene_showing,
+						sceneCount,
+						sceneCount,
+					)
+					scenesOnly -> stringResource(R.string.home_scene_none_yet)
+					sceneCount > 0 -> pluralStringResource(
+						R.plurals.home_scene_count,
+						sceneCount,
+						sceneCount,
+					)
+					else -> stringResource(R.string.home_scene_entry_detail)
+				},
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
+		if (scenesOnly) {
+			TextButton(onClick = onToggleScenes) {
+				Text(stringResource(R.string.home_scene_show_all))
+			}
+		}
+		TextButton(onClick = onNewScene) {
+			Text(stringResource(R.string.home_scene_new))
+		}
+	}
+}
+
+/**
  * The persistent workshop entry.
  *
  * It sits above the conversation list on every form factor because the workshop
@@ -1467,7 +1596,11 @@ private fun ConversationPanel(
  * it falls back to the localized feature name.
  */
 @Composable
-private fun WorkshopEntryRow(name: String, onOpen: () -> Unit) {
+private fun WorkshopEntryRow(
+	name: String,
+	onOpen: () -> Unit,
+	onNewConversation: (() -> Unit)? = null,
+) {
 	Row(
 		modifier = Modifier
 			.fillMaxWidth()
@@ -1493,6 +1626,11 @@ private fun WorkshopEntryRow(name: String, onOpen: () -> Unit) {
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
+		}
+		onNewConversation?.let { create ->
+			TextButton(onClick = create) {
+				Text(stringResource(R.string.home_workshop_new))
+			}
 		}
 		Spacer(Modifier.width(8.dp))
 		Icon(
@@ -1703,6 +1841,15 @@ private fun ConversationRow(
 					overflow = TextOverflow.Ellipsis,
 					modifier = Modifier.weight(1f, fill = false),
 				)
+				if (conversation.isRoleplayScene()) {
+					Spacer(Modifier.width(8.dp))
+					Icon(
+						imageVector = Icons.Outlined.AutoStories,
+						contentDescription = stringResource(R.string.home_scene_badge),
+						tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+						modifier = Modifier.size(13.dp),
+					)
+				}
 				if (hasSpeech) {
 					Spacer(Modifier.width(8.dp))
 					Icon(
@@ -1858,12 +2005,38 @@ private fun EmptyState(
 	onCreate: () -> Unit,
 	onOpenWorkspaces: () -> Unit,
 	onOpenAssistants: () -> Unit,
+	scenesOnly: Boolean = false,
+	onNewScene: () -> Unit = {},
 ) {
 	Column(
 		modifier = Modifier.fillMaxWidth(),
 		horizontalAlignment = Alignment.Start,
 		verticalArrangement = Arrangement.spacedBy(12.dp),
 	) {
+		if (scenesOnly) {
+			Eyebrow(stringResource(R.string.home_scene_entry))
+			Text(
+				text = stringResource(R.string.home_scene_empty_title),
+				style = MaterialTheme.typography.headlineMedium,
+				color = MaterialTheme.colorScheme.onBackground,
+			)
+			Text(
+				text = stringResource(R.string.home_scene_empty_body),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			Button(
+				onClick = onNewScene,
+				modifier = Modifier.padding(top = 6.dp),
+				shape = MaterialTheme.shapes.small,
+				contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
+			) {
+				Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+				Spacer(Modifier.width(7.dp))
+				Text(stringResource(R.string.scene_new), style = MaterialTheme.typography.labelLarge)
+			}
+			return@Column
+		}
 		Eyebrow(stringResource(R.string.home_empty_eyebrow))
 		Text(
 			text = stringResource(R.string.home_empty_title),

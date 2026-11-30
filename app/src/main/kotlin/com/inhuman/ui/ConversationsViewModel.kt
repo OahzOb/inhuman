@@ -498,6 +498,22 @@ class ConversationsViewModel(
 		}
 	}
 
+	/**
+	 * Start a conversation in the built-in workshop and open it.
+	 *
+	 * The one-tap counterpart to [openWorkshop]: the hub is for browsing the
+	 * workshop's files and conversation list, while the common case is simply
+	 * talking to the workshop agent. The workspace is created on first use, the
+	 * default assistant starts the conversation, and the caller navigates to it.
+	 */
+	fun startWorkshopConversation(name: String, onCreated: (String) -> Unit) {
+		openBuiltIn(name, R.string.workshop_open_failed, onWorkspace = { workspaceId ->
+			startNewConversation(workspaceId = workspaceId, onCreated = onCreated)
+		}) {
+			repository.ensureWorkshop(name)
+		}
+	}
+
 	/** The ensure-then-navigate path the workshop entry uses. */
 	private fun openBuiltIn(
 		name: String,
