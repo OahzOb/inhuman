@@ -112,7 +112,8 @@ class RoleplayStateTest {
         assertTrue(issues.any { it.field.endsWith("kind") && !it.warning })
         assertTrue(issues.any { it.field.endsWith("range") && !it.warning })
         assertTrue(issues.any { it.field.contains("name") && !it.warning })
-        assertTrue(issues.any { it.field.endsWith("options") && !it.warning })
+        // Suggestions are advisory now, so an enum with none is informational.
+        assertTrue(issues.any { it.field.endsWith("options") && it.warning })
         assertTrue(issues.any { it.field == "state.pins" && !it.warning })
         assertFalse(
             "the validator must not quote prose values",
@@ -185,25 +186,83 @@ class RoleplayStateTest {
         assertNull(RoleplayState.applyUpdates(state, mapOf("scene.time" to "dusk")))
         assertNull(RoleplayState.applyUpdates(state, mapOf("people.archivist.bond" to "not a number")))
         assertNull(RoleplayState.applyUpdates(state, mapOf("people.nobody.mood" to "x")))
-        // An enum value must be a declared option.
-        val withEnum = RoleplayState.normalize(
-            SceneState(
-                scene = listOf(
-                    StateField(
-                        id = "weather",
-                        label = "Weather",
-                        kind = "enum",
-                        options = listOf("rain", "snow"),
-                    ),
-                ),
-            ),
+    }
+
+    @Test
+    fun `an enum is a tag with suggestions, not a closed set`() {
+        val authored = StateField(
+            id = "weather",
+            label = "Weather",
+            kind = "enum",
+            options = listOf("rain", "snow"),
+        )
+        // A stored value the author did not predict survives the read instead
+        // of being emptied.
+        val stored = RoleplayState.normalize(
+            SceneState(scene = listOf(authored.copy(option = "a thin drizzle"))),
         )!!
-        assertNull(RoleplayState.applyUpdates(withEnum, mapOf("scene.weather" to "fog")))
+        assertEquals("a thin drizzle", stored.scene[0].option)
+        assertEquals(listOf("rain", "snow"), stored.scene[0].options)
+
+        val base = RoleplayState.normalize(SceneState(scene = listOf(authored)))!!
+        // The state pass may coin a value; suggestions stay suggestions.
+        val changed = RoleplayState.applyUpdates(base, mapOf("scene.weather" to "fog"))!!
+        assertEquals("fog", changed.scene[0].option)
+        assertEquals(listOf("rain", "snow"), changed.scene[0].options)
+        assertNull(RoleplayState.applyUpdates(changed, mapOf("scene.weather" to "fog")))
+        // An authored suggestion still works like an option.
         assertEquals(
             "snow",
-            RoleplayState.applyUpdates(withEnum, mapOf("scene.weather" to "snow"))!!
+            RoleplayState.applyUpdates(base, mapOf("scene.weather" to "snow"))!!
                 .scene[0].option,
         )
+        // A story-coined value is an author-facing fact now, not a validation error.
+        assertTrue(RoleplayState.validate(changed).none { !it.warning })
+    }
+
+    @Test
+    fun `the caps admit the raised document sizes and drop the excess`() {
+        val sceneFields = (1..RoleplayStateLimits.MAX_SCENE_FIELDS).map { index ->
+            text("field$index", "value")
+        }
+        val oversized = RoleplayState.normalize(SceneState(scene = sceneFields + text("extra", "x")))!!
+        assertEquals(RoleplayStateLimits.MAX_SCENE_FIELDS, oversized.scene.size)
+        // The parts of the document a real scene needs are not squeezed: 24
+        // fields per person, 16 people and 6 pins all fit.
+        val personFields = (1..RoleplayStateLimits.MAX_FIELDS_PER_PERSON).map { index ->
+            text("field$index", "value")
+        }
+        val people = (1..RoleplayStateLimits.MAX_PEOPLE).map { index ->
+            StatePerson(id = "person$index", name = "Person $index", fields = personFields)
+        }
+        val pins = (1..RoleplayStateLimits.MAX_PINS).map { index -> "people.person1.field$index" }
+        val large = RoleplayState.normalize(
+            SceneState(scene = sceneFields, people = people, pins = pins + "people.nobody.x"),
+        )!!
+        assertEquals(RoleplayStateLimits.MAX_PEOPLE, large.people.size)
+        assertEquals(RoleplayStateLimits.MAX_FIELDS_PER_PERSON, large.people[0].fields.size)
+        assertEquals(RoleplayStateLimits.MAX_PINS, large.pins.size)
+    }
+
+    @Test
+    fun `the hud keeps the field so the app can draw by kind`() {
+        val hud = RoleplayState.hud(state)
+
+        assertEquals(listOf("Time", "The Archivist · bond"), hud.pins.map { it.label })
+        assertEquals(StateValueKind.Text, RoleplayState.kindOf(hud.pins[0].field))
+        assertEquals(StateValueKind.Number, RoleplayState.kindOf(hud.pins[1].field))
+        assertEquals(listOf("archivist"), hud.presentPeople.map { it.id })
+        assertFalse(hud.isEmpty)
+
+        assertTrue(RoleplayState.hud(null).isEmpty)
+        assertTrue(RoleplayState.hud(SceneState()).isEmpty)
+        // Pins are the glance; a document with only off-screen people has
+        // nothing to put on it.
+        val offscreenOnly = state.copy(
+            pins = emptyList(),
+            people = state.people.map { it.copy(present = false) },
+        )
+        assertTrue(RoleplayState.hud(offscreenOnly).isEmpty)
     }
 
     @Test
@@ -271,6 +330,11 @@ class RoleplayStateTest {
         assertTrue(text, text.contains("at most ${RoleplayStateLimits.MAX_PEOPLE}"))
         assertTrue(text, text.contains("pins (array of field paths"))
         assertTrue(text, text.contains("\"state\""))
+        assertTrue(
+            "enum suggestions must be described as advisory, not a closed set",
+            text.contains("enum (suggested values"),
+        )
+        assertTrue(text, text.contains("options are suggestions, not a closed set"))
     }
 
     @Test

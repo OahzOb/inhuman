@@ -2123,23 +2123,18 @@ fun ChatScreen(
 			}
 
 			// The status HUD sits between the page and the composer. A scene with
-			// a typed status document shows its authored pins; an older scene
-			// falls back to the stage's four-field strip.
-			val stateEntries = remember(roleplayScene?.state) {
-				RoleplayState.pinnedEntries(roleplayScene?.state)
-			}
+			// a typed status document shows its authored pins and who is in the
+			// scene; an older scene falls back to the stage's four-field strip.
+			val sceneState = roleplayScene?.state
+			val stateHud = remember(sceneState) { RoleplayState.hud(sceneState) }
 			when {
-				stateEntries.isNotEmpty() && sceneSkin != null -> {
-					SceneTheme(sceneSkin) {
+				sceneState != null && !stateHud.isEmpty -> {
+					val hud: @Composable () -> Unit = {
 						StatusHudSlot {
-							SceneStateHud(stateEntries, onClick = { showStatusPage = true })
+							SceneStateHud(state = sceneState, onClick = { showStatusPage = true })
 						}
 					}
-				}
-				stateEntries.isNotEmpty() -> {
-					StatusHudSlot {
-						SceneStateHud(stateEntries, onClick = { showStatusPage = true })
-					}
+					if (sceneSkin != null) SceneTheme(sceneSkin) { hud() } else hud()
 				}
 				sceneSkin != null && sceneSkin.panelEntries.isNotEmpty() -> {
 					SceneTheme(sceneSkin) {
@@ -2271,6 +2266,7 @@ fun ChatScreen(
 				compaction = compaction,
 				isContinuous = isContinuous,
 				maintenancePreparing = maintenancePreparing,
+				roleplay = roleplayActive,
 				showComposer = !searchOpen,
 				actions = composerActions,
 			)
@@ -6722,6 +6718,8 @@ private fun ChatBottomBar(
 	compaction: ContextCompactionUi?,
 	isContinuous: Boolean,
 	maintenancePreparing: Boolean,
+	/** A scene writes actions and lines, not messages to an assistant. */
+	roleplay: Boolean,
 	showComposer: Boolean,
 	actions: ChatComposerActions,
 ) {
@@ -6848,6 +6846,7 @@ private fun ChatBottomBar(
 				onInsertQueued = actions.onInsertQueued,
 				isStreaming = isStreaming,
 				enabled = configured,
+				roleplayHint = roleplay,
 				attachments = pendingAttachments,
 				canAttachImages = modelSupportsVision,
 				onAttachFromFiles = actions.onAttachFromFiles,
@@ -6888,6 +6887,8 @@ private fun Composer(
 	onInsertQueued: (String) -> Unit,
 	isStreaming: Boolean,
 	enabled: Boolean,
+	/** A scene writes actions and lines, not messages to an assistant. */
+	roleplayHint: Boolean,
 	attachments: List<PendingAttachment>,
 	canAttachImages: Boolean,
 	onAttachFromFiles: () -> Unit,
@@ -7214,10 +7215,10 @@ private fun Composer(
 						Box(modifier = Modifier.fillMaxWidth()) {
 							if (value.isEmpty()) {
 								Text(
-									text = if (enabled) {
-										stringResource(R.string.chat_message_hint)
-									} else {
-										stringResource(R.string.chat_add_key_hint)
+									text = when {
+										!enabled -> stringResource(R.string.chat_add_key_hint)
+										roleplayHint -> stringResource(R.string.scene_composer_hint)
+										else -> stringResource(R.string.chat_message_hint)
 									},
 									style = MaterialTheme.typography.bodyLarge,
 									color = MaterialTheme.colorScheme.onSurfaceVariant,

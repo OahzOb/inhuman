@@ -634,7 +634,11 @@ an indented stage direction. The scene header (kicker + character name +
 premise) is an app-data row above the transcript, and a staged reply drops its
 per-message eyebrow because the one speaker is already named once. The page is
 capped at `ReadableMeasure` (640dp) and centred, and the composer is capped to
-the same column. A stage with `panelValues` paints a status strip between the
+the same column. A scene's composer also speaks the scene's language: its
+placeholder is **写下你的行动或台词…** (*Write your action or line…*), not
+"Message the assistant…", because in a scene the player writes what their
+character does rather than addressing a helper. A stage with `panelValues`
+paints a status strip between the
 page and the composer (mono labels, values, only filled fields); when the page
 has a strip, the model is told to end a reply with one machine line
 (`@@state time=...; place=...`), which the painter hides and the turn applies to
@@ -675,9 +679,11 @@ people, each field one of five closed kinds (text/number/enum/boolean/list),
 plus HUD pins. It is display/context data, not story text: `renderScene` never
 renders it, so a state change cannot change a system prompt or cache prefix. The
 conversation page paints the pins through `SceneStateHud` between the page and
-the composer (falling back to the stage's four-field strip when no document is
-configured), and the whole document is the basis for the status page the
-proposal calls S2.
+the composer: every entry is drawn by its kind (a number bar, an enum tag, a
+boolean word), present people follow as up to three names plus `+N`, and the
+strip carries a visible **Status ›** door. It falls back to the stage's
+four-field strip when no document is configured; the chat menu keeps the full
+page reachable either way.
 
 The values are maintained by two hidden passes around the narrator turn, through
 `ScenePassPrompts`:- **GM recall (before the request).** A short JSON-classification call reads the
@@ -691,11 +697,19 @@ The values are maintained by two hidden passes around the narrator turn, through
   the turn never fails.
 - **State pass (after the turn).** When the reply has been stored and the turn
   gate released, `launchSceneStatePass` asks the model for
-  `{"updates":{"path":"value"}}`, parses it, merges it with
-  `RoleplayState.applyUpdates` (numbers clamp, enums must match, unknown paths
-  drop) and writes the scene through `storeScene` (no `updatedAt` bump). It runs
+  `{"updates":{"path":"value"},"suggestions":["..."]}`, parses it, merges the
+  updates with `RoleplayState.applyUpdates` (numbers clamp, an enum's options
+  are suggestions so a story-coined value is kept, unknown paths drop) and
+  writes the scene through `storeScene` (no `updatedAt` bump). It runs
   off the turn path, one pass per conversation at a time, and merges onto the
-  latest document so an edit made meanwhile is not overwritten.
+  latest document so an edit made meanwhile is not overwritten. The same answer
+  may carry up to three **suggested player lines**: short in-character actions
+  or quoted speech the player could send next. `Advice.sanitize` gives them the
+  same shape as `suggest_replies` (bullet/numbering stripped, at most three,
+  80 characters each), and they are attached to the reply as `ChatMessageUi`
+  chips -- transient like every suggestion, never stored, never sent, and a tap
+  only fills the composer (`useSuggestion`). They are dropped when the reply is
+  no longer the tail, so they cannot appear under a reply the user has left.
 
 Neither pass is an agent: same assistant configuration, no tools, no approval,
 no capability. A **scene hides all of this by default** -- reasoning and tool
@@ -705,14 +719,20 @@ a scene is for. The scene-settings save carries an unedited `state` over, so
 saving the story text cannot delete a status document designed elsewhere.
 
 **The detailed status page** (`SceneStatusPage`) shows the whole document rather
-than the pins: scene fields, then one card per person with a presence tag, a bar
-for number fields, a tag for enum fields and a collapsed **私有信息** section for
-hidden fields. It opens from a tap on the HUD or the chat menu's **状态页** row.
-Its shape follows the window: full screen on a phone, a capped right-hand pane
-over the transcript on a wide window, with the same renderers in both. It is
-read-only in this version -- editing and locking are S3 in the proposal. The
-values come from `sceneJson.state`, and **every turn snapshots the document onto
-its rows** (`messages.rpStateJson`, schema v33): the user row before the turn, the
+than the pins: a counts line in the header, the scene fields in one
+hairline-separated panel (hidden scene fields folded under **Private**), then
+people split into **Present** and **Off-screen** groups, each a card with a
+presence tag, a bar for number fields, a tag for enum fields (outlined when the
+story coined the value), chips for list items and a folded **私有信息** section
+for hidden fields. A pinned field carries a small accent dot, so the page
+explains the HUD. It opens from a tap on the HUD or the chat menu's **状态页**
+row. Its shape follows the window: full screen on a phone, a right-hand pane
+over the transcript on a wide window (62% of the window, capped at 640dp) with
+the same renderers in both; inside the pane the scene fields and the people
+become two columns once the content measure reaches 560dp. It is read-only in
+this version -- editing and locking are S3 in the proposal. The values come from
+`sceneJson.state`, and **every turn snapshots the document onto its rows**
+(`messages.rpStateJson`, schema v33): the user row before the turn, the
 assistant row after the state pass. A rewind restores the target user row's
 snapshot and a branch switch restores the active path's newest one, so the page
 never describes a turn that is no longer on screen. A missing snapshot is "no
@@ -723,9 +743,10 @@ state recorded", not an empty document.
 thumbnail; everything else the scene will contain -- the world/premise/format
 text, the card's description and greeting, and the typed status document -- is
 only visible through **预览**. That page (`SceneProposalPreviewPage`) renders the
-page exactly as the created scene will (stage header, greeting, HUD pins), the
-status document through the same `SceneStatusColumn` the status page uses, and
-the story/card text in full with an explicit *not set* for every blank field.
+page exactly as the created scene will (stage header, greeting, the same
+`SceneStateHud` the conversation page paints), the status document through the
+same `SceneStatusColumn` the status page uses, and the story/card text in full
+with an explicit *not set* for every blank field.
 It is read-only: **Create** is still the ordinary creation path and nothing on
 the preview writes. Phone full screen, wide-window right pane, like the status
 page.

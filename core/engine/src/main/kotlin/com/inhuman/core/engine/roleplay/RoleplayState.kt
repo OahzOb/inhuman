@@ -70,8 +70,14 @@ data class StatePerson(
  *
  * Exactly one value slot belongs to a [kind]; the others stay at their defaults
  * and are dropped by [RoleplayState.normalize]. Keeping separate slots (rather
- * than a stringly-typed `value`) is what lets the app validate a number range or
- * an enum option without a second parse.
+ * than a stringly-typed `value`) is what lets the app validate a number range
+ * without a second parse.
+ *
+ * An enum's [options] are **suggestions, not a closed set**: the state pass may
+ * write a value the author did not predict (that is what a story does), so
+ * [option] accepts any short text and the app paints a custom value as an
+ * outlined tag. The suggestions still give the field its quick picks and its
+ * initial value.
  */
 @Serializable
 data class StateField(
@@ -85,13 +91,13 @@ data class StateField(
     val text: String = "",
     /** `number`: the value. */
     val number: Double? = null,
-    /** `enum`: the selected option, which must be one of [options]. */
+    /** `enum`: the current value, one of [options] or a story-coined one. */
     val option: String = "",
     /** `boolean`: the value. */
     val flag: Boolean = false,
     /** `list`: the short items. */
     val items: List<String> = emptyList(),
-    /** `enum`: the authored options. */
+    /** `enum`: suggested values, in display order. */
     val options: List<String> = emptyList(),
     /** `number`: optional bounds. */
     val min: Double? = null,
@@ -101,6 +107,30 @@ data class StateField(
     /** Hidden on the HUD and collapsed on the status page (inner thoughts). */
     val hidden: Boolean = false,
 )
+
+/**
+ * One pinned field as the HUD needs it: the label to print and the field whose
+ * kind decides how to paint the value.
+ *
+ * The app never re-derives "is this a bar or a tag" from a formatted string; the
+ * field carries the kind and the authored bounds, so both the HUD and the status
+ * page read the same source.
+ */
+data class StateHudEntry(
+    /** `Label` for a scene field, `Person · Label` for one of a person's. */
+    val label: String = "",
+    /** The pinned field itself, value included. */
+    val field: StateField = StateField(),
+)
+
+/** What the conversation-page HUD shows: the pins and who is in the scene. */
+data class StateHud(
+    val pins: List<StateHudEntry> = emptyList(),
+    /** Present people, in authored order; the HUD shows the first few. */
+    val presentPeople: List<StatePerson> = emptyList(),
+) {
+    val isEmpty: Boolean get() = pins.isEmpty() && presentPeople.isEmpty()
+}
 
 /** The closed set of field kinds the app can draw. */
 enum class StateValueKind(val id: String) {
@@ -119,19 +149,26 @@ enum class StateValueKind(val id: String) {
     }
 }
 
-/** The numbers the document's validation and rendering share. */
+/**
+ * The numbers the document's validation and rendering share.
+ *
+ * These are ceilings on a *page* and on a *request*, not a statement that a
+ * scene needs this much: a document at the limit is large but still drawable
+ * and still one glance per HUD. The sizes were raised from an earlier, too-tight
+ * draft (12/8/12/4) because a scene with a cast can legitimately track more.
+ */
 object RoleplayStateLimits {
     /** Scene-level fields in one document. */
-    const val MAX_SCENE_FIELDS = 12
+    const val MAX_SCENE_FIELDS = 24
 
     /** People in one document (archived people do not live here). */
-    const val MAX_PEOPLE = 8
+    const val MAX_PEOPLE = 16
 
     /** Fields per person. */
-    const val MAX_FIELDS_PER_PERSON = 12
+    const val MAX_FIELDS_PER_PERSON = 24
 
-    /** HUD pins; more than four is a dashboard, not a glance. */
-    const val MAX_PINS = 4
+    /** HUD pins; the HUD scrolls, so six fit without becoming a dashboard. */
+    const val MAX_PINS = 6
 
     /** A label is a word, not a sentence. */
     const val LABEL_MAX = 12
@@ -149,13 +186,20 @@ object RoleplayStateLimits {
     const val ID_MAX = 40
 
     /** Items in a list field. */
-    const val MAX_ITEMS = 8
+    const val MAX_ITEMS = 16
 
     /** One list item. */
     const val ITEM_MAX = 40
 
-    /** Enum options. */
-    const val MAX_OPTIONS = 8
+    /** Suggested values on an enum field, and the longest one. */
+    const val MAX_OPTIONS = 24
+
+    /**
+     * One enum option or custom value. Options are suggestions, not a closed
+     * set (the state pass may name a mood the author did not predict), so the
+     * same ceiling applies to both: a tag, not a sentence.
+     */
+    const val OPTION_MAX = 40
 }
 
 /**
@@ -352,43 +396,63 @@ object RoleplayState {
     /** The kind a stored field declares, or null for an unknown one. */
     fun kindOf(field: StateField): StateValueKind? = StateValueKind.fromOrNull(field.kind)
 
+    /** The display text of one field's value, by kind. */
+    fun valueText(field: StateField): String = renderValue(field)
+
     /**
-     * The HUD's entries: the pinned fields, in pin order, as label/value pairs.
+     * The HUD's content: the pinned fields in pin order and who is in the scene.
      *
-     * This is what the conversation page shows at a glance. The detailed page
-     * reuses the same document but renders every field. Empty when nothing is
-     * pinned or the document is unreadable.
+     * The conversation page shows this at a glance; the detailed status page
+     * reuses the same document but renders every field. Empty when the document
+     * has no pins and nobody present (the page still opens from the chat menu).
+     * The structure keeps the [StateField] itself so the app can draw a number
+     * bar or an enum tag instead of a bare string.
      */
-    fun pinnedEntries(raw: SceneState?): List<Pair<String, String>> {
-        val state = normalize(raw) ?: return emptyList()
-        if (state.pins.isEmpty()) return emptyList()
-        val out = mutableListOf<Pair<String, String>>()
-        state.pins.forEach { path ->
+    fun hud(raw: SceneState?): StateHud {
+        val state = normalize(raw) ?: return StateHud()
+        if (state.pins.isEmpty() && state.people.isEmpty()) return StateHud()
+        val pins = state.pins.mapNotNull { path ->
             val parts = path.split('.')
             when {
                 parts.size == 2 && parts[0] == "scene" -> {
-                    val field = state.scene.firstOrNull { it.id == parts[1] } ?: return@forEach
-                    out += field.label to renderValue(field)
+                    val field = state.scene.firstOrNull { it.id == parts[1] }
+                    field?.let { StateHudEntry(it.label, it) }
                 }
                 parts.size == 3 && parts[0] == "people" -> {
-                    val person = state.people.firstOrNull { it.id == parts[1] } ?: return@forEach
-                    val field = person.fields.firstOrNull { it.id == parts[2] } ?: return@forEach
-                    out += "${person.name} · ${field.label}" to renderValue(field)
+                    val person = state.people.firstOrNull { it.id == parts[1] }
+                    val field = person?.fields?.firstOrNull { it.id == parts[2] }
+                    if (field == null) null else {
+                        StateHudEntry("${person.name} · ${field.label}", field)
+                    }
                 }
+                else -> null
             }
         }
-        return out
+        return StateHud(
+            pins = pins,
+            presentPeople = state.people.filter { it.present },
+        )
     }
+
+    /**
+     * The HUD's pins as label/value pairs, for callers that only need text.
+     *
+     * Kept for the proposal preview and tests; the app's HUD itself uses [hud]
+     * so it can paint by kind.
+     */
+    fun pinnedEntries(raw: SceneState?): List<Pair<String, String>> =
+        hud(raw).pins.map { it.label to renderValue(it.field) }
 
     /**
      * Apply a batch of path/value updates, or null when nothing changed.
      *
      * Paths are `scene.<field>`, `people.<id>.<field>` or `people.<id>.present`.
      * Values arrive as strings (the state pass and the user both speak text) and
-     * are interpreted by the target field's kind: numbers parse and clamp, enums
-     * must match a declared option, booleans accept true/false/yes/no, lists
-     * split on commas. Unknown paths and malformed values are dropped -- a bad
-     * update must never make the scene fail.
+     * are interpreted by the target field's kind: numbers parse and clamp,
+     * enums accept any short value (their options are suggestions), booleans
+     * accept true/false/yes/no, lists split on commas. Unknown paths and
+     * malformed values are dropped -- a bad update must never make the scene
+     * fail.
      */
     fun applyUpdates(raw: SceneState?, updates: Map<String, String>): SceneState? {
         val state = normalize(raw) ?: return null
@@ -460,8 +524,9 @@ object RoleplayState {
                 if (number == field.number) null else field.copy(number = number)
             }
             StateValueKind.Enum -> {
-                if (value.isBlank() || value !in field.options) return null
-                if (value == field.option) null else field.copy(option = value)
+                if (value.isBlank()) return null
+                val option = value.take(RoleplayStateLimits.OPTION_MAX)
+                if (option == field.option) null else field.copy(option = option)
             }
             StateValueKind.Boolean -> {
                 val flag = applyBoolean(value) ?: return null
@@ -489,7 +554,8 @@ object RoleplayState {
         val kind = StateValueKind.fromOrNull(raw.kind) ?: return null
         if (id.isEmpty() || id.length > RoleplayStateLimits.ID_MAX) return null
         if (!ID_PATTERN.matches(id)) return null
-        val options = raw.options.map { it.trim() }.filter { it.isNotEmpty() }
+        val options = raw.options.map { it.trim().take(RoleplayStateLimits.OPTION_MAX) }
+            .filter { it.isNotEmpty() }
             .distinct().take(RoleplayStateLimits.MAX_OPTIONS)
         val items = raw.items.map { it.trim().take(RoleplayStateLimits.ITEM_MAX) }
             .filter { it.isNotEmpty() }
@@ -524,7 +590,10 @@ object RoleplayState {
                 id = id,
                 label = labelOf(raw, id),
                 kind = kind.id,
-                option = raw.option.trim().takeIf { it in options }.orEmpty(),
+                // Suggestions are a menu, not a gate: a story-coined value is
+                // kept instead of being emptied, which is what the earlier
+                // "must be one of the options" rule did.
+                option = raw.option.trim().take(RoleplayStateLimits.OPTION_MAX),
                 options = options,
                 pin = raw.pin,
                 hidden = raw.hidden,
@@ -598,7 +667,11 @@ object RoleplayState {
             }
             if (kind == StateValueKind.Enum) {
                 if (field.options.isEmpty()) {
-                    issues += RoleplayValidator.Issue("$subject.options", "an enum field needs options")
+                    issues += RoleplayValidator.Issue(
+                        "$subject.options",
+                        "an enum field has no suggested values; it behaves like a plain tag field",
+                        warning = true,
+                    )
                 }
                 if (field.options.size > RoleplayStateLimits.MAX_OPTIONS) {
                     issues += RoleplayValidator.Issue(
@@ -606,10 +679,20 @@ object RoleplayState {
                         "over the ${RoleplayStateLimits.MAX_OPTIONS}-option limit",
                     )
                 }
-                if (field.option.isNotBlank() && field.option !in field.options) {
+                if (field.options.any { it.length > RoleplayStateLimits.OPTION_MAX }) {
+                    issues += RoleplayValidator.Issue(
+                        "$subject.options",
+                        "a suggested value is over the " +
+                            "${RoleplayStateLimits.OPTION_MAX}-character limit",
+                    )
+                }
+                // A value outside the suggestions is normal now: the state pass
+                // coins values the author did not predict. Only its length is a
+                // structural problem.
+                if (field.option.length > RoleplayStateLimits.OPTION_MAX) {
                     issues += RoleplayValidator.Issue(
                         "$subject.option",
-                        "the selected option is not one of the declared options",
+                        "the value is over the ${RoleplayStateLimits.OPTION_MAX}-character limit",
                     )
                 }
             }

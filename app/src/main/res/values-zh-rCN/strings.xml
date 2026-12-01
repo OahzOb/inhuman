@@ -859,6 +859,10 @@
 	<string name="scene_status_private_hide">收起私有信息</string>
 	<string name="scene_status_yes">是</string>
 	<string name="scene_status_no">否</string>
+	<string name="scene_status_summary">%1$d 个字段 · %2$d 位人物 · %3$d 人在场</string>
+	<string name="scene_status_in_scene">在场</string>
+	<string name="scene_status_present_group">在场（%1$d）</string>
+	<string name="scene_status_offscreen_group">离场（%1$d）</string>
 	<string name="chat_scene_proposal_preview">预览</string>
 	<string name="chat_scene_proposal_state_summary">状态：%1$d 个场景字段 · %2$d 人 · %3$d pins</string>
 	<string name="chat_scene_preview_title">场景预览</string>
@@ -1323,6 +1327,7 @@
 	<string name="chat_camera_empty">相机没有返回照片。</string>
 	<string name="chat_cannot_read_images">当前模型无法读取图片</string>
 	<string name="chat_message_hint">给助手发消息…</string>
+	<string name="scene_composer_hint">写下你的行动或台词…</string>
 	<string name="chat_voice_empty">没有录到内容，或转写失败。</string>
 	<string name="chat_voice_recording">正在录音…再点一下停止并转写</string>
 	<string name="chat_voice_busy">正在转写…</string>

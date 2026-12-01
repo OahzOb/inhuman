@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -231,6 +232,35 @@ class DemoProviderTest {
 			FinishReason.Stop,
 			chunks.filterIsInstance<StreamChunk.Finish>().single().reason,
 		)
+	}
+
+	@Test
+	fun `the hidden state pass answers with suggested player lines`() = runTest {
+		// The post-turn state pass is a hidden completion, not a conversation
+		// turn: no tools, and a system message that starts with ScenePassPrompts'
+		// fixed marker. Its scripted JSON is what makes the recommended-reply
+		// chips verifiable with no key.
+		val chunks = noDelay.stream(
+			request(
+				tools = emptyList(),
+				messages = listOf(
+					ChatMessage(
+						Role.System,
+						DemoProvider.STATE_PASS_MARKER + "\nRead the user's message and …",
+					),
+					ChatMessage(Role.User, "I sit down.\n\nThe keeper sets the lamp down."),
+				),
+			),
+		).toList()
+
+		val text = chunks.filterIsInstance<StreamChunk.TextDelta>().joinToString("") { it.text }
+		val root = Json.parseToJsonElement(text).jsonObject
+		assertTrue(root.getValue("updates").jsonObject.isEmpty())
+		assertEquals(3, root.getValue("suggestions").jsonArray.size)
+		assertTrue(
+			root.getValue("suggestions").jsonArray.first().jsonPrimitive.content.isNotBlank(),
+		)
+		assertEquals(FinishReason.Stop, chunks.filterIsInstance<StreamChunk.Finish>().single().reason)
 	}
 
 	@Test

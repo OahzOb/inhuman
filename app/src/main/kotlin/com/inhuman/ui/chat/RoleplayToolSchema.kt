@@ -281,18 +281,25 @@ internal object RoleplayToolSchema {
 				"enum" to StateValueKind.entries.map { it.id },
 				"description" to "How the app draws and validates the value. text is one line " +
 					"(${RoleplayStateLimits.TEXT_MAX} characters); number has optional min/max; " +
-					"enum needs options; boolean is a flag; list is short items.",
+					"enum is a tag with suggested values; boolean is a flag; list is short items.",
 			),
 			"text" to mapOf("type" to "string", "description" to "text kind: the value."),
 			"number" to mapOf("type" to "number", "description" to "number kind: the value."),
 			"min" to mapOf("type" to "number", "description" to "number kind: lower bound."),
 			"max" to mapOf("type" to "number", "description" to "number kind: upper bound."),
-			"option" to mapOf("type" to "string", "description" to "enum kind: selected option."),
+			"option" to mapOf(
+				"type" to "string",
+				"description" to "enum kind: the current value. One of options, or a short " +
+					"story-coined value the app paints as an outlined tag.",
+			),
 			"options" to mapOf(
 				"type" to "array",
-				"items" to mapOf("type" to "string"),
+				"items" to mapOf(
+					"type" to "string",
+					"maxLength" to RoleplayStateLimits.OPTION_MAX,
+				),
 				"maxItems" to RoleplayStateLimits.MAX_OPTIONS,
-				"description" to "enum kind: the authored options.",
+				"description" to "enum kind: suggested values, not a closed list.",
 			),
 			"flag" to mapOf("type" to "boolean", "description" to "boolean kind: the value."),
 			"items" to mapOf(

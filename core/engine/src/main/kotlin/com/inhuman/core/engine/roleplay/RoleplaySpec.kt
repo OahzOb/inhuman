@@ -20,7 +20,7 @@ package com.inhuman.core.engine.roleplay
 object RoleplaySpec {
 
 	/** Bump when a field's meaning changes, not when text is edited. */
-	const val FORMAT = "roleplay-files/2"
+	const val FORMAT = "roleplay-files/3"
 
 	/**
 	 * One field of the file format.
@@ -163,7 +163,9 @@ object RoleplaySpec {
 		  "state": {
 		    "scene": [
 		      {"id": "time", "label": "Time", "kind": "text", "text": "dusk", "pin": true},
-		      {"id": "place", "label": "Place", "kind": "text", "text": "The floating archive", "pin": true}
+		      {"id": "place", "label": "Place", "kind": "text", "text": "The floating archive", "pin": true},
+		      {"id": "weather", "label": "Weather", "kind": "enum",
+		       "options": ["rain", "fog", "clear"], "option": "rain"}
 		    ],
 		    "people": [
 		      {
@@ -368,13 +370,19 @@ object RoleplaySpec {
 		appendLine(
 			"    - kind (one of ${StateValueKind.entries.joinToString(" | ") { it.id }}): " +
 				"text (≤${RoleplayStateLimits.TEXT_MAX} characters), number (min/max optional), " +
-				"enum (options, ≤${RoleplayStateLimits.MAX_OPTIONS}), boolean, list " +
+				"enum (suggested values, ≤${RoleplayStateLimits.MAX_OPTIONS}, each " +
+				"≤${RoleplayStateLimits.OPTION_MAX} characters), boolean, list " +
 				"(≤${RoleplayStateLimits.MAX_ITEMS} items, each ≤" +
 				"${RoleplayStateLimits.ITEM_MAX} characters)",
 		)
 		appendLine(
 			"    - the matching value slot: text, number, option, flag or items; plus " +
 				"pin (show on the HUD) and hidden (omit from the HUD and the narrator note)",
+		)
+		appendLine(
+			"    - an enum's options are suggestions, not a closed set: the app and the " +
+				"status pass accept any short value the story coins, and the app draws it " +
+				"as an outlined tag. Use text instead when a field has no suggested values.",
 		)
 		appendLine(
 			"An unknown kind is dropped when an existing scene is opened; rp_validate " +

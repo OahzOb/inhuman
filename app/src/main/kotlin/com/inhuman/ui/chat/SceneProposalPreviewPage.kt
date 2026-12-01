@@ -2,9 +2,8 @@ package com.inhuman.ui.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -79,19 +78,17 @@ internal fun SceneProposalPreviewPage(
 		onDismissRequest = onDismiss,
 		properties = DialogProperties(usePlatformDefaultWidth = false),
 	) {
-		Box(
+		BoxWithConstraints(
 			modifier = Modifier.fillMaxSize(),
 			contentAlignment = if (wide) Alignment.CenterEnd else Alignment.Center,
 		) {
+			// Same shape rule as the status page: 62% of the window, capped at
+			// 640dp, computed before the width is forced.
+			val paneWidth = if (wide) minOf(640.dp, maxWidth * 0.62f) else maxWidth
 			Surface(
-				modifier = if (wide) {
-					Modifier
-						.fillMaxHeight()
-						.widthIn(max = 560.dp)
-						.fillMaxWidth()
-				} else {
-					Modifier.fillMaxSize()
-				},
+				modifier = Modifier
+					.fillMaxHeight()
+					.width(paneWidth),
 				color = MaterialTheme.colorScheme.background,
 			) {
 				Column(modifier = Modifier.fillMaxSize()) {
@@ -232,7 +229,7 @@ private fun ScenePagePreview(
 	greeting: String,
 	state: SceneState?,
 ) {
-	val entries = remember(state) { RoleplayState.pinnedEntries(state) }
+	val hud = remember(state) { RoleplayState.hud(state) }
 	val page: @Composable () -> Unit = {
 		Column(
 			modifier = Modifier
@@ -271,34 +268,10 @@ private fun ScenePagePreview(
 					color = MaterialTheme.colorScheme.onSurface,
 				)
 			}
-			if (entries.isNotEmpty()) {
-				HorizontalDivider(
-					color = MaterialTheme.colorScheme.outlineVariant,
-					modifier = Modifier.padding(vertical = 4.dp),
-				)
-				Row(
-					modifier = Modifier.horizontalScroll(rememberScrollState()),
-					horizontalArrangement = Arrangement.spacedBy(18.dp),
-				) {
-					entries.forEach { (label, value) ->
-						Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-							Text(
-								text = label,
-								style = MaterialTheme.typography.labelSmall,
-								color = MaterialTheme.colorScheme.onSurfaceVariant,
-								maxLines = 1,
-								overflow = TextOverflow.Ellipsis,
-							)
-							Text(
-								text = value.ifBlank { "—" },
-								style = MaterialTheme.typography.bodySmall,
-								color = MaterialTheme.colorScheme.onSurface,
-								maxLines = 1,
-								overflow = TextOverflow.Ellipsis,
-							)
-						}
-					}
-				}
+			if (state != null && !hud.isEmpty) {
+				// The same HUD the conversation page paints, so a proposed scene
+				// cannot advertise pins the created one would not show.
+				SceneStateHud(state = state)
 			}
 		}
 	}

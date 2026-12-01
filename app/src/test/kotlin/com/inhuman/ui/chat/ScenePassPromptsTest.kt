@@ -98,17 +98,63 @@ class ScenePassPromptsTest {
     }
 
     @Test
+    fun `the state answer carries updates and suggested player lines`() {
+        val parsed = ScenePassPrompts.parseStateAnswer(
+            """{"updates":{"scene.time":"midnight"},"suggestions":["1. I sit down.","- Ask about the lamp.","I sit down.","I pour the tea."]}""",
+        )
+
+        assertEquals(mapOf("scene.time" to "midnight"), parsed.updates)
+        // Same rules as the suggestion tool: bullets/numbering stripped,
+        // duplicates dropped, at most three lines.
+        assertEquals(
+            listOf("I sit down.", "Ask about the lamp.", "I pour the tea."),
+            parsed.suggestions,
+        )
+        // The halves are independent: no updates, or no lines, is normal.
+        assertTrue(ScenePassPrompts.parseStateAnswer("""{"suggestions":["Only a line."]}""").updates.isEmpty())
+        assertTrue(ScenePassPrompts.parseStateAnswer("""{"updates":{"scene.time":"midnight"}}""").suggestions.isEmpty())
+        assertTrue(ScenePassPrompts.parseStateAnswer("not json").isEmpty)
+        // A malformed suggestions value cannot fail the pass's real work.
+        assertEquals(
+            mapOf("scene.time" to "midnight"),
+            ScenePassPrompts.parseStateAnswer(
+                """{"updates":{"scene.time":"midnight"},"suggestions":"oops"}""",
+            ).updates,
+        )
+    }
+
+    @Test
     fun `the field table names every path kind constraint and current value`() {
         val table = ScenePassPrompts.describeFields(state)
 
         assertTrue(table, table.contains("scene.time | text"))
-        assertTrue(table, table.contains("scene.weather | enum | one of: rain, snow"))
+        assertTrue(table, table.contains("scene.weather | enum | suggested: rain, snow"))
+        assertTrue(table, table.contains("a new short value is accepted"))
         assertTrue(table, table.contains("people.shen.bond | number | number 0.0..100.0 | now: 42"))
         assertTrue(table, table.contains("people.shen.present | boolean | now: true"))
         // The state pass may update a hidden field; privacy is enforced at paint
         // and in the narrator note, not by hiding it from bookkeeping.
         assertTrue(table, table.contains("people.shen.thought | text"))
         assertTrue(table, table.contains("people.lin.present | boolean | now: false"))
+    }
+
+    @Test
+    fun `both hidden-pass prompts start at column zero`() {
+        // The interpolated multi-line blocks (fields, current document, cast
+        // index) are unindented, so putting one inside the literal before
+        // trimIndent would leave every prompt line padded. That once made the
+        // demo provider fail to recognise the state pass by its first line.
+        val stateSystem = ScenePassPrompts.stateMessages(
+            state,
+            null,
+            "I sit down.",
+            "The keeper sets the lamp down.",
+        ).first { it.role == Role.System }.content
+        assertTrue(stateSystem, stateSystem.startsWith(ScenePassPrompts.STATE_SYSTEM_MARKER))
+
+        val gmSystem = ScenePassPrompts.gmMessages(state, "", "Do you remember the pier?")
+            .first { it.role == Role.System }.content
+        assertTrue(gmSystem, gmSystem.startsWith("You are the recall planner"))
     }
 
     @Test
@@ -127,6 +173,14 @@ class ScenePassPromptsTest {
         assertTrue(system, system.contains("people.shen.bond"))
         assertTrue(system, system.contains("\"people\""))
         assertTrue(system, system.contains("\"pins\""))
+        // A story-coined enum value is a legitimate update now, so the prompt
+        // must describe suggestions as advisory rather than as a closed list.
+        assertTrue(system, system.contains("suggested: rain, snow"))
+        assertTrue(system, system.contains("an enum prefers one of"))
+        // The same request answers "what might I do next": the recommendation
+        // channel is the state pass, not a second request.
+        assertTrue(system, system.contains("\"suggestions\""))
+        assertTrue(system, system.contains("the *player* might send next"))
         assertTrue(user, user.contains("The lamp failed."))
         assertTrue(user, user.contains("I sit down."))
         assertTrue(user, user.contains("The keeper sets the lamp down."))

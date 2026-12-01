@@ -2379,14 +2379,39 @@ keep it from becoming a second prompt, a second turn loop or a broken page:
   not part of the system message, so a state change cannot move the cache
   prefix. Never inject the document into the system prompt "for continuity".
 - **Closed kinds, authored vocabulary, app rendering.** `text/number/enum/
-  boolean/list` and the caps in `RoleplayStateLimits`; the app draws the HUD and
-  (later) the status page. A stored unknown kind is dropped on read; `rp_validate`
-  reports it. Do not let a model or a user invent a widget/HTML skin.
+  boolean/list` and the caps in `RoleplayStateLimits` (scene fields, people,
+  fields per person, pins, list items and enum suggestions; the current numbers
+  live there, not here). The app draws the HUD, status page and proposal
+  preview. A stored unknown kind is dropped on read; `rp_validate` reports it.
+  Do not let a model or a user invent a widget/HTML skin.
+- **An enum's options are suggestions, not a gate.** `StateField.option` accepts
+  any short value (`RoleplayStateLimits.OPTION_MAX`); `normalize`, the state
+  pass's `applyUpdates` and the user paths keep a value the author did not list,
+  and an authored `option` outside `options` is not an error. The suggestions
+  give the field its quick picks and shape the state pass's hint ("suggested:
+  ...; a new short value is accepted"). The app paints a story-coined value as an
+  outlined tag instead of a filled one. Do not reintroduce a membership check:
+  it silently emptied exactly the state changes a story needs (new moods,
+  invented titles), and `rp_validate` now reports enum suggestions only by
+  count/length. Omitting options entirely is a warning, not a blocker.
 - **Values have exactly two writers.** The post-turn state pass (a hidden
   completion that returns a JSON diff, merged by `applyUpdates`) and the user's
   eventual status-page edits. The narrator does not call tools and does not
   write `@@state` for a new-style document; A40's line remains the legacy strip
   path only.
+- **The state pass is also the recommended-reply channel, and it adds no
+  request.** The same hidden completion that reads the finished reply returns
+  `{"updates":{...},"suggestions":[...]}`: up to three short player-voice lines
+  (actions or quoted speech) shown as chips on the reply. They run through
+  `Advice.sanitize` (the one sanitiser, shared with `suggest_replies`: bullets
+  and numbering stripped, at most three, 80 characters each). They are
+  **transient** `ChatMessageUi.suggestions` -- not stored, not in the request,
+  not a grant -- and a tap only fills the composer through `useSuggestion`; it
+  never sends. They are attached only while the reply is the visible tail. Do
+  not add a second recommendation request for scenes, and do not let the pass
+  turn suggestions into narrator prose: they are the player's possible next
+  move, not the story's next page. Malformed suggestions must not stop the
+  updates from applying (the two halves parse independently).
 - **Both passes fail safe.** A failed/slow/malformed GM recall is an empty
   list; a failed state pass leaves the last document standing. Nothing about
   either pass may fail, delay or abort the narrator turn: the GM pass has a 4 s
@@ -2408,12 +2433,18 @@ keep it from becoming a second prompt, a second turn loop or a broken page:
   turn that is no longer on screen. A missing snapshot means "no state recorded",
   which is different from an empty document -- do not decode `""` as a state.
 - **The status page is read-only and window-shaped.** `SceneStatusPage` opens
-  full-screen on a phone and as a capped right pane on a wide window; both forms
-  read the same document through the same `StatusFieldRow`, so a field cannot
-  look different in the two. It is opened from the HUD (the pins are tappable) or
-  the chat menu's **状态页** row, and it is a reader, not a writer: editing and
-  locking are a later phase. Values are the state pass's output; do not add a
-  second painter for the same field kinds.
+  full-screen on a phone and as a right pane on a wide window (62% of the width,
+  capped at 640dp); both forms read the same document through the same
+  `StatusFieldRow`, so a field cannot look different in the two. Inside the pane,
+  scene fields and people split into two columns once the content measure reaches
+  560dp. People are grouped present-first, a pinned field carries an accent dot,
+  number fields get a bar, enum fields a tag (outlined for a story-coined value),
+  lists chips, and hidden fields a folded private section at both levels. The HUD
+  is `RoleplayState.hud` -> `SceneStateHud`, so the glance and the page cannot
+  disagree about pins or presence. It opens from the HUD (the strip is tappable
+  and prints a **Status ›** door) or the chat menu's **状态页** row, and it is a
+  reader, not a writer: editing and locking are a later phase. Values are the
+  state pass's output; do not add a second painter for the same field kinds.
 
 ### A42. A scene proposal must preview the scene it will create, not a thumbnail of it
 
@@ -2424,7 +2455,8 @@ user opened the transcript's raw tool result. `SceneProposalPreviewPage` (opened
 from the card's **预览** row) is the fix and the rule:
 
 - It renders the page exactly as the created scene will: stage header, greeting
-  and the HUD pins, using the same `SceneTheme` and `RoleplayState.pinnedEntries`.
+  and the conversation page's own `SceneStateHud`, so the preview cannot promise
+  a HUD the created scene would not paint.
 - The status document goes through `SceneStatusColumn`, the same composable the
   status page uses, so the proposal cannot describe a field the scene does not
   draw; a blank document says so instead of showing an empty section.

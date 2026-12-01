@@ -96,6 +96,16 @@ class DemoProvider(
 			return@flow
 		}
 
+		// The hidden post-turn state pass. It has no tools and its system message
+		// starts with a fixed app-written line, so it is recognised by that line.
+		// The scripted answer carries no field changes and three player lines:
+		// that is what puts the recommended-reply chips (and the state-pass
+		// snapshot path) within reach with no key and no network.
+		if (isStatePassRequest(request)) {
+			emitStatePass()
+			return@flow
+		}
+
 		val calls = scriptedCalls(request, offered)
 		// After the answer, and only then: a turn that is still calling file
 		// tools is not finished, and a suggestion call in that round would make
@@ -186,6 +196,49 @@ class DemoProvider(
 	private fun isRoleplayRequest(request: ChatRequest): Boolean =
 		request.messages.firstOrNull { it.role == Role.System }
 			?.content?.contains(ROLEPLAY_MARKER) == true
+
+	/**
+	 * Whether this request is the hidden post-turn state pass.
+	 *
+	 * Same contract shape as [isRoleplayRequest]: `ScenePassPrompts` writes a
+	 * fixed opening line into the system message, and `:core:ai` cannot see app
+	 * code, so the literal is duplicated here. The request carries no tools, so
+	 * a generic text answer would make the pass a silent no-op offline.
+	 */
+	private fun isStatePassRequest(request: ChatRequest): Boolean =
+		request.messages.firstOrNull { it.role == Role.System }
+			?.content?.startsWith(STATE_PASS_MARKER) == true
+
+	/**
+	 * The scripted state-pass answer: no document change, three suggested
+	 * player lines.
+	 *
+	 * It is JSON because the real pass returns JSON; chunked without inserting
+	 * spaces, because the text is data and `split(" ")` would corrupt strings
+	 * inside it.
+	 */
+	private suspend fun FlowCollector<StreamChunk>.emitStatePass() {
+		emit(StreamChunk.TextStart())
+		for (piece in STATE_PASS_ANSWER.chunked(24)) {
+			emit(StreamChunk.TextDelta(piece))
+			delay(chunkDelayMillis)
+		}
+		emit(StreamChunk.TextEnd())
+		emit(
+			StreamChunk.Usage(
+				promptTokens = 96,
+				completionTokens = STATE_PASS_ANSWER.length / 4,
+				totalTokens = 96 + STATE_PASS_ANSWER.length / 4,
+			),
+		)
+		emit(
+			StreamChunk.Finish(
+				reason = FinishReason.Stop,
+				responseId = "demo-state-${System.currentTimeMillis()}",
+				model = "demo-model",
+			),
+		)
+	}
 
 	/**
 	 * The scripted scene answer.
@@ -435,6 +488,23 @@ class DemoProvider(
 		const val ROLEPLAY_MARKER = "[ROLE-PLAY"
 
 		/**
+		 * The opening line of the hidden state pass's system prompt.
+		 *
+		 * `ScenePassPrompts.STATE_SYSTEM_MARKER` is the other half of this
+		 * contract; it lives in the app module, so the literal is duplicated here
+		 * like [ROLEPLAY_MARKER].
+		 */
+		const val STATE_PASS_MARKER = "You maintain the status document of a role-play scene."
+
+		/**
+		 * The state pass's scripted answer: no field changes (the demo scene keeps
+		 * its authored state) and three player lines, so the recommended-reply
+		 * chips are verifiable offline.
+		 */
+		val STATE_PASS_ANSWER =
+			"""{"updates":{},"suggestions":["I set the lamp down between us.","Ask her who the tide watcher is.","Tell her the sea has been early before."]}"""
+
+		/**
 		 * The scripted scene reply.
 		 *
 		 * Markdown on purpose, like the other demo answers: the point of the
@@ -549,7 +619,7 @@ class DemoProvider(
 		const val SCENE_MARKER = "scene"
 
 		val PROPOSAL_ARGUMENTS = """
-			{"card":{"name":"The Lamp Keeper","description":"A keeper of a late-night counter who has seen every kind of traveller.","personality":"Dry, precise, quietly kind.","greeting":"The lamp is lit. Sit, and tell me what the sea did to you."},"scene":{"world":"A counter at the edge of a drowned city, open only at night.","premise":"You step in out of the rain.","stage":{"mood":"night","ornament":"dots","accent":"amber","typeface":"serif","kicker":"Demo · the counter after hours","panel":["time","place","mood"],"panelValues":{"time":"02:14","place":"The drowned coast","mood":"Lamplight"},"immersive":true},"state":{"scene":[{"id":"time","label":"Time","kind":"text","text":"02:14","pin":true},{"id":"place","label":"Place","kind":"text","text":"The drowned coast","pin":true}],"people":[{"id":"keeper","name":"The Lamp Keeper","present":true,"fields":[{"id":"bond","label":"Bond","kind":"number","number":20,"min":0,"max":100,"pin":true},{"id":"mood","label":"Mood","kind":"text","text":"Lamplight"}]}],"pins":["scene.time","scene.place","people.keeper.bond"]},"opening":{"intro":"在你推门之前，先告诉我：你是谁，今晚想走哪条路？","fields":[{"id":"name","label":"你的名字","kind":"text","required":true},{"id":"identity","label":"身份","kind":"choice","options":["巡夜人","学徒","逃兵"],"required":true},{"id":"road","label":"想走的线","kind":"choice","options":["留在柜台","追查灯塔","离开海岸"],"target":"scene.place","default":"留在柜台"}]}},"title":"The lamp is lit"}
+			{"card":{"name":"The Lamp Keeper","description":"A keeper of a late-night counter who has seen every kind of traveller.","personality":"Dry, precise, quietly kind.","greeting":"The lamp is lit. Sit, and tell me what the sea did to you."},"scene":{"world":"A counter at the edge of a drowned city, open only at night.","premise":"You step in out of the rain.","stage":{"mood":"night","ornament":"dots","accent":"amber","typeface":"serif","kicker":"Demo · the counter after hours","panel":["time","place","mood"],"panelValues":{"time":"02:14","place":"The drowned coast","mood":"Lamplight"},"immersive":true},"state":{"scene":[{"id":"time","label":"Time","kind":"text","text":"02:14","pin":true},{"id":"place","label":"Place","kind":"text","text":"The drowned coast","pin":true},{"id":"weather","label":"Weather","kind":"enum","options":["rain","fog","clear"],"option":"rain","pin":true},{"id":"tide","label":"Tide","kind":"number","number":64,"min":0,"max":100},{"id":"clues","label":"Clues","kind":"list","items":["a brass key","salt on the stairs","the unlit lighthouse"]},{"id":"secret","label":"Secret","kind":"text","text":"She has been waiting for someone else.","hidden":true}],"people":[{"id":"keeper","name":"The Lamp Keeper","aliases":["the keeper","Auntie Wei"],"present":true,"fields":[{"id":"bond","label":"Bond","kind":"number","number":20,"min":0,"max":100,"pin":true},{"id":"mood","label":"Mood","kind":"enum","options":["calm","wary","tender"],"option":"Lamplight","pin":true},{"id":"trust","label":"Trust","kind":"boolean","flag":true},{"id":"tells","label":"Tells","kind":"list","items":["taps the rail","counts the lamps"]},{"id":"thought","label":"Inner","kind":"text","text":"The sea is early this year.","hidden":true}]},{"id":"watcher","name":"The Tide Watcher","aliases":["the watcher"],"present":false,"fields":[{"id":"mood","label":"Mood","kind":"text","text":"uneasy"},{"id":"where","label":"Last seen","kind":"text","text":"the lighthouse stairs"}]}],"pins":["scene.time","scene.place","scene.weather","people.keeper.bond","people.keeper.mood"]},"opening":{"intro":"在你推门之前，先告诉我：你是谁，今晚想走哪条路？","fields":[{"id":"name","label":"你的名字","kind":"text","required":true},{"id":"identity","label":"身份","kind":"choice","options":["巡夜人","学徒","逃兵"],"required":true},{"id":"road","label":"想走的线","kind":"choice","options":["留在柜台","追查灯塔","离开海岸"],"target":"scene.place","default":"留在柜台"}]}},"title":"The lamp is lit"}
 		""".trimIndent()
 
 		const val PROPOSAL_PREAMBLE =

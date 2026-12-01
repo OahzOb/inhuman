@@ -5547,9 +5547,10 @@ class ChatViewModel(
 		// the pass below overwrites it with the merged document when it lands.
 		if (completed) snapshotSceneStateOnLatestAssistant()
 		// Post-turn bookkeeping, after the reply is stored and the turn gate is
-		// released. It never blocks the composer and never fails a turn; demo
-		// mode has no provider to ask.
-		if (completed && !demo) launchSceneStatePass(provider, turnModel)
+		// released. It never blocks the composer and never fails a turn. It also
+		// runs in demo mode: the scripted state-pass answer is what shows the
+		// suggested-player-line chips (and the state snapshot) offline.
+		if (completed) launchSceneStatePass(provider, turnModel)
 		return completed
 	}
 
@@ -6397,6 +6398,13 @@ class ChatViewModel(
 	 * cancels this pass instead of letting an older reply overwrite a newer
 	 * state. The result is merged onto the latest document (not the snapshot the
 	 * pass read), so a user edit made meanwhile survives.
+	 *
+	 * The same answer carries up to three suggested player lines ("what might I
+	 * do next"). They are attached to the reply row as chips, never stored in
+	 * the transcript and never sent: tapping one only fills the composer, the
+	 * same contract as `suggest_replies`. They are only attached while that row
+	 * is still the tail, so a suggestion cannot appear under a reply the user has
+	 * already left behind.
 	 */
 	private fun launchSceneStatePass(provider: ChatProvider, model: String) {
 		val scene = roleplayScene() ?: return
@@ -6424,22 +6432,47 @@ class ChatViewModel(
 					maxTokens = ScenePassPrompts.STATE_MAX_TOKENS,
 					timeoutMs = STATE_PASS_TIMEOUT_MS,
 				) ?: return@launch
-				val updates = ScenePassPrompts.parseStateUpdates(answer)
-				if (updates.isEmpty()) return@launch
+				val parsed = ScenePassPrompts.parseStateAnswer(answer)
+				if (parsed.isEmpty) return@launch
 				withContext(Dispatchers.Main) {
 					if (conversationId != conversationAtStart) return@withContext
-					val latest = roleplayScene() ?: return@withContext
-					val merged = RoleplayState.applyUpdates(latest.state, updates) ?: return@withContext
-					Diag.i("rp", "state pass applied ${updates.size} update(s)")
-					storeScene(latest.copy(state = merged))
-					// The page and the row must agree: a rewind/branch restore
-					// reads this snapshot, not the scene's mutable copy.
-					assistantAtStart?.let { id ->
-						runCatching {
-							repository.setMessageRpState(id, RoleplayCodec.encodeState(merged))
-						}.onFailure {
-							Diag.w("roleplay", "state snapshot write failed", it)
+					if (parsed.updates.isNotEmpty()) {
+						val latest = roleplayScene() ?: return@withContext
+						val merged = RoleplayState.applyUpdates(latest.state, parsed.updates)
+						if (merged != null) {
+							Diag.i("rp", "state pass applied ${parsed.updates.size} update(s)")
+							storeScene(latest.copy(state = merged))
+							// The page and the row must agree: a rewind/branch
+							// restore reads this snapshot, not the scene's
+							// mutable copy.
+							assistantAtStart?.let { id ->
+								runCatching {
+									repository.setMessageRpState(
+										id,
+										RoleplayCodec.encodeState(merged),
+									)
+								}.onFailure {
+									Diag.w("roleplay", "state snapshot write failed", it)
+								}
+							}
 						}
+					}
+					// Suggested next actions are an offer about the composer,
+					// not a property of the transcript: attached to the reply
+					// row only while it is still the visible tail, and dropped on
+					// the next round like every other suggestion.
+					val rowId = assistantAtStart
+					if (parsed.suggestions.isNotEmpty() && rowId != null &&
+						_state.value.messages.lastOrNull()?.id == rowId
+					) {
+						updateMessage(rowId) { message ->
+							if (message.suggestions.isEmpty()) {
+								message.copy(suggestions = parsed.suggestions)
+							} else {
+								message
+							}
+						}
+						Diag.i("rp", "state pass offered ${parsed.suggestions.size} next action(s)")
 					}
 				}
 			} catch (e: kotlinx.coroutines.CancellationException) {

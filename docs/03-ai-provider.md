@@ -1115,16 +1115,21 @@ Two special cases that exist for real reasons:
 - **In a workshop conversation the demo proposes, and writes nothing.** A
   message containing `scene` makes it call `rp_create_scene` -- the card is a
   small scripted character and the scene carries a `stage` with a status strip
-  and the immersive window on **and a `state` document** (two scene fields, one
-  person, three pins), so the proposal card's preview, the tap-to-create path,
-  the stage strip/status HUD and stage mode are all reachable offline. The
+  and the immersive window on **and a `state` document** (scene fields of every
+  kind, two people -- one present, one off-screen -- each with normal and hidden
+  fields, and five pins, one of them a story-coined enum value), so the proposal
+  card's preview, the tap-to-create path, the stage strip/typed HUD and stage
+  mode are all reachable offline. The
   proposal also carries an `opening` questionnaire (a name, an identity and a
   route), so the demo shows the preview's Opening section, the blocking opening
   sheet after Create, and the route/name landing in the scene's persona and
   status fields. Its scene reply also carries the `@@state` protocol line, so one
   message in the new scene updates the legacy strip without a key; the scene's
-  typed state HUD is painted from the proposed document (the GM/state passes are
-  skipped in demo mode, because the scripted provider is not a narrator). A
+  typed status HUD is painted from the proposed document (the pre-turn GM pass is
+  skipped in demo mode, because the scripted provider is not a narrator; the
+  post-turn state pass does run and is scripted -- it returns no field changes
+  and three suggested player lines, so the recommended-reply chips and the
+  state-pass snapshot path are reachable offline too). A
   message containing `config` (or
   `配置`) makes it
   call `app_propose_assistant`, `app_propose_instruction` and

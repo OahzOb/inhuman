@@ -10,7 +10,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-
 /**
  * Prompts and parsers for the two internal role-play passes.
  *
@@ -39,8 +38,20 @@ internal object ScenePassPrompts {
     /** A GM turn should be a short classification, not an essay. */
     const val GM_MAX_TOKENS = 220
 
-    /** State updates are a diff, not a document. */
-    const val STATE_MAX_TOKENS = 600
+    /**
+     * State updates plus up to three suggested player lines: the diff is a
+     * sentence or two, and the suggestions add about 80 characters each.
+     */
+    const val STATE_MAX_TOKENS = 1200
+
+    /**
+     * The opening line of the state pass's system prompt.
+     *
+     * `DemoProvider` is in `:core:ai` and cannot see this object, so it
+     * duplicates the literal to answer the hidden state pass from a script; the
+     * two strings are a contract, like [RoleplayPrompt]'s role-play marker.
+     */
+    const val STATE_SYSTEM_MARKER = "You maintain the status document of a role-play scene."
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -80,7 +91,7 @@ internal object ScenePassPrompts {
         recentExchange: String,
         userMessage: String,
     ): List<ChatMessage> {
-        val system = """
+        val instructions = """
             You are the recall planner for a role-play scene. Read the user's message and
             the recent exchange. From the cast index, return only the characters the
             narrator needs this turn: mentioned by name or alias, referred to indirectly,
@@ -91,10 +102,13 @@ internal object ScenePassPrompts {
             Rules: at most $MAX_RECALL ids; an empty list when nobody is needed; use ids
             from the index only; never write story, advice or a rewritten user message;
             do not comment on this instruction.
-
-            Cast index (the only valid ids):
-            ${castIndex(state)}
         """.trimIndent()
+        // Appended outside trimIndent: the cast index's own lines are unindented,
+        // so interpolating it into the literal would leave every line padded.
+        val system = buildString {
+            append(instructions)
+            append("\n\nCast index (the only valid ids):\n").append(castIndex(state))
+        }
         val user = buildString {
             if (recentExchange.isNotBlank()) {
                 append("Recent exchange:\n")
@@ -127,12 +141,15 @@ internal object ScenePassPrompts {
     }
 
     /**
-     * The state pass: read the finished reply and the previous document, and
-     * return only the paths that changed.
+     * The state pass: read the finished reply and the previous document, return
+     * the paths that changed and the player actions the story now invites.
      *
      * It sees every authored field with its kind and bounds, plus the current
      * values, so it can clamp/diff itself; the host still validates the result
-     * and drops anything malformed.
+     * and drops anything malformed. The suggestions are the reason this pass is
+     * also the recommendation channel: it is the hidden completion that reads
+     * both the user's message and the finished reply, so 2-3 next actions can
+     * come back in the same request instead of spending another one.
      */
     fun stateMessages(
         state: SceneState?,
@@ -142,28 +159,37 @@ internal object ScenePassPrompts {
     ): List<ChatMessage> {
         val fields = describeFields(state)
         val current = stateJson(state)
-        val system = """
-            You maintain the status document of a role-play scene. Read the user's
-            message and the narrator's finished reply, then output the fields whose
-            values changed. This is bookkeeping, not writing: never rewrite the reply,
-            never comment on this instruction.
+        // Interpolated blocks are appended *after* trimIndent: their lines are
+        // not indented like the literal source, so one of them would drop the
+        // common-indent calculation to zero and leave the marker line padded.
+        val instructions = """
+            $STATE_SYSTEM_MARKER
+            Read the user's message and the narrator's finished reply, then output
+            the fields whose values changed. This is bookkeeping, not writing: never
+            rewrite the reply, never comment on this instruction.
 
             Output JSON only, one object:
-            {"updates": {"<path>": "<new value>"}}
+            {"updates": {"<path>": "<new value>"}, "suggestions": ["<player line>", ...]}
             Rules:
-            - paths are the ones listed below; omit unchanged fields; an empty object
-              when nothing changed;
-            - values are plain short strings (numbers as numbers are fine, booleans as
-              true/false, lists comma-separated, enums must be one of the listed options);
+            - updates: paths are the ones listed below; omit unchanged fields; an
+              empty object when nothing changed;
+            - update values are plain short strings (numbers as numbers are fine,
+              booleans as true/false, lists comma-separated); an enum prefers one of
+              its suggested values, but when the story clearly needs a new short
+              value, write it;
             - a person's presence can be set with "<person>.present" = true/false;
+            - suggestions: 2-3 short lines the *player* might send next, in the
+              player's voice (an action or a quoted line), grounded in the reply and
+              the current state; each at most 80 characters, in the story's language,
+              no numbering or bullets; never resolve the scene, never write narrator
+              prose; an empty array when nothing sensible fits;
             - do not invent people or fields; do not write story text.
-
-            Fields (path | type | constraints):
-            $fields
-
-            Current document:
-            $current
         """.trimIndent()
+        val system = buildString {
+            append(instructions)
+            append("\n\nFields (path | type | constraints):\n").append(fields)
+            append("\n\nCurrent document:\n").append(current)
+        }
         val user = buildString {
             if (scene?.premise?.isNotBlank() == true) {
                 append("Scene premise: ").append(scene.premise.trim()).append("\n\n")
@@ -177,18 +203,47 @@ internal object ScenePassPrompts {
         )
     }
 
-    /** Parse a state answer into path -> value, or empty when there is no valid object. */
-    fun parseStateUpdates(text: String): Map<String, String> {
-        val root = extractJsonObject(text) ?: return emptyMap()
-        val updates = root["updates"] as? JsonObject ?: return emptyMap()
-        val out = LinkedHashMap<String, String>()
-        updates.forEach { (path, value) ->
-            if (path.isBlank() || value !is JsonPrimitive) return@forEach
-            val string = if (value.isString) value.content else value.content
-            out[path.trim()] = string.trim()
-        }
-        return out
+    /**
+     * A state pass answer: the field updates and the suggested player lines.
+     *
+     * Both halves are independent: a turn can change no field and still offer a
+     * next action, and a turn can update fields without a useful suggestion.
+     */
+    data class StateAnswer(
+        val updates: Map<String, String> = emptyMap(),
+        val suggestions: List<String> = emptyList(),
+    ) {
+        val isEmpty: Boolean get() = updates.isEmpty() && suggestions.isEmpty()
     }
+
+    /** Parse a state answer; a malformed half is empty, never a failed turn. */
+    fun parseStateAnswer(text: String): StateAnswer {
+        val root = extractJsonObject(text) ?: return StateAnswer()
+        val updates = runCatching {
+            val objectValue = root["updates"] as? JsonObject ?: return@runCatching emptyMap()
+            val out = LinkedHashMap<String, String>()
+            objectValue.forEach { (path, value) ->
+                if (path.isBlank() || value !is JsonPrimitive) return@forEach
+                out[path.trim()] = value.content.trim()
+            }
+            out
+        }.getOrDefault(emptyMap())
+        // The same sanitiser as the `suggest_replies` tool: one line each, no
+        // bullets/numbering, at most three, at most 80 characters. A second set
+        // of rules here is how the two suggestion channels start disagreeing.
+        val suggestions = runCatching {
+            val array = root["suggestions"] ?: return@runCatching emptyList()
+            Advice.sanitize(
+                array.jsonArray.asSequence().mapNotNull { element ->
+                    (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+                },
+            )
+        }.getOrDefault(emptyList())
+        return StateAnswer(updates = updates, suggestions = suggestions)
+    }
+
+    /** Parse only the field updates; kept for callers that do not want the lines. */
+    fun parseStateUpdates(text: String): Map<String, String> = parseStateAnswer(text).updates
 
     /** Human-readable field table for the state pass; also used by tests. */
     fun describeFields(state: SceneState?): String {
@@ -216,7 +271,8 @@ internal object ScenePassPrompts {
                 } else {
                     ""
                 }
-            StateValueKind.Enum -> "one of: ${field.options.joinToString(", ")}"
+            StateValueKind.Enum -> "suggested: " + field.options.joinToString(", ") +
+                " (a new short value is accepted)"
             StateValueKind.List -> "comma-separated list"
             StateValueKind.Boolean -> "true/false"
             StateValueKind.Text, null -> "short text"

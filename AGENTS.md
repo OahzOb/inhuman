@@ -612,13 +612,25 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `validate`/`hotNote`/`recallNote`/`applyUpdates`) holds typed scene fields,
   people (stable ids, aliases, presence, hidden fields) and HUD pins. The user or
   the workshop authors it (`rp_create_scene.state`, the `rp_format` STATE section,
-  `rp_validate` reports it) and the app renders it (`SceneStateHud`; the status
-  page is still proposed S2). `renderScene` never renders the document and the
-  narrator never receives it: before a request a **GM recall pass**
+  `rp_validate` reports it) and the app renders it (`SceneStateHud` for the
+  kind-aware pins and present-person summary; `SceneStatusPage` for the whole
+  document). An **enum's `options` are suggestions, not a closed set**: any short
+  value is accepted by `normalize`/`applyUpdates` and drawn as an outlined tag,
+  because a story coins values its author did not predict -- do not reintroduce a
+  membership check. The caps live in `RoleplayStateLimits` (scene fields, people,
+  fields per person, pins, list items, enum suggestions); `renderScene` never
+  renders the document and the narrator never receives it: before a request a
+  **GM recall pass**
   (`ScenePassPrompts`) may choose at most four people, and the hot/recall notes
   go into a wire-only app-data block appended to the newest user message only;
   after the turn a **state pass** returns a JSON diff that `applyUpdates` merges
-  into `sceneJson.state`. Both are hidden completions of the same assistant
+  into `sceneJson.state`. The same answer also carries up to three suggested
+  player lines -- short in-character actions or quoted speech -- shown as chips
+  on the reply; they use `Advice.sanitize`, are transient (not stored, not sent,
+  not an approval), and a tap only fills the composer (`useSuggestion`). That is
+  the scene's recommendation channel: do not add a second request for it, and
+  only attach the lines while the reply is the visible tail. Both are hidden
+  completions of the same assistant
   configuration -- no tools, approval or capability -- and both fail safe (empty
   recall / last state stands): a GM timeout must never delay or fail the turn,
   and the state pass runs after the turn gate is released. Scenes **hide reasoning
@@ -626,15 +638,23 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   (`ChatUiState.showRoleplayInternals`, memory-only) is the only way back,
   because the story is what a scene is for. The scene-settings save carries
   `state` over untouched. The whole document also has a **read-only status
-  page** (`SceneStatusPage`): full screen on a phone, a capped right pane on a
-  wide window, opened from the HUD or the chat menu; number fields get a bar,
-  enums a tag, hidden fields a collapsed private section. Every turn snapshots
+  page** (`SceneStatusPage`): full screen on a phone, a right pane on a wide
+  window (62% of the width, capped at 640dp; scene fields and people become two
+  columns once the content measure reaches 560dp). The header carries a counts
+  line; scene fields sit in one hairline-separated panel with hidden ones folded;
+  people are grouped **Present** then **Off-screen**, each card with a presence
+  tag; a number gets a bar, an enum a tag, a list chips, a pinned field an accent
+  dot, and hidden fields a folded private section at both levels. The HUD shows
+  the pins plus up to three present names and an explicit **Status ›** door, and
+  both read the same `RoleplayState.hud`, so the glance and the page cannot
+  disagree. Every turn snapshots
   the document onto its rows (`messages.rpStateJson`, schema v33): the user row
   before the turn, the assistant row after the state pass, and `rollbackTo` /
   `selectBranch` restore the matching snapshot so the page never describes a turn
   that is no longer on screen. A `rp_create_scene` proposal's **预览** opens
   `SceneProposalPreviewPage`: the page as it will look (stage header, greeting,
-  HUD pins), the status document through the same `SceneStatusColumn`, and every
+  the same `SceneStateHud`), the status document through the same
+  `SceneStatusColumn`, and every
   story/card setting in full with blank fields marked *not set*. It is read-only
   -- Create is still the only write -- and it must be extended in the same commit
   as any new scene setting or field kind (`docs/07-gotchas.md` A42). A scene may

@@ -879,6 +879,10 @@
 	<string name="scene_status_private_hide">Hide private</string>
 	<string name="scene_status_yes">yes</string>
 	<string name="scene_status_no">no</string>
+	<string name="scene_status_summary">%1$d fields · %2$d people · %3$d present</string>
+	<string name="scene_status_in_scene">In scene</string>
+	<string name="scene_status_present_group">Present (%1$d)</string>
+	<string name="scene_status_offscreen_group">Off-screen (%1$d)</string>
 	<string name="chat_scene_proposal_preview">Preview</string>
 	<string name="chat_scene_proposal_state_summary">State: %1$d fields · %2$d people · %3$d pins</string>
 	<string name="chat_scene_preview_title">Scene preview</string>
@@ -1347,6 +1351,7 @@
 	<string name="chat_camera_empty">The camera returned no photo.</string>
 	<string name="chat_cannot_read_images">This model cannot read images</string>
 	<string name="chat_message_hint">Message the assistant…</string>
+	<string name="scene_composer_hint">Write your action or line…</string>
 	<string name="chat_voice_empty">The recording was empty or could not be transcribed.</string>
 	<string name="chat_voice_recording">Recording… tap to stop and transcribe</string>
 	<string name="chat_voice_busy">Transcribing…</string>

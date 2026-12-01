@@ -1,18 +1,25 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
@@ -20,6 +27,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -32,13 +41,19 @@ import com.inhuman.R
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.engine.roleplay.RoleplayStage
+import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.SceneState
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StageTypeface
+import com.inhuman.core.engine.roleplay.StateField
+import com.inhuman.core.engine.roleplay.StateHudEntry
+import com.inhuman.core.engine.roleplay.StatePerson
+import com.inhuman.core.engine.roleplay.StateValueKind
 
 /**
  * One scene page's resolved appearance.
@@ -256,48 +271,242 @@ private fun panelLabel(field: StagePanelField): String = stringResource(
 )
 
 /**
- * The status document's HUD: the pinned fields, in author order.
+ * The status document's HUD: the pinned fields and who is in the scene.
  *
- * Same place and chrome as the stage's four-field strip, but the entries come
- * from `sceneJson.state.pins`, so a scene can pin any authored field -- a scene
- * field or one person's field -- without a second rendering rule. Empty entries
- * render nothing (the caller falls back to the stage strip).
+ * Same place and chrome as the stage's four-field strip, but every entry is
+ * painted by its closed kind -- a number gets its bar, an enum a tag, a boolean
+ * a word -- so a glance carries the value's shape as well as its text. Present
+ * people and the **Status ›** door sit in fixed slots after the scrolling pins:
+ * "who is in the scene" must not need a swipe. Empty when there is nothing to
+ * glance at: the caller falls back to the stage strip.
  */
 @Composable
 internal fun SceneStateHud(
-    entries: List<Pair<String, String>>,
+    state: SceneState,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    if (entries.isEmpty()) return
+    val hud = remember(state) { RoleplayState.hud(state) }
+    if (hud.isEmpty) return
+    val openLabel = stringResource(R.string.scene_status_page)
+    val pinScroll = rememberScrollState()
+    val hudSurface = MaterialTheme.colorScheme.surface
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = onClick != null) { onClick?.invoke() },
+            .clickable(
+                enabled = onClick != null,
+                onClickLabel = if (onClick != null) openLabel else null,
+                onClick = { onClick?.invoke() },
+            ),
     ) {
         Hairline(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                .background(hudSurface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            entries.forEach { (label, value) ->
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Eyebrow(text = label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // The pins scroll; presence and the door stay put. The Box exists so
+            // the right-edge fade is drawn *over* the scrolled row instead of
+            // scrolling with it.
+            Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(pinScroll)
+                        .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    hud.pins.forEach { entry -> HudPin(entry) }
+                }
+                // A fade at the right edge says "there is more" instead of
+                // letting the last pin end mid-word behind the fixed slots.
+                // Always emitted; the condition is read in draw so scrolling
+                // invalidates the draw, not the composition.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            drawContent()
+                            if (!pinScroll.canScrollForward) return@drawWithContent
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0.80f to hudSurface.copy(alpha = 0f),
+                                    1f to hudSurface,
+                                ),
+                            )
+                        },
+                )
+            }
+            // Presence is the one part that must stay visible: a pin can be
+            // scrolled to, but "who is in the scene" is the answer the strip
+            // exists for. It gets a fixed, capped slot before the door.
+            if (hud.presentPeople.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .height(22.dp)
+                        .width(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                )
+                HudPresentPeople(
+                    people = hud.presentPeople,
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .widthIn(max = 132.dp),
+                )
+            }
+            // The strip is tappable as a whole; this is the visible promise of it.
+            if (onClick != null) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Eyebrow(text = openLabel, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = value.ifBlank { "—" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "›",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
         }
+    }
+}
+
+/** One pinned field: its label and a value drawn by the field's kind. */
+@Composable
+private fun HudPin(entry: StateHudEntry) {
+    val field = entry.field
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Eyebrow(text = entry.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when (RoleplayState.kindOf(field)) {
+            StateValueKind.Number -> {
+                val number = field.number
+                val min = field.min
+                val max = field.max
+                val fraction = if (number != null && min != null && max != null && max > min) {
+                    ((number - min) / (max - min)).toFloat().coerceIn(0f, 1f)
+                } else {
+                    null
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (fraction != null) {
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(3.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        )
+                    }
+                    HudValue(text = RoleplayState.valueText(field))
+                }
+            }
+            StateValueKind.Enum -> SceneEnumTag(field = field, small = true)
+            StateValueKind.Boolean -> HudValue(
+                text = stringResource(
+                    if (field.flag) R.string.scene_status_yes else R.string.scene_status_no,
+                ),
+            )
+            StateValueKind.List -> HudValue(
+                text = field.items.joinToString(" · ").ifBlank { "—" },
+            )
+            StateValueKind.Text, null -> HudValue(text = field.text.ifBlank { "—" })
+        }
+    }
+}
+
+/** A short value in the HUD's body voice; one line. */
+@Composable
+private fun HudValue(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * An enum value as a tag, shared by the HUD and the status page.
+ *
+ * A value the author did not suggest is a story-coined value: it is drawn as an
+ * outlined tag rather than a filled one, so the reader can tell "one of the
+ * listed moods" from "the story invented this one" without a second label.
+ * [small] is the HUD's compact glance; the status page uses the larger form.
+ */
+@Composable
+internal fun SceneEnumTag(
+    field: StateField,
+    modifier: Modifier = Modifier,
+    small: Boolean = false,
+) {
+    val value = field.option.ifBlank { "—" }
+    val custom = field.option.isNotBlank() && field.option !in field.options
+    Surface(
+        modifier = modifier,
+        color = if (custom) {
+            Color.Transparent
+        } else {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        },
+        contentColor = if (custom) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        shape = RoundedCornerShape(if (small) 4.dp else 6.dp),
+        border = if (custom) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        } else {
+            null
+        },
+    ) {
+        Text(
+            text = value,
+            style = if (small) {
+                MaterialTheme.typography.bodySmall
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(
+                horizontal = if (small) 6.dp else 8.dp,
+                vertical = if (small) 1.dp else 3.dp,
+            ),
+        )
+    }
+}
+
+/** Present people, capped at three plus a `+N`: a cast summary, not a list. */
+@Composable
+private fun HudPresentPeople(
+    people: List<StatePerson>,
+    modifier: Modifier = Modifier,
+) {
+    val shown = people.take(3)
+    val overflow = people.size - shown.size
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Eyebrow(
+            text = stringResource(R.string.scene_status_in_scene),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = shown.joinToString(" · ") { it.name } +
+                if (overflow > 0) " +$overflow" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

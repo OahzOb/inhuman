@@ -65,7 +65,10 @@ private val WORKSHOP = """
 	track status (time or place, people and their fields, HUD pins), give
 	rp_create_scene an optional state: the field ids, labels, kinds and pins are
 	text you can check with rp_validate, the app draws the strip and the status
-	page, and the app's own state pass maintains the values after each reply.
+	page, and the app's own state pass maintains the values after each reply. An
+	enum field's options are suggested values only: give a field that can be
+	judged in text an enum, one with unstructured text a text field, and expect
+	the state pass to coin new short values the options did not list.
 	Author the vocabulary, not the rendering; state is display/context data and
 	never part of the system prompt. If the player should choose who they are or
 	which road to take before the story starts, give rp_create_scene an optional
