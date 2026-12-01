@@ -78,6 +78,7 @@ supported path.
 | Database | opening, opened, created (and the stack trace if it will not open) |
 | Turn | send (chars, attachments, demo), run start (provider, model, thinking, effort, tool count, round limit), run end (rounds, reply id), round limit reached, stop, regenerate refused and why |
 | Stream | request shape (history size, tool count, reply id), first-text latency, end line (finish reason, chunk count, text and reasoning lengths, call count, prompt/completion/cached tokens, TTFT, generation time, total), failure chunk text |
+| Auxiliary | one line per app-side completion -- page preview, prompt trial, suggestion chips, a PDF page, the rehearsal's player and character turns: text and reasoning lengths, finish reason, prompt/completion tokens, and the `thinking`/effort the request carried. Never the text; without it "the model thought until its ceiling" and "the model said nothing" are indistinguishable (`docs/07-gotchas.md` A50) |
 | HTTP | chat request shape (model, message/tool counts, thinking, effort, payload bytes), response status, failure body (first 300 chars), stream end (SSE lines/frames/chunks, duration), network failure class and message, automatic retry (round, attempt, delay, whether a partial answer was discarded) |
 | Search | request (`api=search`, count, query length), response status and bytes, result count, HTTP failure body |
 | Fetch | request (URL length), response status and bytes, title and content lengths, HTTP failure body |

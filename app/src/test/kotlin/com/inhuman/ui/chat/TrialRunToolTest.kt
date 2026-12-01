@@ -27,6 +27,7 @@ class TrialRunToolTest {
 	private class FakeProvider(
 		private val reply: String = "a reply",
 		private val failure: String? = null,
+		private val reasoning: String? = null,
 	) : ChatProvider {
 		override val id = "fake"
 		var lastRequest: ChatRequest? = null
@@ -41,8 +42,21 @@ class TrialRunToolTest {
 			if (failure != null) {
 				emit(StreamChunk.Failure(failure))
 			} else {
-				emit(StreamChunk.TextDelta(reply))
-				emit(StreamChunk.Finish(com.inhuman.core.ai.FinishReason.Stop))
+				reasoning?.let {
+					emit(StreamChunk.ReasoningStart())
+					emit(StreamChunk.ReasoningDelta(it))
+					emit(StreamChunk.ReasoningEnd())
+				}
+				if (reply.isNotEmpty()) emit(StreamChunk.TextDelta(reply))
+				emit(
+					StreamChunk.Finish(
+						if (reasoning != null && reply.isEmpty()) {
+							com.inhuman.core.ai.FinishReason.Length
+						} else {
+							com.inhuman.core.ai.FinishReason.Stop
+						},
+					),
+				)
 			}
 		}
 	}
@@ -51,10 +65,12 @@ class TrialRunToolTest {
 		provider: ChatProvider,
 		budget: () -> Int?,
 		allowedModels: List<String> = emptyList(),
+		reasoning: AuxiliaryReasoning = AuxiliaryReasoning(thinking = false, effort = null),
 	): TrialRunTool = TrialRunTool(
 		provider = provider,
 		inheritedModel = "test-model",
 		allowedModels = allowedModels,
+		reasoning = reasoning,
 		takeBudget = budget,
 	)
 
@@ -122,6 +138,33 @@ class TrialRunToolTest {
 		assertTrue(out.second, "HTTP 500" in out.second)
 		assertTrue(out.second, "spent one" in out.second)
 		assertEquals(1, provider.calls)
+	}
+
+	@Test
+	fun `the trial carries the conversation's reasoning settings`() {
+		// The trial used to set its own `thinking = false`, which a provider whose
+		// wire format has no such field drops: the model reasoned anyway and the
+		// result described a request nobody had made.
+		val provider = FakeProvider(reply = "hi")
+		call(
+			tool(provider, { 3 }, reasoning = AuxiliaryReasoning(thinking = true, effort = "high")),
+			"p",
+			"m",
+		)
+
+		val request = provider.lastRequest!!
+		assertEquals(true, request.thinking)
+		assertEquals("high", request.reasoningEffort)
+	}
+
+	@Test
+	fun `an answer that reasoned until its ceiling names the reasoning`() {
+		val provider = FakeProvider(reply = "", reasoning = "thinking hard")
+		val out = call(tool(provider, { 2 }), "p", "m")
+
+		assertEquals(false, out.first)
+		assertTrue(out.second, "reasoning" in out.second)
+		assertTrue(out.second, "no text was returned" in out.second)
 	}
 
 	@Test

@@ -2791,3 +2791,102 @@ cases pin that a tool with no `normalize` override still gets the unwrap and tha
 an undecodable envelope is refused as wrapped without running, and
 `RoleplaySceneProposalToolTest` / `RoleplayPreviewToolTest` pin the stringified
 object reaching the proposal and the renderer.
+
+### A49. "Generating" is process memory and "unread" is a row; one rule decides what the list shows
+
+The home row's two extra questions look alike and must not share a store:
+
+- **Is something running now?** Only the process can answer. The registry is
+  `TurnNotifications` -- the same map the foreground service renders -- exposed
+  as the `running` `StateFlow` and collected by `ConversationsViewModel`. A
+  persisted "running" flag would spin forever after a process death, and a
+  second copy of the flag (in the list, or in each chat view model) is how the
+  row and the notification start disagreeing. Do not derive it from
+  `isStreaming` in the list's own state.
+- **Did a reply arrive unseen?** Only the row can answer, because it must
+  survive a restart: `conversations.unreadState` (`ready` / `failed`). It is
+  written at the **turn's end**, with the visibility the chat view model already
+  keeps for continuous-session maintenance (`chatVisible`, set by the screen's
+  `LifecycleResumeEffect`), and cleared by `onChatVisible`.
+
+Three things about the write are load-bearing:
+
+1. **The edge is `wasRunning && !streaming`.** A new `ChatViewModel` publishes an
+   idle status immediately; without the guard, merely opening a conversation
+   would mark it unread. The guard is in the status collector, not in the
+   notification layer, because that is where the transition is known.
+2. **Visibility is read on the main thread at the edge.** `onChatVisible` and
+   `onChatHidden` are main-thread events too; reading `chatVisible` later inside
+   the launched coroutine could describe a screen the turn did not end under.
+3. **`markReplySeen` reads before it writes.** Room's invalidation trigger
+   fires on a row UPDATE even when the new value equals the old one, so an
+   unconditional "seen" write would re-query the whole home list every time a
+   chat is opened. Neither the seen nor the unread write
+   touches `updatedAt`: opening a reply is not activity, and a timestamp bump
+   would move the row the user just left to the top.
+
+The same edge dismisses the completion notification
+(`TurnNotifications.dismissCompletion`), so the shade and the row cannot stay
+out of step; `ConversationsViewModel` also dismisses it when the conversation is
+deleted, because a notice that opens nothing is a dead end. The state rule
+itself is `ConversationSignal.of` and it is pure on purpose: the row, its
+accessibility description and the notification name the same fact, and a device
+screenshot can only sample one of them.
+
+### A50. An auxiliary request inherits the conversation's reasoning; a private "thinking off" eats the ceiling
+
+`rp_preview` painted three pages, spent one authorized request, and reported
+"[the model returned no description]". Nothing had failed: three JPEGs had been
+rendered, the request had gone out, the stream had ended cleanly. The cause was
+one line -- `thinking = false` -- that the provider never received.
+
+The OpenAI-compatible adapter sends `thinking` **only** in `deepseek` mode
+(`DeepSeekRequest.kt`). The conversation ran on OpenCode Go, whose model id
+`deepseek-v4.1-flash` appears nowhere in DeepSeek's own `/models`; that mode
+carries `reasoning_effort` and `reasoning_content`, and the flag is dropped. The
+model did what it does by default -- it reasoned -- and with `maxTokens = 700`
+the reasoning was the entire answer.
+
+Measured against the live API with the same three-image payload, system prompt
+and ceiling: `thinking` omitted (what an OpenCode profile sends) gave
+`finish_reason=length`, 700 completion tokens of which **700 were reasoning**
+and **0 characters** of text; `thinking: disabled` gave `stop`, 265 tokens and
+1275 characters. The first row is the report.
+
+Three rules follow, and the summary pass had already learned the first one (it
+follows the conversation's settings today, in the brief and compaction
+requests):
+
+1. **Auxiliary requests take the conversation's settings.**
+   `AuxiliaryReasoning` (`app/.../ui/chat/AuxiliaryRequest.kt`) is the one
+   carrier of `thinking` + effort, applied with `applyTo`. `rp_preview`,
+   `trial_run`, `suggest_replies`, `read_pdf_vision` and the rehearsal's
+   character turn use it. The rehearsal's **player** is the one deliberate
+   exception -- it is a simulator, not the character being rehearsed -- and its
+   ceiling, not the flag, carries a provider that reasons anyway.
+2. **A ceiling is headroom, not a length.** All of them were sized beside the
+   false flag: 700 for the page preview, 300 for the suggestion chips, 512 for
+   the rehearsal player. They are now 4,000 / 1,200 / 1,500, and
+   `read_pdf_vision` doubled to 8,000, because a page plus reasoning is not a
+   page.
+3. **A blank answer must say why.** `AuxiliaryAnswer.whyEmpty` names the cause
+   ("the model wrote N characters of reasoning and no text before the
+   4000-token output ceiling"), and `rp_preview` returns it as an **error** with
+   "do not call rp_preview again with the same page": the old
+   ok-with-a-parenthetical taught the agent to shrug at the user. The placeholder
+   `[the model returned no description]` is gone.
+
+The evidence that did not exist is now written per request by
+`collectAuxiliary`: `auxiliary text=…chars reasoning=… finish=… tokens=…/…
+thinking=… effort=…`. The provider's own `stream end` line counts bytes and
+chunks, and the transcript keeps only the sentence the tool wrote; between the
+two, "thought until the ceiling" and "said nothing" were indistinguishable in
+every artifact a bug report can carry -- which is why the first report could
+only say the vision model "returned nothing".
+
+`RoleplayPreviewToolTest` pins the request's settings and the error text;
+`TrialRunToolTest` pins the honest empty reply; `RoleplayRehearsalToolTest`
+pins the character/player split. The two scene passes (`textPass`, the GM recall
+and the status recorder) keep their private `thinking = false` **on purpose**:
+they are latency-capped at 4 s and 20 s and fail safe, so a model that reasons
+there times out into the fallback rather than into a wrong answer.

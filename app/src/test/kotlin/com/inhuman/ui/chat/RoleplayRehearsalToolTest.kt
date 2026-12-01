@@ -120,10 +120,12 @@ class RoleplayRehearsalToolTest {
 		budget: () -> Int? = { 23 },
 		allowedModels: List<String> = emptyList(),
 		agents: List<AgentEntity> = emptyList(),
+		reasoning: AuxiliaryReasoning = AuxiliaryReasoning(thinking = false, effort = null),
 	): RoleplayRehearsalTool = RoleplayRehearsalTool(
 		provider = provider,
 		inheritedModel = "player-model",
 		allowedModels = allowedModels,
+		reasoning = reasoning,
 		takeBudget = { budget() },
 		loadAgents = { agents },
 	)
@@ -217,6 +219,30 @@ class RoleplayRehearsalToolTest {
 		// The player never receives the character's system blocks.
 		assertFalse(childSystem, "[CHARACTER CARD" in childSystem)
 		assertFalse(childSystem, "[SCENE" in childSystem)
+	}
+
+	@Test
+	fun `the character turn carries the conversation's reasoning, the player does not`() {
+		// The character is the scene being rehearsed, so it sends what a real
+		// scene turn sends. The player is a simulator: it asks for no thinking of
+		// its own, and its ceiling -- not a dropped field -- carries a provider
+		// that reasons anyway.
+		val provider = FakeProvider(
+			playerTurns = mutableListOf(PlayerTurn.Speak("Hello."), PlayerTurn.Note("done")),
+			characterReplies = mutableListOf("A reply."),
+		)
+		val out = execute(
+			tool(provider, reasoning = AuxiliaryReasoning(thinking = true, effort = "max")),
+			cardArguments(rounds = 1),
+		)
+
+		assertFalse(out.content, out.isError)
+		val character = provider.characterRequests.single()
+		assertEquals(true, character.thinking)
+		assertEquals("max", character.reasoningEffort)
+		val child = provider.childRequests.single()
+		assertEquals(false, child.thinking)
+		assertTrue((child.maxTokens ?: 0) > 512)
 	}
 
 	@Test

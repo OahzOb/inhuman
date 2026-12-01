@@ -202,6 +202,20 @@ interface ConversationDao {
 	@Query("UPDATE conversations SET pinned = :pinned WHERE id = :id")
 	suspend fun setPinned(id: String, pinned: Boolean)
 
+	/**
+	 * Record the last finished turn's unread state, or clear it.
+	 *
+	 * `updatedAt` is deliberately untouched: opening a conversation is reading,
+	 * not activity, and a "seen" write that reordered the list would move the
+	 * row the user just left.
+	 */
+	@Query("UPDATE conversations SET unreadState = :state WHERE id = :id")
+	suspend fun setUnreadState(id: String, state: String)
+
+	/** The current unread state, for callers that avoid a no-op write. */
+	@Query("SELECT unreadState FROM conversations WHERE id = :id")
+	suspend fun unreadState(id: String): String?
+
 	@Query("UPDATE conversations SET sshAllowed = :allowed WHERE id = :id")
 	suspend fun setSshAllowed(id: String, allowed: Boolean)
 
@@ -807,13 +821,14 @@ interface SavedPromptDao {
 	// built-in role-play workshop, and again for merging the two built-in
 	// workshops into one, again for the rehearsal trial budget, again for the
 	// assistant-level rehearsal model list, again for the per-message
-	// role-play status snapshot, and again for the workshop's readable
-	// conversation list. Room refuses to open a database whose schema
+	// role-play status snapshot, again for the workshop's readable
+	// conversation list, and again for the home list's unseen-reply marker.
+	// Room refuses to open a database whose schema
 	// hash does not match rather than guessing, which is how each was caught:
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 34,
+	version = 35,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -832,7 +847,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 34
+		const val VERSION = 35
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1576,6 +1591,23 @@ abstract class InhumanDatabase : RoomDatabase() {
 		}
 
 		/**
+		 * The home list's unseen-reply marker.
+		 *
+		 * Additive and defaulted to empty: an upgraded install has no reply the
+		 * user has not seen, and inventing one would put a badge on every
+		 * conversation. The value is display state (which turn ended while the
+		 * list was not watching), never part of a request, a capability or a
+		 * backup's meaning.
+		 */
+		val MIGRATION_34_35 = object : Migration(34, 35) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"ALTER TABLE conversations ADD COLUMN unreadState TEXT NOT NULL DEFAULT ''",
+				)
+			}
+		}
+
+		/**
 		 * Every migration, in order.
 		 *
 		 * A builder must not copy this list. `:core:data` uses
@@ -1617,6 +1649,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_31_32,
 			MIGRATION_32_33,
 			MIGRATION_33_34,
+			MIGRATION_34_35,
 		)
 
 		/**

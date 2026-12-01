@@ -66,6 +66,9 @@ class PdfVisionToolTest {
                 workspace = workspace,
                 provider = provider,
                 model = "fake-vision-model",
+                // The page request carries the conversation's reasoning settings;
+                // this device test is about the wire shape, not that pass-through.
+                reasoning = AuxiliaryReasoning(thinking = false, effort = null),
                 userId = "test-conversation",
             ).execute(buildJsonObject {
                 put("path", "scan.pdf")

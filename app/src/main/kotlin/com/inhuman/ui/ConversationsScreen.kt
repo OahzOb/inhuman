@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
@@ -78,12 +81,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inhuman.R
+import com.inhuman.TurnStatus
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.inhuman.core.data.db.ConversationEntity
 import com.inhuman.core.data.ConversationSearchHit
@@ -324,6 +331,7 @@ fun ConversationsScreen(
 							workspaceNames = state.workspaceNames,
 							agentNames = state.agentNames,
 							speechReady = state.speechReadyConversations,
+							activeTurns = state.activeTurns,
 							searchQuery = state.searchQuery,
 							searchResults = state.searchResults,
 							searching = state.searching,
@@ -369,6 +377,7 @@ fun ConversationsScreen(
 					workspaceNames = state.workspaceNames,
 					agentNames = state.agentNames,
 					speechReady = state.speechReadyConversations,
+					activeTurns = state.activeTurns,
 					searchQuery = state.searchQuery,
 					searchResults = state.searchResults,
 					searching = state.searching,
@@ -1272,6 +1281,7 @@ private fun ConversationPanel(
 	conversations: List<ConversationEntity>,
 	workspaceNames: Map<String, String>,
 	speechReady: Set<String>,
+	activeTurns: Map<String, TurnStatus>,
 	searchQuery: String,
 	searchResults: List<ConversationSearchHit>,
 	searching: Boolean,
@@ -1457,6 +1467,7 @@ private fun ConversationPanel(
 					workspaceNames = workspaceNames,
 					agentNames = agentNames,
 					speechReady = speechReady,
+					activeTurns = activeTurns,
 					selecting = true,
 					selectedIds = selectedIds,
 					onOpen = onOpen,
@@ -1530,6 +1541,7 @@ private fun ConversationPanel(
 						workspaceNames = workspaceNames,
 						agentNames = agentNames,
 						speechReady = speechReady,
+						activeTurns = activeTurns,
 						selecting = false,
 						selectedIds = emptySet(),
 						onOpen = onOpen,
@@ -1809,6 +1821,7 @@ private fun ConversationList(
 	workspaceNames: Map<String, String>,
 	agentNames: Map<String, String>,
 	speechReady: Set<String>,
+	activeTurns: Map<String, TurnStatus>,
 	selecting: Boolean,
 	selectedIds: Set<String>,
 	onOpen: (String) -> Unit,
@@ -1834,6 +1847,10 @@ private fun ConversationList(
 				workspace = workspaceNames[conversation.workspaceId],
 				agentName = agentNames[conversation.agentId],
 				hasSpeech = conversation.id in speechReady,
+				signal = ConversationSignal.of(
+					conversation.unreadState,
+					activeTurns[conversation.id],
+				),
 				now = now,
 				selecting = selecting,
 				selected = conversation.id in selectedIds,
@@ -1856,6 +1873,7 @@ private fun ConversationRow(
 	workspace: String?,
 	agentName: String?,
 	hasSpeech: Boolean,
+	signal: ConversationSignal,
 	now: Long,
 	selecting: Boolean,
 	selected: Boolean,
@@ -1869,8 +1887,22 @@ private fun ConversationRow(
 	var menu by remember { mutableStateOf(false) }
 	// The pin was a 13dp undescribed icon and a tinted index number, so a
 	// screen reader had no way to know the row was pinned. The state belongs on
-	// the row, where the whole label is read.
+	// the row, where the whole label is read -- and the reply state belongs
+	// there too, or a spinner would be the only signal.
 	val pinnedState = stringResource(R.string.home_pinned_state)
+	val signalState = when (signal.kind) {
+		ConversationSignal.Kind.GENERATING -> stringResource(R.string.home_signal_generating)
+		ConversationSignal.Kind.NEEDS_YOU -> stringResource(R.string.home_signal_needs_you)
+		ConversationSignal.Kind.UNREAD -> stringResource(R.string.home_signal_unread)
+		ConversationSignal.Kind.FAILED -> stringResource(R.string.home_signal_failed)
+		ConversationSignal.Kind.NONE -> null
+	}
+	val describedState = buildList {
+		if (signalState != null) {
+			add(signal.phase?.let { phase -> "$signalState · $phase" } ?: signalState)
+		}
+		if (conversation.pinned) add(pinnedState)
+	}.joinToString("，")
 	Row(
 		modifier = Modifier
 			.fillMaxWidth()
@@ -1879,7 +1911,7 @@ private fun ConversationRow(
 				else androidx.compose.ui.graphics.Color.Transparent,
 			)
 			.semantics {
-				if (conversation.pinned) stateDescription = pinnedState
+				if (describedState.isNotEmpty()) stateDescription = describedState
 			}
 			.combinedClickable(
 				onClick = { if (selecting) onToggleSelection() else onClick() },
@@ -1906,6 +1938,7 @@ private fun ConversationRow(
 					MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
 				},
 			)
+			ConversationSignalGlyph(signal)
 		}
 		Column(
 			modifier = Modifier.weight(1f),
@@ -1949,8 +1982,32 @@ private fun ConversationRow(
 				}
 			}
 			val timestamp = formatTimestamp(conversation.updatedAt, now)
+			// The live phase replaces "what happened when" for a running turn:
+			// the timestamp is always "now" then, and the phase is the thing
+			// worth reading. Unseen states keep the timestamp, because when the
+			// reply landed is the question a badge raises.
+			val stateText = when (signal.kind) {
+				ConversationSignal.Kind.GENERATING,
+				ConversationSignal.Kind.NEEDS_YOU,
+				-> signal.phase ?: signalState
+				ConversationSignal.Kind.UNREAD -> signalState
+				ConversationSignal.Kind.FAILED -> signalState
+				ConversationSignal.Kind.NONE -> null
+			}
+			val stateColor = when (signal.kind) {
+				ConversationSignal.Kind.GENERATING,
+				ConversationSignal.Kind.NEEDS_YOU,
+				ConversationSignal.Kind.UNREAD,
+				-> MaterialTheme.colorScheme.primary
+				ConversationSignal.Kind.FAILED -> MaterialTheme.colorScheme.error
+				ConversationSignal.Kind.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
+			}
 			Text(
-				text = buildString {
+				text = buildAnnotatedString {
+					if (stateText != null) {
+						withStyle(SpanStyle(color = stateColor)) { append(stateText) }
+						append("  ·  ")
+					}
 					append(timestamp)
 					if (!workspace.isNullOrBlank() && workspace != conversation.title) {
 						append("  ·  ")
@@ -2018,6 +2075,52 @@ private fun ConversationRow(
 					)
 				}
 			}
+		}
+	}
+}
+
+/**
+ * The row's status gutter.
+ *
+ * A fixed 18dp column, reserved even when there is nothing to show, so titles
+ * stay aligned down the list instead of shifting by a few dp when a turn starts.
+ * The four marks are deliberately different shapes, not four colours: a
+ * spinner (running), a hollow ring (blocked on the user), a filled dot (unread)
+ * and an error glyph (failed) survive both colour schemes and a screen reader
+ * that never sees the colour.
+ */
+@Composable
+private fun ConversationSignalGlyph(signal: ConversationSignal) {
+	Box(
+		modifier = Modifier.width(18.dp),
+		contentAlignment = Alignment.Center,
+	) {
+		when (signal.kind) {
+			ConversationSignal.Kind.GENERATING -> CircularProgressIndicator(
+				modifier = Modifier.size(11.dp),
+				strokeWidth = 1.5.dp,
+				color = MaterialTheme.colorScheme.primary,
+			)
+
+			ConversationSignal.Kind.NEEDS_YOU -> Box(
+				modifier = Modifier
+					.size(9.dp)
+					.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
+			)
+
+			ConversationSignal.Kind.UNREAD -> StatusDot(
+				color = MaterialTheme.colorScheme.primary,
+				size = 7.dp,
+			)
+
+			ConversationSignal.Kind.FAILED -> Icon(
+				imageVector = Icons.Outlined.ErrorOutline,
+				contentDescription = null,
+				tint = MaterialTheme.colorScheme.error,
+				modifier = Modifier.size(14.dp),
+			)
+
+			ConversationSignal.Kind.NONE -> Unit
 		}
 	}
 }

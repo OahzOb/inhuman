@@ -465,6 +465,28 @@ data class ConversationEntity(
 	val createdAt: Long,
 	val updatedAt: Long,
 	val pinned: Boolean = false,
+
+	/**
+	 * The last finished turn the user has not looked at, if any.
+	 *
+	 * Empty is the ordinary state. [UnreadState.READY] means a turn ended while
+	 * this conversation was not on screen and the list should mark it;
+	 * [UnreadState.FAILED] is the same with the turn's failure, so the row can
+	 * say the reply failed instead of claiming one is ready. Writing the state
+	 * is a **display** decision -- which turn ended, and whether the user was
+	 * watching it -- not a second copy of the transcript, and opening the
+	 * conversation clears it.
+	 *
+	 * This is one column rather than a timestamp compared against the newest
+	 * answer because the turn boundary, not the message row, is what the user
+	 * experiences as "a reply arrived": a tool round appends rows too, and a
+	 * "lastReadAt" rule would have to re-derive the answer boundary from the
+	 * tree on every list query. Additive and defaulted to empty, so an upgrade
+	 * starts with nothing unseen.
+	 */
+	@ColumnInfo(defaultValue = "")
+	val unreadState: String = UnreadState.NONE,
+
 	/**
 	 * Whether this conversation's first SSH call has been acknowledged.
 	 *
@@ -583,6 +605,26 @@ data class ConversationEntity(
 
 	/** The hosts this conversation may use; empty means none. */
 	val sshHosts: List<String> get() = HostsColumn.decode(sshHostsJson)
+}
+
+/**
+ * How a conversation's last finished turn reads on the home list.
+ *
+ * Text rather than a boolean or an ordinal so a newer build's value cannot be
+ * mistaken for one of these: an unknown stored state displays as "nothing
+ * unseen", which is the reading that cannot invent a badge. [FAILED] is an
+ * unread state too -- the user has not seen the failure -- so both are cleared
+ * by the same "opened the conversation" event.
+ */
+object UnreadState {
+
+	const val NONE = ""
+
+	/** A turn finished normally while the conversation was not on screen. */
+	const val READY = "ready"
+
+	/** A turn ended with an error while the conversation was not on screen. */
+	const val FAILED = "failed"
 }
 
 /**

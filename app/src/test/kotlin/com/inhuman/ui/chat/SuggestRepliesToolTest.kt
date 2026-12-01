@@ -58,6 +58,7 @@ class SuggestRepliesToolTest {
 		provider: ChatProvider,
 		format: SuggestionFormat,
 		scratch: TurnScratch = scratch(),
+		reasoning: AuxiliaryReasoning = AuxiliaryReasoning(thinking = false, effort = null),
 	): String = runBlocking {
 		SuggestRepliesTool(
 			provider = provider,
@@ -65,6 +66,7 @@ class SuggestRepliesToolTest {
 			prompt = "prompt",
 			format = format,
 			scratch = scratch,
+			reasoning = reasoning,
 		).execute(JsonObject(emptyMap())).content
 	}
 

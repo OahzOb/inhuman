@@ -9,6 +9,9 @@ import android.content.Intent
 import android.os.Process
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** What one chat turn should show in the notification area. */
 data class TurnStatus(
@@ -40,9 +43,32 @@ object TurnNotifications {
 	const val EXTRA_CONVERSATION_ID = "com.inhuman.extra.CONVERSATION_ID"
 	const val EXTRA_TITLE = "com.inhuman.extra.TITLE"
 	const val SUMMARY_ID = 41
+	const val SUMMARY_COMPLETE_ID = 42
 
 	private val active = LinkedHashMap<String, TurnStatus>()
 	private val stops = mutableMapOf<String, () -> Unit>()
+
+	/**
+	 * Completed conversations whose "reply ready" notification is still posted.
+	 *
+	 * Kept so a summary can name them and so opening one conversation cancels
+	 * exactly its own notification. Insertion order is the order they finished:
+	 * the summary opens the newest one.
+	 */
+	private val completions = LinkedHashMap<String, TurnStatus>()
+
+	private val _running = MutableStateFlow<List<TurnStatus>>(emptyList())
+
+	/**
+	 * The turns running right now, in start order.
+	 *
+	 * The home list renders this, so "which conversations are generating a reply"
+	 * is the same fact the foreground service draws -- one registry, no second
+	 * copy that can disagree. It is process memory on purpose: a turn cannot
+	 * outlive the process that is running it, and after a restart nothing is
+	 * generating.
+	 */
+	val running: StateFlow<List<TurnStatus>> = _running.asStateFlow()
 
 	/** Called by the chat view model while a turn is running. */
 	fun registerStop(conversationId: String, stop: () -> Unit) {
@@ -76,6 +102,7 @@ object TurnNotifications {
 		ensureChannels(context)
 		if (status.streaming) {
 			synchronized(active) { active[status.conversationId] = status }
+			publishRunning()
 			runCatching {
 				ContextCompat.startForegroundService(
 					context,
@@ -86,6 +113,7 @@ object TurnNotifications {
 		}
 
 		val previous = synchronized(active) { active.remove(status.conversationId) }
+		publishRunning()
 		if (previous == null) return
 		if (snapshot().isNotEmpty()) {
 			runCatching {
@@ -100,14 +128,20 @@ object TurnNotifications {
 		if (!isAppForeground(context)) postCompletion(context, status)
 	}
 
-	private fun isAppForeground(context: Context): Boolean {
-		val manager = context.getSystemService(ActivityManager::class.java) ?: return true
-		val process = manager.runningAppProcesses
-			?.firstOrNull { it.pid == Process.myPid() }
-			?: return true
-		return process.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+	/** The home list's view of [active], published after every change. */
+	private fun publishRunning() {
+		_running.value = snapshot()
 	}
 
+	/**
+	 * A reply finished while the app was not in front: say so, and keep saying
+	 * so until the conversation is opened.
+	 *
+	 * The notification is the notification-area twin of the home row's unseen
+	 * marker; [dismissCompletion] is called by the chat view model on the same
+	 * "conversation is now visible" edge that clears that marker, so the two
+	 * cannot disagree for long.
+	 */
 	private fun postCompletion(context: Context, status: TurnStatus) {
 		val manager = context.getSystemService(NotificationManager::class.java) ?: return
 		val open = openIntent(context, status.conversationId)
@@ -138,9 +172,96 @@ object TurnNotifications {
 			.setOnlyAlertOnce(true)
 			.setCategory(NotificationCompat.CATEGORY_MESSAGE)
 			.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+			.setGroup(GROUP_COMPLETE)
 			.setPublicVersion(public)
 			.build()
 		manager.notify(completionId(status.conversationId), notification)
+		synchronized(completions) {
+			// Reinsert so the map's order stays "newest finished last", which is
+			// what the summary opens.
+			completions.remove(status.conversationId)
+			completions[status.conversationId] = status
+		}
+		refreshCompletionSummary(context)
+	}
+
+	/**
+	 * Cancel one conversation's "reply ready" notification because it is now open.
+	 *
+	 * Safe when there is nothing posted: cancel is a no-op and the summary is
+	 * recomputed from what is left.
+	 */
+	fun dismissCompletion(context: Context, conversationId: String) {
+		val manager = context.getSystemService(NotificationManager::class.java) ?: return
+		val removed = synchronized(completions) { completions.remove(conversationId) != null }
+		manager.cancel(completionId(conversationId))
+		// The summary is always cleared, even when nothing was in the map: after
+		// a process restart the posted summary outlives the map that described
+		// it, and it must not be left behind with no conversation to open.
+		manager.cancel(SUMMARY_COMPLETE_ID)
+		// Only a removal that changed the set may re-post it; opening a
+		// conversation with no notice must not repost a summary for other
+		// conversations' notices.
+		if (removed) refreshCompletionSummary(context)
+	}
+
+	/**
+	 * One summary when several replies are waiting.
+	 *
+	 * A single finished reply is its own notification; from two up, the shade
+	 * gets a grouped summary so "three replies ready" is one line instead of
+	 * three that each have to be read to find out. The children stay, because
+	 * each has its own tap target.
+	 */
+	private fun refreshCompletionSummary(context: Context) {
+		val manager = context.getSystemService(NotificationManager::class.java) ?: return
+		val finished = synchronized(completions) { completions.values.toList() }
+		if (finished.size < 2) {
+			manager.cancel(SUMMARY_COMPLETE_ID)
+			return
+		}
+		val latest = finished.last()
+		val inbox = NotificationCompat.InboxStyle()
+			.setBigContentTitle(context.getString(R.string.notif_replies_ready, finished.size))
+		finished.take(5).forEach { status ->
+			val state = if (status.failed) {
+				context.getString(R.string.notif_reply_failed)
+			} else {
+				context.getString(R.string.notif_reply_ready)
+			}
+			inbox.addLine(
+				"${status.title.ifBlank { context.getString(R.string.notif_conversation) }} · $state",
+			)
+		}
+		val public = NotificationCompat.Builder(context, CHANNEL_COMPLETE)
+			.setSmallIcon(R.drawable.ic_stat_turn)
+			.setContentTitle(context.getString(R.string.notif_replies_ready, finished.size))
+			.setContentText(context.getString(R.string.notif_open_to_read))
+			.build()
+		val summary = NotificationCompat.Builder(context, CHANNEL_COMPLETE)
+			.setSmallIcon(R.drawable.ic_stat_turn)
+			.setContentTitle(context.getString(R.string.notif_replies_ready, finished.size))
+			.setContentText(context.getString(R.string.notif_open_to_read))
+			.setStyle(inbox)
+			.setContentIntent(openIntent(context, latest.conversationId))
+			.setAutoCancel(false)
+			.setSilent(true)
+			.setOnlyAlertOnce(true)
+			.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+			.setGroup(GROUP_COMPLETE)
+			.setGroupSummary(true)
+			.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+			.setPublicVersion(public)
+			.build()
+		manager.notify(SUMMARY_COMPLETE_ID, summary)
+	}
+
+	private fun isAppForeground(context: Context): Boolean {
+		val manager = context.getSystemService(ActivityManager::class.java) ?: return true
+		val process = manager.runningAppProcesses
+			?.firstOrNull { it.pid == Process.myPid() }
+			?: return true
+		return process.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 	}
 
 	/** Keep completion text human; Markdown punctuation is noise in a notification. */
@@ -217,4 +338,7 @@ object TurnNotifications {
 
 	fun completionId(conversationId: String): Int =
 		500_000 + (conversationId.hashCode() and 0x7fffffff) % 100_000
+
+	/** One group for finished replies, so several of them collapse in the shade. */
+	private const val GROUP_COMPLETE = "inhuman.completions"
 }

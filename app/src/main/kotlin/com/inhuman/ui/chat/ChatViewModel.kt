@@ -467,6 +467,7 @@ class ChatViewModel(
 				}
 		}
 		viewModelScope.launch {
+			var wasRunning = false
 			_state.map { notificationStatus() }
 				.distinctUntilChanged()
 				.collect { status ->
@@ -475,8 +476,42 @@ class ChatViewModel(
 					} else {
 						TurnNotifications.clearStop(conversationId)
 					}
+					// The turn boundary, not the message row, is what the user
+					// experiences as "a reply arrived": tool rounds append rows
+					// too. Whether it was seen is decided here, on the same
+					// signal that tells the notification layer to speak up.
+					if (wasRunning && !status.streaming) recordTurnEnded(status.failed)
+					wasRunning = status.streaming
 					onTurnStatus(status)
 				}
+		}
+	}
+
+	/**
+	 * Record whether the finished turn was watched.
+	 *
+	 * Visible means the transcript is on screen; the reply is already read. Not
+	 * visible means the list should carry an unseen marker until the user opens
+	 * the conversation -- and the completion notification is the notification
+	 * area's copy of the same fact. Both are display state; neither changes the
+	 * transcript or the next request.
+	 *
+	 * The visibility is read **now**, on the main thread, not inside the launch:
+	 * opening and leaving the screen are also main-thread events, and a value
+	 * read later could describe a screen the turn did not end under.
+	 */
+	private fun recordTurnEnded(failed: Boolean) {
+		val seen = chatVisible
+		viewModelScope.launch {
+			runCatching {
+				if (seen) {
+					repository.markReplySeen(conversationId)
+				} else {
+					repository.markReplyUnread(conversationId, failed)
+				}
+			}.onFailure { failure ->
+				Diag.w("chat", "could not record reply visibility", failure)
+			}
 		}
 	}
 
@@ -3129,8 +3164,27 @@ class ChatViewModel(
 	 */
 	fun onChatVisible() {
 		chatVisible = true
+		clearUnseenReply()
 		if (sessionMode != SessionMode.CONTINUOUS) return
 		scheduleMaintenance()
+	}
+
+	/**
+	 * The conversation is on screen: it has no unseen reply any more.
+	 *
+	 * This is the one reader of the home list's marker and the completion
+	 * notification, so both clear together. Best effort and silent: failing to
+	 * clear a display badge must not stop the chat from opening, and the next
+	 * completion would clear it anyway.
+	 */
+	private fun clearUnseenReply() {
+		viewModelScope.launch {
+			runCatching { repository.markReplySeen(conversationId) }
+				.onFailure { failure ->
+					Diag.w("chat", "could not clear unseen reply", failure)
+				}
+			TurnNotifications.dismissCompletion(context, conversationId)
+		}
 	}
 
 	/** The screen went away or the process went to the background. */
@@ -7381,6 +7435,17 @@ class ChatViewModel(
 		return left
 	}
 
+	/**
+	 * The reasoning settings an auxiliary request inherits from this turn.
+	 *
+	 * The same two values the turn's own request sends: a helper that quietly
+	 * sets its own "off" is a second knob, and on a provider whose wire format
+	 * does not carry `thinking` it is a knob that does nothing except starve the
+	 * answer (`docs/07-gotchas.md` A50).
+	 */
+	private fun auxiliaryReasoning(): AuxiliaryReasoning =
+		AuxiliaryReasoning(thinking = thinking, effort = reasoningEffort)
+
 	private suspend fun awaitApproval(): ApprovalAnswer {
 		// The timeout is the whole answer to "what if nobody is there". Before
 		// this, the turn waited forever: the foreground service stayed up, the
@@ -7712,6 +7777,7 @@ class ChatViewModel(
 						workspace = visionWorkspace,
 						provider = visionProvider,
 						model = visionModel,
+						reasoning = auxiliaryReasoning(),
 						userId = conversationId,
 					),
 				)
@@ -8038,6 +8104,7 @@ class ChatViewModel(
 									allowedModels = com.inhuman.core.data.db.TrialModelsColumn.decode(
 										agent?.trialModelsJson.orEmpty(),
 									),
+									reasoning = auxiliaryReasoning(),
 									takeBudget = ::spendTrialBudget,
 								),
 							)
@@ -8061,6 +8128,7 @@ class ChatViewModel(
 									allowedModels = com.inhuman.core.data.db.TrialModelsColumn.decode(
 										agent?.trialModelsJson.orEmpty(),
 									),
+									reasoning = auxiliaryReasoning(),
 									takeBudget = ::spendTrialBudget,
 									loadAgents = { agents.all() },
 								),
@@ -8082,6 +8150,7 @@ class ChatViewModel(
 									renderer = previewRenderer,
 									provider = previewProvider,
 									model = previewModel,
+									reasoning = auxiliaryReasoning(),
 									userId = conversationId,
 									takeBudget = ::spendTrialBudget,
 								),
@@ -8194,6 +8263,7 @@ class ChatViewModel(
 				?: DEFAULT_SUGGESTION_PROMPT,
 			format = SuggestionFormat.of(agentRow?.suggestionFormat),
 			scratch = scratch,
+			reasoning = auxiliaryReasoning(),
 		)
 	}
 

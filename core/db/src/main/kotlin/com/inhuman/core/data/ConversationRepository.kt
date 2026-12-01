@@ -14,6 +14,7 @@ import com.inhuman.core.data.db.SessionMode
 import com.inhuman.core.data.db.SharedConversation
 import com.inhuman.core.data.db.SharedConversationsColumn
 import com.inhuman.core.data.db.ToolsColumn
+import com.inhuman.core.data.db.UnreadState
 import com.inhuman.core.data.db.UsageRow
 import com.inhuman.core.data.db.WorkspaceEntity
 import com.inhuman.core.data.db.WorkspaceKinds
@@ -505,6 +506,34 @@ class ConversationRepository(
 	}
 
 	suspend fun setPinned(id: String, pinned: Boolean) = db.conversations().setPinned(id, pinned)
+
+	/**
+	 * Mark the last finished turn as unseen, for the home list's badge.
+	 *
+	 * Called at the turn's end, from the view model that actually knows whether
+	 * the user was looking at the conversation. It is display state: no
+	 * `updatedAt` bump, no message, no effect on the next request. A failure is
+	 * still unseen -- the user has not looked at the error either -- so it is
+	 * stored as its own value rather than folded into [UnreadState.READY].
+	 */
+	suspend fun markReplyUnread(conversationId: String, failed: Boolean) {
+		val state = if (failed) UnreadState.FAILED else UnreadState.READY
+		if (db.conversations().unreadState(conversationId) == state) return
+		db.conversations().setUnreadState(conversationId, state)
+	}
+
+	/**
+	 * Clear the unseen marker because the conversation is now on screen.
+	 *
+	 * Reads first so the ordinary "opened a conversation with nothing unseen"
+	 * path does not write: Room invalidates the home list's query on any UPDATE
+	 * against `conversations`, and a no-op write would re-query the list every
+	 * time a chat is opened.
+	 */
+	suspend fun markReplySeen(conversationId: String) {
+		if (db.conversations().unreadState(conversationId).isNullOrEmpty()) return
+		db.conversations().setUnreadState(conversationId, UnreadState.NONE)
+	}
 
 	suspend fun setModel(id: String, model: String?) = db.conversations().setModel(id, model)
 

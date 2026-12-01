@@ -20,10 +20,10 @@ The app installs `InhumanDatabase.MIGRATIONS` and
 `Context` builder. The callback seeds the DeepSeek provider and the default
 assistant on create, so an install does not start from an empty schema.
 
-## The schema, version 34
+## The schema, version 35
 
 `InhumanDatabase` (`core/db/src/main/kotlin/com/inhuman/core/data/db/InhumanDatabase.kt`):
-`version = 34`, `exportSchema = true`, database file `inhuman.db`. Schemas are
+`version = 35`, `exportSchema = true`, database file `inhuman.db`. Schemas are
 exported to `core/db/schemas/` by KSP — configured in `core/db/build.gradle`
 with the reason stated: without it the schemas exist only inside the build
 directory and are lost on clean, which makes a missed migration impossible to
@@ -238,6 +238,30 @@ approval path, the shared text is read from the app's own database on the active
 branch only, and the only egress is that text travelling with the workshop
 conversation's existing provider request (disclosed where the user shares it).
 `docs/07-gotchas.md` A45.
+
+### `conversations.unreadState` — added in 34→35
+
+The last finished turn the home list should mark: `''` (nothing unseen),
+`ready` (a turn finished while the conversation was not on screen) or
+`failed` (it ended with an error while away). `UnreadState` in
+`db/Entities.kt` is the value set; an unknown value reads as **nothing unseen**,
+so a newer build's state cannot invent a badge this one cannot explain.
+
+The writer is the chat view model at the turn's end
+(`ChatViewModel.recordTurnEnded`), and it decides from the same visibility flag
+that gates continuous-session maintenance: visible means the reply is already
+read, hidden means it becomes a marker. Opening the conversation clears it
+(`onChatVisible` → `ConversationRepository.markReplySeen`), which is also when
+the completion notification is cancelled. Neither write touches `updatedAt`:
+reading is not activity, and a "seen" write that reordered the list would move
+the row the user just left.
+
+It is display state, not transcript data: no request reads it, no capability
+check consults it, and it is in the encrypted database backup like any other
+row. The value is deliberately **not** a timestamp compared against the newest
+message row -- the turn boundary is what the user experiences as "a reply
+arrived", and a tool round appends rows too, so a last-read-time rule would have
+to re-derive the answer boundary on every list query.
 
 ### `workspaces.kind` — added in 27→28, values rewritten in 28→29
 
@@ -571,7 +595,7 @@ messages explicitly before the row **even though the FK cascades** — the comme
 says that keeps the behaviour obvious if the cascade is ever switched off
 (`:496-502`).
 
-## Migration history 1 → 34
+## Migration history 1 → 35
 
 All hand-written. There is **no `fallbackToDestructiveMigration` anywhere** and
 the reason is stated at `MIGRATION_1_2`: it would delete every conversation on
@@ -618,6 +642,7 @@ order below.
 | 31→32 | `agents` gains `trialModelsJson TEXT NOT NULL DEFAULT ''`: the rehearsal model list the workshop's `trial_run` may choose from. Empty means inherit the assistant's model, so an upgraded assistant rehearses with what it already runs. |
 | 32→33 | `messages` gains nullable `rpStateJson TEXT`: the per-row role-play status snapshot (see its section above). Display/context data only; no request reads it, and null means "no state recorded", not "empty state". |
 | 33→34 | `workspaces` gains `readableConversationsJson TEXT NOT NULL DEFAULT ''`: the built-in workshop's readable-conversation list (ids plus each conversation's shared turn window). Empty means nothing is shared and the `read_conversation` helper is absent from the next request; only the workshop share sheet writes it. Information, not a capability (see its section above). |
+| 34→35 | `conversations` gains `unreadState TEXT NOT NULL DEFAULT ''`: the last finished turn the home list should mark (`ready` / `failed`), cleared when the conversation is opened. Empty is the upgrade default, so no existing conversation arrives with a badge it did not earn. Display state only; no request or capability reads it (see its section above). |
 
 The 7→8 comment records a product change that is *not* in the migration:
 deletion no longer asks for approval, and that lives in `DeleteFileTool`, not
@@ -639,7 +664,9 @@ database, opens it through every production migration to the current version and
 asserts the newest columns; `ContinuousSessionMigrationTest` runs
 `MIGRATION_22_23` directly against a minimal v22 database (an old conversation
 reads `classic`, an old summary reads `manual` with null coverage, and
-`maintenance_runs` exists and cascades); `WorkshopKindMigrationTest` runs
+`maintenance_runs` exists and cascades); `UnreadStateMigrationTest` runs
+`MIGRATION_34_35` against a minimal `conversations` table and asserts the
+default is "nothing unseen"; `WorkshopKindMigrationTest` runs
 `MIGRATION_27_28` and `MIGRATION_28_29` directly against a minimal `workspaces`
 table (the empty default, a lone role-play or configuration row, and both rows
 keeping the role-play one as the workshop); `CurrentSchemaTest` opens the current

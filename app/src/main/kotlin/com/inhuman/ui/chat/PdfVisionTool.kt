@@ -6,7 +6,6 @@ import com.inhuman.core.ai.ChatMessage
 import com.inhuman.core.ai.ChatProvider
 import com.inhuman.core.ai.ChatRequest
 import com.inhuman.core.ai.Role
-import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.ai.tools.ToolCatalog
@@ -18,7 +17,6 @@ import com.tom_roush.pdfbox.rendering.ImageType
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -53,6 +51,8 @@ internal class PdfVisionTool(
     private val workspace: SessionWorkspace,
     private val provider: ChatProvider,
     private val model: String,
+    /** What the conversation's own turns send (`thinking` / effort). */
+    private val reasoning: AuxiliaryReasoning,
     private val userId: String,
 ) : Tool {
 
@@ -114,11 +114,15 @@ internal class PdfVisionTool(
             )
             for (page in range) {
                 val image = renderPdfPage(renderer, page - 1)
-                val text = withTimeoutOrNull(PAGE_TIMEOUT_MS) {
+                val answer = withTimeoutOrNull(PAGE_TIMEOUT_MS) {
                     transcribe(page, total, image)
                 } ?: return ToolResult.error("the vision request for page $page timed out")
                 result.append("page $page:\n")
-                result.append(text.ifBlank { "[no readable text]" })
+                result.append(
+                    answer.text.ifBlank {
+                        "[the vision model returned no text: ${answer.whyEmpty(PAGE_MAX_TOKENS)}]"
+                    },
+                )
                 result.append("\n\n")
             }
             ToolResult.ok(result.toString().trim())
@@ -130,7 +134,7 @@ internal class PdfVisionTool(
         ToolResult.error("could not read PDF pages: ${failure.message ?: "unknown error"}")
     }
 
-    private suspend fun transcribe(page: Int, total: Int, jpeg: ByteArray): String {
+    private suspend fun transcribe(page: Int, total: Int, jpeg: ByteArray): AuxiliaryAnswer {
         val request = ChatRequest(
             model = model,
             messages = listOf(
@@ -142,23 +146,15 @@ internal class PdfVisionTool(
                 ),
             ),
             tools = emptyList(),
-            // This is transcription, not a reasoning task; thinking would bill
-            // tokens for an answer that is already on the page.
-            thinking = false,
-            maxTokens = 4_000,
+            // Headroom for a full page and for a model that reasons first; the
+            // page's own text is what this ceiling is sized for, and a provider
+            // that ignores the conversation's thinking setting spends both.
+            maxTokens = PAGE_MAX_TOKENS,
             userId = userId,
         )
-        val text = StringBuilder()
-        var failure: String? = null
-        provider.stream(request).collect { chunk ->
-            when (chunk) {
-                is StreamChunk.TextDelta -> text.append(chunk.text)
-                is StreamChunk.Failure -> failure = chunk.message
-                else -> Unit
-            }
-        }
-        failure?.let { error("vision request failed: $it") }
-        return text.toString().trim()
+        val answer = collectAuxiliary(provider, reasoning.applyTo(request), "pdfvision")
+        answer.failure?.let { error("vision request failed: $it") }
+        return answer
     }
 
     companion object {
@@ -171,6 +167,9 @@ internal class PdfVisionTool(
         const val MAX_DIMENSION = 1_568
 
         private const val PAGE_TIMEOUT_MS = 60_000L
+
+        /** A page of text, plus whatever a reasoning-first model spends first. */
+        private const val PAGE_MAX_TOKENS = 8_000
 
         private const val SYSTEM_PROMPT =
             "You transcribe one page of a PDF supplied as an image. Return the visible " +

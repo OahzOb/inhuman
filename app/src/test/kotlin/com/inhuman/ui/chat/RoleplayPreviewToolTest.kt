@@ -2,6 +2,7 @@ package com.inhuman.ui.chat
 
 import com.inhuman.core.ai.ChatProvider
 import com.inhuman.core.ai.ChatRequest
+import com.inhuman.core.ai.FinishReason
 import com.inhuman.core.ai.RemoteModel
 import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.engine.roleplay.SceneFront
@@ -41,7 +42,10 @@ class RoleplayPreviewToolTest {
 		}
 	}
 
-	private class FakeProvider(private val answer: String = "The page reads well.") : ChatProvider {
+	private class FakeProvider(
+		private val answer: String = "The page reads well.",
+		private val chunks: List<StreamChunk>? = null,
+	) : ChatProvider {
 		val requests = mutableListOf<ChatRequest>()
 		override val id: String = "fake-vision"
 
@@ -49,7 +53,8 @@ class RoleplayPreviewToolTest {
 
 		override fun stream(request: ChatRequest): Flow<StreamChunk> {
 			requests += request
-			return flowOf(StreamChunk.TextDelta(answer))
+			val emitted = chunks ?: listOf(StreamChunk.TextDelta(answer))
+			return flowOf(*emitted.toTypedArray())
 		}
 	}
 
@@ -58,10 +63,12 @@ class RoleplayPreviewToolTest {
 		provider: ChatProvider = FakeProvider(),
 		budget: Int? = 5,
 		spent: AtomicInteger = AtomicInteger(),
+		reasoning: AuxiliaryReasoning = AuxiliaryReasoning(thinking = false, effort = null),
 	): RoleplayPreviewTool = RoleplayPreviewTool(
 		renderer = renderer,
 		provider = provider,
 		model = "vision-model",
+		reasoning = reasoning,
 		userId = "conversation",
 		takeBudget = {
 			spent.incrementAndGet()
@@ -184,6 +191,43 @@ class RoleplayPreviewToolTest {
 		assertFalse(result.content, result.isError)
 		assertEquals("night", renderer.requests.first().stage?.mood)
 		assertEquals(StageDensity.Compact.id, renderer.requests.first().stage?.density)
+	}
+
+	@Test
+	fun `the vision request carries the conversation's reasoning settings`() = runBlocking {
+		// What the turn sends, the preview sends: a private "off" is not a field
+		// every provider carries, so it bought nothing and cost the ceiling.
+		val renderer = FakeRenderer()
+		val provider = FakeProvider()
+		tool(renderer, provider, reasoning = AuxiliaryReasoning(thinking = true, effort = "low"))
+			.execute(args("body" to text("雨。")))
+
+		val request = provider.requests.single()
+		assertEquals(true, request.thinking)
+		assertEquals("low", request.reasoningEffort)
+		assertEquals(RoleplayPreviewTool.PREVIEW_MAX_TOKENS, request.maxTokens)
+	}
+
+	@Test
+	fun `a blank description names the reasoning that spent the ceiling`() = runBlocking {
+		// The reported bug: the gateway ignores `thinking = false`, the model
+		// reasons through the whole output ceiling and stops without a word, and
+		// the result used to say "[the model returned no description]".
+		val renderer = FakeRenderer()
+		val provider = FakeProvider(
+			chunks = listOf(
+				StreamChunk.ReasoningStart(),
+				StreamChunk.ReasoningDelta("looking at the three views"),
+				StreamChunk.ReasoningEnd(),
+				StreamChunk.Finish(FinishReason.Length),
+			),
+		)
+		val result = tool(renderer, provider).execute(args("body" to text("雨。")))
+
+		assertTrue(result.content, result.isError)
+		assertTrue(result.content, "reasoning" in result.content)
+		assertTrue(result.content, "4000-token" in result.content)
+		assertTrue(result.content, "do not call rp_preview again" in result.content)
 	}
 
 	@Test

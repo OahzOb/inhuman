@@ -97,7 +97,10 @@ class TurnNotificationsTest {
 				?.notification
 			assertNotNull(summary)
 			assertEquals(
-				"2 replies running",
+				// Built from the resource so the test states the rule rather than
+				// the device language: this suite ran green in English and red in
+				// Chinese for a string nobody had changed.
+				context.getString(R.string.notif_replies_running, 2),
 				summary?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
 			)
 
@@ -141,16 +144,54 @@ class TurnNotificationsTest {
 				.firstOrNull { it.id == notificationId }
 				?.notification
 			val actions = notification?.actions?.map { it.title.toString() }.orEmpty()
-			assertTrue("Review action missing: $actions", "Review" in actions)
-			assertTrue("Stop action missing: $actions", "Stop" in actions)
-			assertTrue(
-				"an approval action must not be one-tap from the notification",
-				"Approve" !in actions && "Deny" !in actions,
+			val review = context.getString(R.string.notif_review)
+			val stop = context.getString(R.string.notif_stop)
+			assertTrue("Review action missing: $actions", review in actions)
+			assertTrue("Stop action missing: $actions", stop in actions)
+			assertEquals(
+				"a waiting turn must offer exactly Review and Stop, never a one-tap " +
+					"approve or deny: $actions",
+				2,
+				actions.size,
 			)
 		} finally {
 			TurnNotifications.update(
 				context,
 				status(id, "Wire Review").copy(streaming = false),
+			)
+		}
+	}
+
+	/**
+	 * The home list reads the same registry the service renders.
+	 *
+	 * A second copy of "is this conversation generating" is how the row and the
+	 * notice come to disagree, so the list's flow is asserted here rather than
+	 * only through the notification shades.
+	 */
+	@Test
+	fun runningTurnsAreObservableForTheHomeList() {
+		grantNotificationPermission()
+		val id = "test-notification-running-flow"
+		try {
+			TurnNotifications.update(context, status(id, "Wire Flow"))
+			assertTrue(
+				"the running turn was not published",
+				await { TurnNotifications.running.value.any { it.conversationId == id } },
+			)
+
+			TurnNotifications.update(
+				context,
+				status(id, "Wire Flow").copy(streaming = false, phase = "Finished"),
+			)
+			assertTrue(
+				"the finished turn stayed published",
+				await { TurnNotifications.running.value.none { it.conversationId == id } },
+			)
+		} finally {
+			TurnNotifications.update(
+				context,
+				status(id, "Wire Flow").copy(streaming = false),
 			)
 		}
 	}

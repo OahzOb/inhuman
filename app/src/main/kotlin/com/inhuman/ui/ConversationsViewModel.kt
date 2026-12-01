@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inhuman.R
+import com.inhuman.TurnNotifications
+import com.inhuman.TurnStatus
 import com.inhuman.core.data.AgentRepository
 import com.inhuman.core.data.ConversationRepository
 import com.inhuman.core.data.ConversationSearchHit
@@ -58,6 +60,16 @@ data class ConversationsUiState(
 	 * voice is answered inside the transcript, where the voice is known.
 	 */
 	val speechReadyConversations: Set<String> = emptySet(),
+	/**
+	 * The turns generating a reply right now, by conversation id.
+	 *
+	 * Process memory, from the same registry the foreground notification is
+	 * drawn from: a turn cannot outlive the process, and a row that says
+	 * "generating" after a restart would be describing a request nobody is
+	 * making. The unseen marker, which does survive a restart, is the
+	 * `unreadState` column on the row itself.
+	 */
+	val activeTurns: Map<String, TurnStatus> = emptyMap(),
 	val loaded: Boolean = false,
 	/** Multi-select state for deleting several conversations at once. */
 	val selecting: Boolean = false,
@@ -232,6 +244,17 @@ class ConversationsViewModel(
 							.filter { w -> w.isPermanent }
 							.sortedBy { w -> w.name.lowercase() },
 					)
+				}
+			}
+		}
+		// The live half of a row's state. Collected from the notification
+		// registry rather than from the chat view models: those outlive their
+		// screens, and copying "is it streaming" into a second map is how the
+		// list and the notice come to disagree.
+		viewModelScope.launch {
+			TurnNotifications.running.collect { turns ->
+				_state.update {
+					it.copy(activeTurns = turns.associateBy { turn -> turn.conversationId })
 				}
 			}
 		}
@@ -1027,6 +1050,9 @@ class ConversationsViewModel(
 			runCatching { repository.delete(conversation) }
 				.onSuccess {
 					Diag.i("conv", "deleted id=${Diag.shortId(conversation.id)}")
+					// A "reply ready" notice for a row that no longer exists would
+					// open nothing.
+					TurnNotifications.dismissCompletion(context, conversation.id)
 				}
 				.onFailure { failure ->
 					// This used to throw inside the coroutine: the dialog stayed
@@ -1155,6 +1181,9 @@ class ConversationsViewModel(
 				)
 			}
 			Diag.i("conv", "bulk delete requested=${targets.size} deleted=$deleted")
+			if (deleted == targets.size) {
+				targets.forEach { TurnNotifications.dismissCompletion(context, it.id) }
+			}
 		}
 	}
 

@@ -40,8 +40,17 @@ private const val REHEARSAL_GOAL_MAX = 1_200
 /** What the player may write as its closing observation. */
 private const val PLAYER_NOTE_MAX = 300
 
-/** One player line plus room for a short preamble; the note is capped separately. */
-private const val CHILD_MAX_TOKENS = 512
+/**
+ * The player's ceiling, with headroom for a provider that thinks anyway.
+ *
+ * The player is the one request here that is not the character: it is a
+ * simulator the user pays for, so it asks for no thinking on its own. That ask
+ * is not a field every provider carries (`AuxiliaryReasoning`), and a player
+ * whose whole 512-token allowance went to reasoning returns no `speak` call at
+ * all -- a run that ends with "the player finished" and nothing on the page.
+ * The larger ceiling is only reached by a model that reasons first.
+ */
+private const val PLAYER_MAX_TOKENS = 1_500
 
 /**
  * How long one rehearsal may take.
@@ -117,6 +126,8 @@ internal class RoleplayRehearsalTool(
 	 * outside the list is refused before anything is spent.
 	 */
 	private val allowedModels: List<String>,
+	/** What the conversation's own turns send (`thinking` / effort). */
+	private val reasoning: AuxiliaryReasoning,
 	/**
 	 * Spend one authorized request and return the remaining count, or null when
 	 * nothing is authorized. The host owns the counter and its persistence; the
@@ -329,7 +340,10 @@ internal class RoleplayRehearsalTool(
 					model = session.playerModel,
 					messages = session.childMessages.toList(),
 					tools = listOf(SPEAK_SPEC),
-					maxTokens = CHILD_MAX_TOKENS,
+					maxTokens = PLAYER_MAX_TOKENS,
+					// The child is a simulator, not the character: no thinking is
+					// asked of it, and the ceiling carries a provider that thinks
+					// anyway (see PLAYER_MAX_TOKENS).
 					thinking = false,
 				),
 				withToolCalls = true,
@@ -436,16 +450,17 @@ internal class RoleplayRehearsalTool(
 			}
 			add(ChatMessage(Role.User, playerLine))
 		}
-		return ChatRequest(
-			model = session.characterModel,
-			messages = messages,
-			// The whole point of the rehearsal is what the character says with
-			// no capability: an empty tool list is the fence, not an omission.
-			tools = emptyList(),
-			temperature = session.temperature,
-			topP = session.topP,
-			maxTokens = session.maxTokens,
-			thinking = false,
+		return reasoning.applyTo(
+			ChatRequest(
+				model = session.characterModel,
+				messages = messages,
+				// The whole point of the rehearsal is what the character says with
+				// no capability: an empty tool list is the fence, not an omission.
+				tools = emptyList(),
+				temperature = session.temperature,
+				topP = session.topP,
+				maxTokens = session.maxTokens,
+			),
 		)
 	}
 

@@ -5,7 +5,6 @@ import com.inhuman.core.ai.ChatMessage
 import com.inhuman.core.ai.ChatProvider
 import com.inhuman.core.ai.ChatRequest
 import com.inhuman.core.ai.Role
-import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.common.diag.Diag
@@ -16,7 +15,6 @@ import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StagePanelField
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -47,6 +45,11 @@ internal const val RP_PREVIEW_TOOL_NAME = "rp_preview"
  * - Not free: every call is one extra provider request, so it spends the
  *   conversation's authoring budget -- the same grant `trial_run` and
  *   `rp_rehearse` use, asked once by the host and revocable from the chat menu.
+ * - Not a second reasoning switch: the request carries the conversation's own
+ *   settings through [AuxiliaryReasoning]. It used to ask the vision model for
+ *   no thinking at all, which the OpenCode gateways do not carry: the model
+ *   thought anyway, spent this tool's entire 700-token ceiling on it, and
+ *   answered with nothing.
  *
  * ## Absent rather than failing
  *
@@ -59,6 +62,8 @@ internal class RoleplayPreviewTool(
     private val renderer: ScenePageRenderer,
     private val provider: ChatProvider,
     private val model: String,
+    /** What the conversation's own turns send (`thinking` / effort). */
+    private val reasoning: AuxiliaryReasoning,
     private val userId: String,
     private val takeBudget: suspend () -> Int?,
 ) : Tool {
@@ -198,18 +203,43 @@ internal class RoleplayPreviewTool(
                 "title=${stage?.title ?: "quiet"} footer=${stage?.footer ?: "none"} " +
                 "front=${front != null}",
         )
-        val reading = withTimeoutOrNull(VISION_TIMEOUT_MS) { describe(images) }
+        val answer = withTimeoutOrNull(VISION_TIMEOUT_MS) { describe(images) }
             ?: return ToolResult.error(
                 "The page was rendered, but the vision request timed out. Try once more, " +
                     "or check the page in the scene settings preview.",
             )
+        answer.failure?.let { failure ->
+            Diag.w("scene-preview", "vision request failed")
+            return ToolResult.error(
+                "The page was rendered, but the vision request failed: $failure\n\n" +
+                    "The request was made, so it was spent. This is the provider, not the " +
+                    "page: do not call rp_preview again with the same page. Tell the user " +
+                    "the page could not be reviewed.",
+            )
+        }
+        if (answer.isEmpty) {
+            // Rendered, paid for, and nothing came back. Naming the reason is the
+            // point of this branch: the model reading the result can change the
+            // stage or tell the user, and neither happens on a shrug. The old text
+            // here was "[the model returned no description]", which is exactly what
+            // a model that thought until its ceiling looks like from the outside.
+            Diag.w("scene-preview", "vision answered with no text")
+            return ToolResult.error(
+                "The page was rendered but the vision model returned no description: " +
+                    "${answer.whyEmpty(PREVIEW_MAX_TOKENS)}.\n\n" +
+                    "The request was made, so it was spent. This is a request or budget " +
+                    "problem, not a page problem: do not call rp_preview again with the " +
+                    "same page. Tell the user the page could not be reviewed and let them " +
+                    "check it in the scene settings preview.",
+            )
+        }
         val text = buildString {
-            append("Rendered three views (phone light, phone dark, tablet ") 
+            append("Rendered three views (phone light, phone dark, tablet ")
             append("${TABLET_WIDTH_DP}x$TABLET_HEIGHT_DP dp in the device's current scheme) ")
             append("with the conversation's model (${model.take(80)}); the images were not ")
             append("saved and no scene was created.\n\n")
             append("What the vision model sees:\n")
-            append(reading.ifBlank { "[the model returned no description]" })
+            append(answer.text)
             append("\n\nA model's description of screenshots can miss or invent detail; ")
             append("it is a second pair of eyes, not a guarantee. The user's eye is the judge.")
         }
@@ -221,7 +251,7 @@ internal class RoleplayPreviewTool(
         ToolResult.error("could not preview the page: ${failure.message ?: "unknown error"}")
     }
 
-    private suspend fun describe(jpegs: List<ByteArray>): String {
+    private suspend fun describe(jpegs: List<ByteArray>): AuxiliaryAnswer {
         val request = ChatRequest(
             model = model,
             messages = listOf(
@@ -235,22 +265,13 @@ internal class RoleplayPreviewTool(
                 ),
             ),
             tools = emptyList(),
-            // Reading a page, not writing one; thinking only bills for it.
-            thinking = false,
-            maxTokens = 700,
+            // Headroom, not a target. Reading three pages is a few hundred tokens
+            // of answer; the ceiling exists so a model that reasons first can
+            // still write after it, which is the budget this tool used to starve.
+            maxTokens = PREVIEW_MAX_TOKENS,
             userId = userId,
         )
-        val text = StringBuilder()
-        var failure: String? = null
-        provider.stream(request).collect { chunk ->
-            when (chunk) {
-                is StreamChunk.TextDelta -> text.append(chunk.text)
-                is StreamChunk.Failure -> failure = chunk.message
-                else -> Unit
-            }
-        }
-        failure?.let { error("vision request failed: $it") }
-        return text.toString().trim()
+        return collectAuxiliary(provider, reasoning.applyTo(request), "scene-preview")
     }
 
     /** The authored stage, strict: an unknown enum value is an error, not a fallback. */
@@ -306,6 +327,19 @@ internal class RoleplayPreviewTool(
         /** The wide view; the page caps its reading column at `Layout.ChatMeasure`. */
         const val TABLET_WIDTH_DP = 1_280
         const val TABLET_HEIGHT_DP = 800
+
+        /**
+         * The answer's ceiling, with room for a model that reasons first.
+         *
+         * 700 was chosen when the request also claimed `thinking = false`; on a
+         * provider that does not carry that field the model thinks anyway and the
+         * entire ceiling went to reasoning -- three images, 700 reasoning tokens,
+         * zero characters of description. The reading itself is a few hundred
+         * tokens, so the larger number costs nothing on the providers that obey
+         * the request and is the difference between an answer and silence on the
+         * ones that do not.
+         */
+        const val PREVIEW_MAX_TOKENS = 4_000
 
         private const val VISION_TIMEOUT_MS = 60_000L
 

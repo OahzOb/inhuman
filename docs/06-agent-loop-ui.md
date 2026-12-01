@@ -2087,6 +2087,47 @@ and its files stay. The bulk action calls `ConversationRepository.deleteConversa
 which applies the same per-conversation cleanup rather than a shortcut that
 could skip rollback snapshots.
 
+#### The row's reply state
+
+A row answers two questions beyond its title: **is something happening now**,
+and **did a reply arrive that I have not looked at**. They come from different
+places on purpose.
+
+- *Right now* is process memory. `TurnNotifications.running` is a `StateFlow`
+  over the same registry the foreground service draws, republished on every
+  `update`; `ConversationsViewModel` collects it into `activeTurns`. A turn
+  cannot outlive the process, so nothing here is persisted and a row can never
+  claim "generating" after a restart.
+- *Since you last looked* is `conversations.unreadState`
+  (`docs/04-data-persistence.md`): `ready` or `failed`, written by the chat view
+  model at the turn's end from the same `chatVisible` flag that gates
+  continuous-session maintenance, and cleared by `onChatVisible`. That is also
+  where the completion notification is cancelled, so the shade and the row clear
+  on the same edge.
+
+`ConversationSignal.of(unreadState, turn)` is the one rule that decides which
+one wins, and `ConversationSignalTest` pins it. Priority: **needs you** (a turn
+blocked on an approval, SSH consent or download consent) → **generating** →
+**failed** → **unread** → none. A running turn outranks an older unseen reply
+because it is still in progress; an unknown stored state reads as nothing,
+never as a badge this version cannot explain.
+
+The row paints a fixed 18dp status gutter, so titles stay aligned whether or not
+there is a mark: a spinner (generating), a hollow ring (needs you -- a shape,
+not only a colour), a filled dot (unread) and an error glyph (failed). The
+secondary line shows the live phase for a running turn (its timestamp would
+always say "now") and the state word plus the timestamp for the persisted
+states. The state is also folded into the row's `stateDescription`, next to
+**Pinned**, because a spinner and a dot are invisible to a screen reader.
+
+The notification area is the same fact, not a second policy: while a turn runs,
+the foreground service shows its progress notification; when one finishes while
+the app is not in front, `TurnNotifications` posts **reply ready** / **reply
+failed**, grouping several of them behind a summary. Opening the conversation
+dismisses that conversation's completion notification; deleting the row
+dismisses it too. Nothing is posted for a reply that finishes while the app is
+in front -- the row is already in sight.
+
 ### Agents — what an "assistant" is
 
 `AgentsScreen.kt` / `AgentsViewModel.kt`. An assistant is an `AgentEntity`: name,
@@ -2428,7 +2469,8 @@ it; the sandbox's no-network rule applies to code the model writes), and
 | `ToolCatalogVisibilityTest` | every `remote = true` tool is absent from `ToolCatalog.visible(false)` and present only in `visible(true)`; ordinary tools remain in both. This is the one list every user-facing picker and approval table reads. |
 | `BackupFolderTest` | Deterministic `inhuman-backup-yyyyMMdd-HHmmss.ibak` naming, collision suffixes (` (1)` before the extension), and human-readable folder labels extracted from SAF tree document IDs and URIs. |
 | `ChatMenuTabTest` | The `All` filter tab shows every workbench section while a specific tab filters to its own section. |
-| `TurnNotificationsTest` (instrumentation) | Drives two real `TurnStatus` records through the service: summary plus two children, finishing one demotes to the surviving child, finishing both clears them. Also asserts an awaiting-approval turn has **Review** and **Stop**, and no one-tap Approve/Deny. |
+| `ConversationSignalTest` | The home row's state rule: a running turn outranks an older unseen reply; an approval/consent wait is **needs you**, not generating; a finished status never claims to be generating; a failed turn stays failed; a blank phase is absent rather than an empty label; an unknown stored state invents no badge. This is the pure half of the row the device can only sample. |
+| `TurnNotificationsTest` (instrumentation) | Drives two real `TurnStatus` records through the service: summary plus two children, finishing one demotes to the surviving child, finishing both clears them. Also asserts an awaiting-approval turn has **Review** and **Stop**, and no one-tap Approve/Deny, and that the same registry is published to the home list's `running` flow and emptied when the turn ends. |
 
 These are pure JVM logic for the reason `AGENTS.md` gives: the device cannot
 observe these states, so the argument has to live in a test.

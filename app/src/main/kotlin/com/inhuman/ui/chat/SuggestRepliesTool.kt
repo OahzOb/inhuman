@@ -3,6 +3,7 @@ package com.inhuman.ui.chat
 import com.inhuman.core.ai.ChatMessage
 import com.inhuman.core.ai.ChatProvider
 import com.inhuman.core.ai.ChatRequest
+import com.inhuman.core.ai.FinishReason
 import com.inhuman.core.ai.Role
 import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.ai.Tool
@@ -22,6 +23,16 @@ internal const val EMIT_SUGGESTIONS_TOOL = "emit_suggestions"
 
 /** How long the extra request may take before the turn simply has no chips. */
 private const val SUGGESTION_TIMEOUT_MS = 10_000L
+
+/**
+ * The chips' output ceiling: headroom for three short lines and for a model that
+ * reasons before writing them.
+ *
+ * It is not a length. 300 was fine while the request also claimed `thinking =
+ * false`; where a provider does not carry that field the reasoning alone ate the
+ * ceiling and the turn showed no chips at all.
+ */
+private const val SUGGESTION_MAX_TOKENS = 1_200
 
 /**
  * The first line of the user message so a scripted provider can tell this
@@ -94,6 +105,8 @@ internal class SuggestRepliesTool(
 	private val prompt: String,
 	private val format: SuggestionFormat,
 	private val scratch: TurnScratch,
+	/** What the conversation's own turns send (`thinking` / effort). */
+	private val reasoning: AuxiliaryReasoning,
 ) : Tool {
 
 	override val name: String = SUGGEST_TOOL_NAME
@@ -142,20 +155,27 @@ internal class SuggestRepliesTool(
 				),
 			),
 			tools = if (format == SuggestionFormat.Tool) listOf(emitSpec()) else emptyList(),
-			// A suggestion is not a reasoning task; leaving this on would bill
-			// thinking tokens for three short lines.
-			thinking = false,
-			maxTokens = 300,
+			// The ceiling is headroom, not a length. 300 was chosen next to a
+			// private `thinking = false`, and on a provider that does not carry
+			// that field the model reasoned first and answered with nothing -- the
+			// chips were simply absent, with no line anywhere saying why.
+			maxTokens = SUGGESTION_MAX_TOKENS,
 		)
 
 		val text = StringBuilder()
 		val names = mutableMapOf<Int, StringBuilder>()
 		val arguments = mutableMapOf<Int, StringBuilder>()
+		var reasoningChars = 0
+		var finish: FinishReason? = null
 		var failure: String? = null
 
-		provider.stream(request).collect { chunk ->
+		provider.stream(reasoning.applyTo(request)).collect { chunk ->
 			when (chunk) {
 				is StreamChunk.TextDelta -> text.append(chunk.text)
+
+				is StreamChunk.ReasoningDelta -> reasoningChars += chunk.text.length
+
+				is StreamChunk.Finish -> finish = chunk.reason
 
 				is StreamChunk.ToolCallStart -> names.getOrPut(chunk.index) { StringBuilder() }
 					.apply { chunk.name?.let { append(it) } }
@@ -190,7 +210,19 @@ internal class SuggestRepliesTool(
 			val structured = Advice.fromJson(call.value.toString())
 			if (structured.isNotEmpty()) return structured
 		}
-		return Advice.sanitize(text.toString().lineSequence())
+		val lines = Advice.sanitize(text.toString().lineSequence())
+		if (lines.isEmpty()) {
+			// Silence stays silent -- a chip that did not arrive is not a failed
+			// turn -- but it is no longer unexplained in the log: a model that
+			// reasoned until the ceiling and one that said "nothing worth
+			// suggesting" look identical in the transcript.
+			Diag.i(
+				"suggest",
+				"no suggestions text=${text.length}chars reasoning=$reasoningChars " +
+					"finish=${finish ?: "-"}",
+			)
+		}
+		return lines
 	}
 
 	private fun emitSpec() = ToolSpec(

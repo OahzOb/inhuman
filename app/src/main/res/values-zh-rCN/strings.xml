@@ -145,6 +145,10 @@
 	<string name="home_conversation_actions">对话操作</string>
 	<string name="home_pinned_state">已置顶</string>
 <string name="home_speech_ready">有已转好的语音</string>
+	<string name="home_signal_generating">正在生成回复</string>
+	<string name="home_signal_needs_you">等待你的操作</string>
+	<string name="home_signal_unread">回复已就绪</string>
+	<string name="home_signal_failed">回复失败</string>
 	<string name="home_pin">置顶</string>
 	<string name="home_unpin">取消置顶</string>
 	<string name="home_just_now">刚刚</string>
@@ -1562,6 +1566,7 @@
 	<string name="notif_ready_body">回复已就绪。</string>
 	<string name="notif_replies_in_progress">%1$d 个回复进行中</string>
 	<string name="notif_replies_running">%1$d 个回复正在生成</string>
+	<string name="notif_replies_ready">%1$d 条回复已完成</string>
 
 
 	<!-- 设置：由 ViewModel 生成的状态与错误文案。 -->

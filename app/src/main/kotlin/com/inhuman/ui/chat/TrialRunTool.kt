@@ -4,7 +4,6 @@ import com.inhuman.core.ai.ChatMessage
 import com.inhuman.core.ai.ChatProvider
 import com.inhuman.core.ai.ChatRequest
 import com.inhuman.core.ai.Role
-import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.common.diag.Diag
@@ -91,6 +90,8 @@ internal class TrialRunTool(
 	 * model chooses from, never a list it can add to.
 	 */
 	private val allowedModels: List<String>,
+	/** What the conversation's own turns send (`thinking` / effort). */
+	private val reasoning: AuxiliaryReasoning,
 	/**
 	 * Spend one authorized request and return the remaining count, or null when
 	 * nothing is authorized. The host owns the counter and its persistence; the
@@ -182,24 +183,15 @@ internal class TrialRunTool(
 			// The whole point of the trial is what the model says with no
 			// capability: an empty tool list is the fence, not an omission.
 			tools = emptyList(),
-			// A trial is a content check, not a reasoning task. Saying so in
-			// the result keeps "the reply looked short" from being misread.
-			thinking = false,
 		)
 
-		val text = StringBuilder()
-		var failure: String? = null
-		var usage: StreamChunk.Usage? = null
-		try {
+		// The conversation's reasoning settings travel with the request. This used
+		// to claim "thinking off", which is not a field every provider carries: on
+		// an OpenCode profile the model thought anyway and the result described a
+		// request that had never been made.
+		val answer = try {
 			withTimeout(TRIAL_TIMEOUT_MS) {
-				provider.stream(request).collect { chunk ->
-					when (chunk) {
-						is StreamChunk.TextDelta -> text.append(chunk.text)
-						is StreamChunk.Usage -> usage = chunk
-						is StreamChunk.Failure -> failure = chunk.message
-						else -> Unit
-					}
-				}
+				collectAuxiliary(provider, reasoning.applyTo(request), "trial")
 			}
 		} catch (e: TimeoutCancellationException) {
 			Diag.w("trial", "request timed out")
@@ -211,14 +203,13 @@ internal class TrialRunTool(
 			return failed("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim(), leftAfter)
 		}
 
-		if (failure != null) {
+		answer.failure?.let { failure ->
 			Diag.w("trial", "provider refused the trial request")
-			return failed(failure.orEmpty(), leftAfter)
+			return failed(failure, leftAfter)
 		}
 
-		val reply = text.toString().trim()
-		Diag.i("trial", "ok replyChars=${reply.length} left=$leftAfter")
-		return ToolResult.ok(format(prompt, message, reply, usage, leftAfter, model))
+		Diag.i("trial", "ok replyChars=${answer.text.length} left=$leftAfter")
+		return ToolResult.ok(format(prompt, message, answer, leftAfter, model))
 	}
 
 	private fun failed(reason: String, leftAfter: Int): ToolResult = ToolResult.error(
@@ -231,14 +222,13 @@ internal class TrialRunTool(
 	private fun format(
 		prompt: String,
 		message: String,
-		reply: String,
-		usage: StreamChunk.Usage?,
+		answer: AuxiliaryAnswer,
 		leftAfter: Int,
 		model: String,
 	): String = buildString {
 		val origin = if (allowedModels.isEmpty()) "inherited" else "configured"
 		appendLine("trial_run · $model ($origin) · 1 request · budget left: $leftAfter of $TRIAL_REQUESTS_PER_GRANT")
-		appendLine("(a simulation: one reply to one message, no tools, thinking off. Not proof of quality.)")
+		appendLine("(a simulation: one reply to one message, no tools, ${reasoning.asked}. Not proof of quality.)")
 		appendLine()
 		appendLine("### system (the draft, as sent)")
 		appendLine(prompt.take(TRIAL_ECHO_CHARS))
@@ -250,13 +240,14 @@ internal class TrialRunTool(
 		appendLine(message)
 		appendLine()
 		appendLine("### assistant")
-		appendLine(reply.ifEmpty { "[no text was returned]" })
-		usage?.let { u ->
-			val promptTokens = u.promptTokens?.toString() ?: "?"
-			val completionTokens = u.completionTokens?.toString() ?: "?"
+		appendLine(answer.text.ifEmpty { "[no text was returned: ${answer.whyEmpty(null)}]" })
+		if (answer.promptTokens != null || answer.completionTokens != null) {
 			appendLine()
 			appendLine("### usage")
-			appendLine("prompt $promptTokens · completion $completionTokens tokens")
+			appendLine(
+				"prompt ${answer.promptTokens ?: "?"} · " +
+					"completion ${answer.completionTokens ?: "?"} tokens",
+			)
 		}
 	}
 }

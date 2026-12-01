@@ -154,6 +154,10 @@
 	<string name="home_conversation_actions">Conversation actions</string>
 	<string name="home_pinned_state">Pinned</string>
 <string name="home_speech_ready">Has read-aloud audio</string>
+	<string name="home_signal_generating">Generating a reply</string>
+	<string name="home_signal_needs_you">Waiting for you</string>
+	<string name="home_signal_unread">Reply ready</string>
+	<string name="home_signal_failed">Reply failed</string>
 	<string name="home_pin">Pin</string>
 	<string name="home_unpin">Unpin</string>
 	<string name="home_just_now">just now</string>
@@ -1588,6 +1592,7 @@
 	<string name="notif_ready_body">The reply is ready.</string>
 	<string name="notif_replies_in_progress">%1$d replies in progress</string>
 	<string name="notif_replies_running">%1$d replies running</string>
+	<string name="notif_replies_ready">%1$d replies ready</string>
 
 
 	<!-- Settings: status and error text produced by the view model. -->
