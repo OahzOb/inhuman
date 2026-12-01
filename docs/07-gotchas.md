@@ -2911,3 +2911,64 @@ pins the character/player split. The two scene passes (`textPass`, the GM recall
 and the status recorder) keep their private `thinking = false` **on purpose**:
 they are latency-capped at 4 s and 20 s and fail safe, so a model that reasons
 there times out into the fallback rather than into a wrong answer.
+
+### A51. A tool call had no diagnostic line, and `docs/10` said it did
+
+`docs/10-diagnostics.md` listed a Tools row -- "run (name, normalised path,
+argument bytes), done (ok, result bytes, duration), error text" -- and nothing
+wrote it. The 2026-12-02 reports show both halves: 413 KB and 956 KB of logs
+contain **no `I/tool` line at all**, across six successful `rp_validate` calls
+in one conversation and five refused ones in another. What the log could say
+about a turn was `engine round=2 provider=… history=229 tools=56`; what it could
+not say was which of those 56 tools ran, in what order, whether each one
+succeeded, or how long it took. Reconstructing the double-encoded arguments
+needed the whole conversation export -- and the argument *shape* is exactly what
+a `tool` line could have carried without any content.
+
+Three things were wrong, and they are fixed together:
+
+1. **The host logged only its own refusals.** `ChatViewModel`'s gate wrote one
+   line for a wrapped envelope and nothing for a call that ran, so the record
+   was a list of oddities rather than a list of calls.
+2. **The engine logged nothing.** `ChatEngine` had no `Diag` import at all; the
+   `:core:engine` module did not depend on `:core:common`.
+3. **The doc was the promise, the code was not.** Nobody noticed because a
+   missing line looks like a quiet turn.
+
+Now `ChatEngine.execute` writes **one line per call**, after it returns, so
+every branch is covered -- unknown tool, host refusal, unparsable arguments,
+executed, thrown:
+
+```
+I/tool done name=write_file ok=true ms=14 exec=12 args=59 bytes=12 stop=false
+W/tool done name=rp_validate ok=false ms=1 args=44 bytes=112 stop=false msg=invalid tool arguments: …
+```
+
+`args=` is the argument text's length (a call, or a document?), `bytes=` the
+result's, `ms=` the whole call including the approval dialogue while `exec=` is
+the tool's own time (absent when no tool body ran), `stop=` whether the turn
+ended after it, `declined=true` when the user refused, `unwrapped=true` when the
+arguments arrived wrapped and were peeled (A48), and `msg=` the failure's own
+sentence, capped at 160 characters. A call
+the loop never ran says so instead: `skipped name=… reason=call-limit|turn-stopped`.
+The gate's own envelope line is **gone** on purpose: two lines for one call makes
+a count ambiguous, and the carriage of the message into the transcript is the
+same either way. Do not add a second per-call line anywhere -- "how many tool
+calls" has to be "how many lines".
+
+Two smaller gaps went with it, both visible in the same reports:
+
+- **The UI line was localized.** `section '思考' autoExpand=false` on one device
+  and `section 'Thinking'` on the next cannot be grepped together. The section
+  now logs a stable name (`reasoning`, `tools`) passed by its caller, never the
+  translated summary.
+- **Timestamps had no zone.** Every line is local time with no offset, and both
+  uploaded logs started with a start line that did not say which zone it was.
+  The start line now ends `zone=Asia/Shanghai offset=+08:00`, and the upload
+  appends one trailing line saying what the file is: build, zone, line count,
+  and the span it covers. That footer is the only part of the uploaded body the
+  device's own file does not contain (`docs/10-diagnostics.md`).
+
+`ChatEngineTest` pins both shapes: a turn that runs two tools writes two `done`
+lines with `ok=true`, and a refusal writes one `done … declined=true msg=…` plus
+one `skipped … reason=turn-stopped`.

@@ -11,6 +11,7 @@ import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.ai.provider.demo.DemoProvider
 import com.inhuman.core.ai.tools.SshArguments
+import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.files.SessionWorkspace
 import com.inhuman.core.files.tools.FileTools
 import kotlinx.coroutines.flow.Flow
@@ -836,5 +837,67 @@ class ChatEngineTest {
 		assertTrue(events.any { it is EngineEvent.ToolCallResult })
 		assertTrue(events.any { it is EngineEvent.Finished })
 		assertTrue(events.none { it is EngineEvent.Failed })
+	}
+
+	@Test
+	fun `every tool call leaves one diagnostic line`() = runBlocking {
+		// Before this line existed, a turn that refused five calls and a turn that
+		// ran none produced the same record: `docs/10-diagnostics.md` promised a
+		// run/done line that nothing wrote. The five refusals of 2026-12-02 were
+		// reconstructed only from the UI's "used 1 tool" lines.
+		val lines = mutableListOf<String>()
+		Diag.install { _, tag, message, _ -> if (tag == "tool") lines += message }
+		try {
+			val workspace = SessionWorkspace.open(tmp.newFolder("diag"))
+			ChatEngine(DemoProvider(chunkDelayMillis = 0)).run(
+				EngineTurn(
+					model = "demo-model",
+					messages = listOf(ChatMessage(Role.User, "create and then delete a file")),
+					tools = FileTools.all(workspace),
+					thinking = false,
+				),
+			).toList()
+
+			assertEquals(2, lines.size)
+			assertTrue(lines.all { it.startsWith("done name=") })
+			assertTrue(lines.all { " ok=true" in it && " ms=" in it && " exec=" in it && " args=" in it && " bytes=" in it })
+			assertTrue(lines.any { "done name=write_file" in it })
+			assertTrue(lines.none { " msg=" in it })
+		} finally {
+			Diag.install(null)
+		}
+	}
+
+	@Test
+	fun `a refused call is one line, with the reason the model was given`() = runBlocking {
+		// A refusal is still a call that happened: it gets one line, `ok=false`,
+		// marked declined, and the text the model actually received.
+		val lines = mutableListOf<String>()
+		Diag.install { _, tag, message, _ -> if (tag == "tool") lines += message }
+		try {
+			val workspace = SessionWorkspace.open(tmp.newFolder("diag-declined"))
+			ChatEngine(
+				DemoProvider(chunkDelayMillis = 0),
+				approval = EngineApproval { _, _ -> EngineDecision.Deny("declined by user", declined = true) },
+			).run(
+				EngineTurn(
+					model = "demo-model",
+					messages = listOf(ChatMessage(Role.User, "create and then delete a file")),
+					tools = FileTools.all(workspace),
+					thinking = false,
+				),
+			).toList()
+
+			// A refusal stops the turn, so the call after it is skipped and says
+			// so: two lines, one call each, no silence in between.
+			assertEquals("lines=$lines", 2, lines.size)
+			val refused = lines[0]
+			assertTrue("lines=$lines", refused.startsWith("done name=write_file"))
+			assertTrue("lines=$lines", " ok=false" in refused && " declined=true" in refused)
+			assertTrue("lines=$lines", "msg=declined by user" in refused)
+			assertEquals("lines=$lines", "skipped name=delete_file reason=turn-stopped", lines[1])
+		} finally {
+			Diag.install(null)
+		}
 	}
 }

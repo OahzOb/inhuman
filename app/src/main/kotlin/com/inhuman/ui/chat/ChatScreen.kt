@@ -5919,6 +5919,7 @@ private fun MessageBubble(
 						summary = stringResource(R.string.chat_thinking),
 						trailing = stringResource(R.string.chat_chars, reasoning.length),
 						autoExpand = live == LiveAssistantSection.Reasoning,
+						logName = "reasoning",
 					) {
 						ReasoningBody(reasoning)
 					}
@@ -5942,6 +5943,7 @@ private fun MessageBubble(
 							.takeIf { it > 0 }
 							?.let { stringResource(R.string.chat_failed_count, it) },
 						autoExpand = live == LiveAssistantSection.Tools,
+						logName = "tools",
 					) {
 						Column(verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed)) {
 							calls.forEach { ToolCallLine(it) }

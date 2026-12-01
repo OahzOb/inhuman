@@ -6811,7 +6811,10 @@ class ChatViewModel(
 		// depend on which layer answered -- and the message here is the one that
 		// travels into the transcript (docs/07-gotchas.md A48).
 		ToolCallArguments.envelopeProblem(parsed)?.let { problem ->
-			Diag.w("tool", "wrapped arguments name=${tool.name}")
+			// Deliberately no line of its own: the engine writes one `tool done`
+			// line per call and this refusal reaches it as `ok=false msg=…`, with
+			// the argument and result sizes. Two lines for one call made the
+			// count of calls ambiguous (docs/10-diagnostics.md).
 			return EngineDecision.Deny("invalid tool arguments: $problem", stopTurn = false)
 		}
 		if (parsed != raw) Diag.i("tool", "arguments normalised name=${tool.name}")

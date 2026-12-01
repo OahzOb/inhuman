@@ -11,6 +11,7 @@ import com.inhuman.core.ai.ToolCall
 import com.inhuman.core.ai.ToolCallArguments
 import com.inhuman.core.ai.ToolSpec
 import com.inhuman.core.ai.ToolResult
+import com.inhuman.core.common.diag.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -267,6 +268,7 @@ class ChatEngine(
 					for (skip in calls.drop(index)) {
 						val result = ToolResult("not executed: tool call limit reached", isError = true)
 						history += ChatMessage(Role.Tool, result.content, toolCallId = skip.id)
+						Diag.i("tool", "skipped name=${skip.name} reason=call-limit")
 						emit(EngineEvent.ToolCallSkipped(skip, result.content))
 					}
 					emit(
@@ -310,6 +312,7 @@ class ChatEngine(
 					for (skip in calls.drop(index + 1)) {
 						val result = ToolResult("not executed: turn stopped", isError = true)
 						history += ChatMessage(Role.Tool, result.content, toolCallId = skip.id)
+						Diag.i("tool", "skipped name=${skip.name} reason=turn-stopped")
 						emit(EngineEvent.ToolCallSkipped(skip, result.content))
 					}
 					emit(EngineEvent.Finished(FinishReason.Stop))
@@ -322,6 +325,51 @@ class ChatEngine(
 	}
 
 	private suspend fun execute(tool: Tool?, call: EngineToolCall): Execution {
+		val started = System.nanoTime()
+		val execution = runTool(tool, call)
+		logCall(tool, call, execution, (System.nanoTime() - started) / 1_000_000)
+		return execution
+	}
+
+	/**
+	 * One diagnostic line per tool call, whichever branch it took.
+	 *
+	 * The loop used to record nothing at all: a turn that ran six tools and
+	 * refused five of them looked, in the log, like a turn that ran none. The
+	 * host logs a tool call only when *its* gate refuses one, and the engine's
+	 * own refusals were silent, so "which tools ran, how long, and what did the
+	 * model get back" was unanswerable from the record
+	 * (`docs/10-diagnostics.md`).
+	 *
+	 * Never the arguments and never the result: the argument *size* answers
+	 * "was this a call or a document", the result size answers "did it return
+	 * something", and the text of a failure is the part that explains it. The
+	 * message is one line and capped, like every other error text here.
+	 */
+	private fun logCall(tool: Tool?, call: EngineToolCall, execution: Execution, elapsedMs: Long) {
+		val result = execution.result
+		val line = buildString {
+			append("done name=").append(tool?.name ?: call.name)
+			append(" ok=").append(!result.isError)
+			append(" ms=").append(elapsedMs)
+			// The tool's own time, apart from the wait: `ms` covers the approval
+			// dialogue too, and a call that sat behind a consent prompt for three
+			// minutes must not read as a tool that took three minutes.
+			if (execution.execMs >= 0) append(" exec=").append(execution.execMs)
+			append(" args=").append(call.argumentsJson.length)
+			append(" bytes=").append(result.content.length)
+			append(" stop=").append(execution.stopTurn)
+			if (execution.declined) append(" declined=true")
+			if (execution.unwrapped) append(" unwrapped=true")
+			if (result.isError) append(" msg=").append(result.content.take(ERROR_CHARS))
+		}
+		when {
+			result.isError -> Diag.w("tool", line)
+			else -> Diag.i("tool", line)
+		}
+	}
+
+	private suspend fun runTool(tool: Tool?, call: EngineToolCall): Execution {
 		if (tool == null) {
 			return Execution(ToolResult("unknown tool: ${call.name}", isError = true), stopTurn = true)
 		}
@@ -352,6 +400,12 @@ class ChatEngine(
 				stopTurn = false,
 			)
 		}
+		// Whether the model wrapped the arguments. The host's gate usually sees
+		// this first, and refuses an envelope it cannot read; recording it here
+		// is what makes a *repaired* call visible. A model that wraps once wraps
+		// again, and until this flag existed a repaired call left no trace at
+		// all -- the only evidence was the absence of a failure.
+		val unwrapped = ToolCallArguments.normalize(arguments) != arguments
 		// Normalised by the tool, before it runs. Some providers wrap the whole
 		// argument object in a string field; the default normaliser unwraps it,
 		// and the same value is what the approval gate saw.
@@ -378,9 +432,13 @@ class ChatEngine(
 			)
 		}
 		return try {
+			val start = System.nanoTime()
+			val result = withContext(toolDispatcher) { tool.execute(normalized) }
 			Execution(
-				withContext(toolDispatcher) { tool.execute(normalized) },
+				result,
 				stopTurn = false,
+				unwrapped = unwrapped,
+				execMs = (System.nanoTime() - start) / 1_000_000,
 			)
 		} catch (e: CancellationException) {
 			throw e
@@ -576,7 +634,20 @@ private data class Execution(
 	val stopTurn: Boolean,
 	/** The user declined, as opposed to the call failing. */
 	val declined: Boolean = false,
+	/** The arguments arrived wrapped in an `arguments` string and were peeled. */
+	val unwrapped: Boolean = false,
+	/** The tool's own run time, or -1 when no tool body ran (refused, skipped). */
+	val execMs: Long = -1,
 )
+
+/**
+ * How much of a failure's own text the tool line keeps.
+ *
+ * Long enough for a sentence that explains the refusal ("missing required
+ * string argument 'path'", the whole envelope sentence), short enough that a
+ * tool echoing a document back at the model does not become the log.
+ */
+private const val ERROR_CHARS = 160
 
 /** One failed attempt, kept together so the retry policy sees all of it. */
 private data class AttemptFailure(

@@ -85,6 +85,15 @@ fun CollapsibleSection(
 	 * live one does not have it reopened on the next token.
 	 */
 	autoExpand: Boolean? = null,
+	/**
+	 * What the diagnostic line calls this section.
+	 *
+	 * Not [summary]: that is a localized string, and a log that says
+	 * `section '思考' autoExpand=false` on one device and `section 'Thinking'`
+	 * on the next cannot be compared or grepped. A stable name is the only part
+	 * of this header that belongs in a log (`docs/10-diagnostics.md`).
+	 */
+	logName: String? = null,
 	modifier: Modifier = Modifier,
 	content: @Composable () -> Unit,
 ) {
@@ -97,7 +106,7 @@ fun CollapsibleSection(
 				// log one "false" per section. It makes "did the accordion open
 				// and close?" answerable from the diagnostic log rather than a
 				// screenshot race.
-				Diag.d("ui", "section '$summary' autoExpand=$it")
+				Diag.d("ui", "section name=${logName ?: "unnamed"} autoExpand=$it")
 				expanded = it
 			}
 		}

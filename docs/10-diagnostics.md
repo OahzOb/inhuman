@@ -40,7 +40,11 @@ owns, which survives the process and a crash.
   **Settings → Updates and uploads** and is **separate from the update server**:
   the useful setup checks updates against the GitHub Releases feed and uploads
   logs/conversations to a LAN or Tailscale server. It is a user action, not
-  polling: nothing is uploaded until the button is pressed.
+  polling: nothing is uploaded until the button is pressed. The body is that
+  text **plus one trailing line describing it** — build, zone, line count, and
+  the first and last timestamps it covers — because a saved file that does not
+  say which span it is makes the reader ask, and the answer is not in the file
+  once it has been renamed by the server.
 - **Upload conversation** is a different action and a different endpoint:
   `<upload server>/conversation`, saved under `logs/conversations/`. It posts
   the conversation's Markdown, so unlike this recorder it contains message text,
@@ -70,10 +74,10 @@ supported path.
 
 | Area | What a line carries |
 | --- | --- |
-| Start-up | version and version code, SDK, manufacturer/model, ABI, locale, pid |
+| Start-up | version and version code, SDK, manufacturer/model, ABI, locale, pid, and the time zone with its current offset (every timestamp in the file is local time) |
 | Lifecycle | activity create (fresh or restored), start, stop, destroy |
 | Navigation | which screen is on top, and the conversation id when there is one |
-| UI | a collapsed section that auto-expanded or auto-collapsed, by its summary ("Thinking", "Used N tools"); only on an actual change |
+| UI | a collapsed section that auto-expanded or auto-collapsed, by its **stable name** (`reasoning`, `tools`), never its localized summary; only on an actual change |
 | Scroll | first visible item (index, offset, key), total items and turn x/y; scroll start/end, drag start, follow-flag transitions, a programmatic follow scroll, and every jump request with its source, target short id and apply index. No message text. |
 | Database | opening, opened, created (and the stack trace if it will not open) |
 | Turn | send (chars, attachments, demo), run start (provider, model, thinking, effort, tool count, round limit), run end (rounds, reply id), round limit reached, stop, regenerate refused and why |
@@ -84,8 +88,8 @@ supported path.
 | Fetch | request (URL length), response status and bytes, title and content lengths, HTTP failure body |
 | Models | `/models` request base, response status/bytes/duration, failure; picker cache hit, background refresh, 20s call timeout and 25s dialog timeout |
 | Audio | reply read-aloud: the file's WAV header facts (the declared and real sizes, format tag, channels, rate, bits) and whether a canonical header had to be built for playback. On a playback failure one probe per layer follows: retriever duration/mime, extractor track count with its mime/rate/channels/bits, whether a decoder exists for that format, and a muted `AudioTrack` write result. No audio content. |
-| Updates | check (current and remote version code, newer flag), download requested/verified (version, bytes), install requested; log upload (bytes, saved file name). No server URL or credential is written. |
-| Tools | run (name, normalised path, argument bytes), done (ok, result bytes, duration), error text (first 240 chars), unknown tool, unparsable arguments, skipped call |
+| Updates | check (current and remote version code, newer flag), download requested/verified (version, bytes), install requested; log upload (bytes, kind, and on success the saved file name, duration, line count, the span the file covers, the zone and the build). No server URL or credential is written. |
+| Tools | **one line per call, whichever branch it took** (`done name=… ok=… ms=… exec=… args=… bytes=… stop=…`), plus `declined=true` when the user refused, `unwrapped=true` when the arguments arrived wrapped and were peeled, the failure's own text (first 160 chars), skipped calls with their reason (`call-limit`, `turn-stopped`), unknown tools, and unparsable arguments. One line, so counting calls is counting lines; `ms` includes the approval dialogue and `exec` is the tool's own time, so a call that waited on the user does not read as a slow tool; the argument size is what separates a one-line call from a document |
 | Transfer | conversation bundle export (message and attachment counts, bytes), conversation bundle import (message and copied-attachment counts, failure category), workspace zip import (files/bytes and failure category); never message text, attachment names or file content |
 | Keys | a key or OAuth session was cleared or signed out, by provider id or capability name only; never the value |
 | Compaction | summary written (omitted messages and chars), a summary that came back empty (finish reason, reasoning length, model), and a save failure with its stack trace; never the summary text |
@@ -106,6 +110,18 @@ Every line is one event. The format is:
 
 `level/tag` is greppable and `key=value` pairs are parseable without a schema.
 Stack traces follow on indented lines.
+
+The timestamp is local time with **no offset**; the start line records the zone
+and its current offset (`zone=Asia/Shanghai offset=+08:00`), and so does the
+upload footer, because a rotated file may no longer hold the start line. That is
+what makes a line comparable with a provider's UTC stamp or with a log from a
+device in another zone.
+
+A tool call is **one line, not a pair**: the duration, the sizes and the outcome
+are written after the call returns, so an interrupted call is missing its line
+rather than leaving a dangling `run`. Counting calls means counting `done` and
+`skipped` lines, and a call that both appears in the transcript and has no line
+is itself a signal (`docs/07-gotchas.md` A51).
 
 ## What is deliberately not recorded
 

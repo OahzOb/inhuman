@@ -74,8 +74,13 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.UnknownHostException
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+
+/** The leading `yyyy-MM-dd HH:mm:ss.SSS` every diagnostic line starts with. */
+private const val TIMESTAMP_CHARS = 23
 
 /** One host key the SSH client pinned on first use. */
 data class KnownHost(val host: String, val fingerprint: String)
@@ -1053,6 +1058,7 @@ class SettingsViewModel(
 			logUploadStatusIsError = false,
 		)
 		viewModelScope.launch {
+			val started = System.currentTimeMillis()
 			val result = withContext(Dispatchers.IO) {
 				runCatching {
 					val text = if (recording) {
@@ -1061,18 +1067,26 @@ class SettingsViewModel(
 						AppDiagnostics.readText()
 					}
 					if (text.isBlank()) error("log is empty")
-					postLog(base, text)
+					val summary = uploadSummary(text)
+					// The footer is the one line the device's own file does not
+					// have: whoever reads the saved file should not have to ask
+					// which build, which zone and what span it is. Everything
+					// above it is the recorder's text unchanged.
+					val body = text.trimEnd('\n') + "\n" +
+						Diag.format(Diag.Level.Info, "diag", summary) + "\n"
+					summary to postLog(base, body)
 				}
 			}
-			result.onSuccess { response ->
-				Diag.i("diag", "upload ok saved=$response")
+			val elapsed = System.currentTimeMillis() - started
+			result.onSuccess { (summary, response) ->
+				Diag.i("diag", "upload ok saved=$response ms=$elapsed $summary")
 				_state.value = _state.value.copy(
 					logUploading = false,
 					logUploadStatus = context.getString(R.string.settings_log_uploaded, response),
 					logUploadStatusIsError = false,
 				)
 			}.onFailure { failure ->
-				Diag.w("diag", "upload failed ${failure::class.simpleName}")
+				Diag.w("diag", "upload failed ${failure::class.simpleName} ms=$elapsed")
 				_state.value = _state.value.copy(
 					logUploading = false,
 					logUploadStatus = context.getString(
@@ -1084,6 +1098,40 @@ class SettingsViewModel(
 			}
 		}
 	}
+
+	/**
+	 * One line describing what an upload contains.
+	 *
+	 * "bytes" alone does not let anyone read a bug report: the first question is
+	 * whether the incident is inside this file at all, and a recorder holding
+	 * days of history can end before it. The span and the line count answer that
+	 * in one line, and the zone is here because every timestamp in the file is
+	 * local time with no offset (`Diag.format`) while a rotated log may have
+	 * lost the start line that recorded it. No content, no path, no address.
+	 */
+	private fun uploadSummary(text: String): String {
+		var lines = 0
+		var first = ""
+		var last = ""
+		for (line in text.lineSequence()) {
+			lines++
+			if (first.isEmpty()) first = line
+			if (line.isNotBlank()) last = line
+		}
+		val zone = ZoneId.systemDefault()
+		return "lines=$lines from=${stamp(first)} to=${stamp(last)} " +
+			"zone=${zone.id} offset=${zone.rules.getOffset(Instant.now())} " +
+			"version=${appVersionName()}"
+	}
+
+	/** The leading `yyyy-MM-dd HH:mm:ss.SSS` of a log line, made one token. */
+	private fun stamp(line: String): String =
+		line.take(TIMESTAMP_CHARS).trim().replace(' ', 'T').ifBlank { "-" }
+
+	private fun appVersionName(): String = runCatching {
+		val info = context.packageManager.getPackageInfo(context.packageName, 0)
+		"${info.versionName} (${info.longVersionCode})"
+	}.getOrDefault("?")
 
 	private fun postLog(base: String, text: String): String {
 		val body = text.toRequestBody("text/plain; charset=utf-8".toMediaType())

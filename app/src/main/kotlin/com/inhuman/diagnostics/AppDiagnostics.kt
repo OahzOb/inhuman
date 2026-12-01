@@ -10,6 +10,8 @@ import android.util.Log
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.common.diag.RollingLog
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -101,12 +103,18 @@ object AppDiagnostics {
 			Log.println(priority(level), LOGCAT_TAG, line)
 		}
 
+		// Every line's timestamp is local time with no offset. Recording the zone
+		// once, at start, is what makes those timestamps comparable with a
+		// provider's UTC stamps or with a log from a device in another zone; it
+		// belongs on the first line of the file, which is what a reader opens.
+		val zone = ZoneId.systemDefault()
 		Diag.i(
 			"app",
 			"start ${version(app)} sdk=${Build.VERSION.SDK_INT} " +
 				"device=${Build.MANUFACTURER}/${Build.MODEL} " +
 				"abi=${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"} " +
-				"locale=${Locale.getDefault().toLanguageTag()} pid=${Process.myPid()}",
+				"locale=${Locale.getDefault().toLanguageTag()} pid=${Process.myPid()} " +
+				"zone=${zone.id} offset=${zone.rules.getOffset(Instant.now())}",
 		)
 		installCrashHandler()
 		installLifecycle(app)
