@@ -607,6 +607,11 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   a request or a cache prefix. The layouts are `novel` (prose page), `chat`
   (speech bubbles) and `screenplay` (a `名字：` line gets a speaker label, other
   lines are directions); the schema publishes exactly the implemented layouts.
+  Two more axes are named, not numeric: `ground` (`plain`/`canopy`/`room`, a
+  gradient between the palette's background and surface, so it cannot lower the
+  contrast floor) and `density` (`compact`/`balanced`/`airy`, block and message
+  gaps only -- never the type scale); `docs/proposals/rp-visual-range.md`
+  records why the lever is dimensions, not parameters.
   The optional status strip is scene data (`panel` field order + `panelValues`
   short text): the app paints it above the composer. When a strip exists, the
   model is told to end a reply with one `@@state field=value; ...` line; the app
@@ -619,7 +624,10 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   its floating back control, the chat menu and the system back gesture -- the
   stage is display configuration, never a trap. An unknown stored value falls
   back to the default page while `rp_validate` reports it; `SceneSettingsDialog`
-  must carry a stage it does not edit over, or saving the story deletes the page.
+  must carry a stage it does not edit over, or saving the story deletes the page,
+  and its appearance section previews the page through the same
+  `SceneTheme`/`RoleplayText` painter (`ScenePreviewCard`), so the user is not
+  approving a page they will not get.
   `SceneSkinTest`, `ScreenplayCueTest` and
   `RoleplayStageTest` pin the mapping and the contrast floor. The workshop's
   `rp_create_scene` accepts a `stage` in its `scene` argument and the proposal

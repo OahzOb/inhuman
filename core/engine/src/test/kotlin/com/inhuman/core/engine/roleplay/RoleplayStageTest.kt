@@ -68,6 +68,8 @@ class RoleplayStageTest {
 				ornament = "future-ornament",
 				accent = "future-accent",
 				typeface = "future-face",
+				ground = "future-ground",
+				density = "future-density",
 				kicker = "  The hall  ",
 				panel = listOf("time", "future-field", "time"),
 			),
@@ -79,6 +81,8 @@ class RoleplayStageTest {
 		assertEquals("rule", stage.ornament)
 		assertEquals("auto", stage.accent)
 		assertEquals("serif", stage.typeface)
+		assertEquals("plain", stage.ground)
+		assertEquals("balanced", stage.density)
 		assertEquals("The hall", stage.kicker)
 		assertEquals(listOf("time"), stage.panel)
 	}
@@ -99,14 +103,18 @@ class RoleplayStageTest {
 
 	@Test
 	fun `validate reports an unknown value without echoing it`() {
-		val issues = RoleplayStage.validate(SceneStage(mood = "secret-mood"))
+		val issues = RoleplayStage.validate(
+			SceneStage(mood = "secret-mood", ground = "secret-ground", density = "secret-density"),
+		)
 
 		val issue = issues.single { it.field == "stage.mood" }
 		assertFalse(issue.warning)
 		assertTrue(issue.message.contains("paper"))
+		assertTrue(issues.any { it.field == "stage.ground" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.density" && !it.warning })
 		assertFalse(
 			"the validator must not quote the authored value",
-			issues.joinToString { it.render() }.contains("secret-mood"),
+			issues.joinToString { it.render() }.contains("secret-"),
 		)
 	}
 
@@ -138,6 +146,12 @@ class RoleplayStageTest {
 		}
 		for (typeface in StageTypeface.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(typeface = typeface.id)).none { !it.warning })
+		}
+		for (ground in StageGround.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(ground = ground.id)).none { !it.warning })
+		}
+		for (density in StageDensity.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(density = density.id)).none { !it.warning })
 		}
 		for (field in StagePanelField.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(panel = listOf(field.id))).none { !it.warning })
@@ -214,6 +228,8 @@ class RoleplayStageTest {
 		val text = RoleplayStage.describe(
 			SceneStage(
 				mood = "ink",
+				ground = "canopy",
+				density = "compact",
 				kicker = "黄昏",
 				panel = listOf("time", "place"),
 				panelValues = mapOf("time" to "黄昏", "place" to "旧宅门廊"),
@@ -222,6 +238,8 @@ class RoleplayStageTest {
 		)
 
 		assertTrue(text.contains("ink / novel"))
+		assertTrue(text.contains("ground canopy"))
+		assertTrue(text.contains("density compact"))
 		assertTrue(text.contains("kicker 2/${RoleplayStageLimits.KICKER_MAX}"))
 		assertTrue(text.contains("panel time=黄昏, place=旧宅门廊"))
 		assertTrue(text.contains("immersive yes"))
@@ -282,6 +300,8 @@ class RoleplayStageTest {
 			addAll(StageOrnament.entries.map { it.id })
 			addAll(StageAccent.entries.map { it.id })
 			addAll(StageTypeface.entries.map { it.id })
+			addAll(StageGround.entries.map { it.id })
+			addAll(StageDensity.entries.map { it.id })
 			addAll(StagePanelField.entries.map { it.id })
 		}
 

@@ -36,15 +36,19 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
+import com.inhuman.core.design.Layout
 import com.inhuman.core.engine.roleplay.RoleplayStage
 import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.SceneState
 import com.inhuman.core.engine.roleplay.StageAccent
+import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePalette
@@ -71,6 +75,8 @@ internal data class SceneSkin(
     val dark: Boolean,
     val palette: StagePalette,
     val serif: Boolean,
+    val ground: StageGround,
+    val density: StageDensity,
     val ornament: StageOrnament,
     val kicker: String,
     val panel: List<StagePanelField>,
@@ -80,6 +86,18 @@ internal data class SceneSkin(
     val text: Color get() = Color(palette.text)
     val muted: Color get() = Color(palette.muted)
     val accent: Color get() = Color(palette.accent)
+
+    /**
+     * The gap between blocks inside one reply.
+     *
+     * Density is spacing, never the type scale: the sizes and line heights stay
+     * the app's, because they were chosen against the window matrix and the
+     * user's font scale.
+     */
+    val blockSpacing: Dp get() = density.blockSpacing()
+
+    /** The gap between messages on the page. */
+    val messageSpacing: Dp get() = density.messageSpacing()
 
     /**
      * The status strip's visible fields: the authored order, with only the
@@ -110,6 +128,8 @@ internal fun sceneSkin(stage: SceneStage?, dark: Boolean): SceneSkin? {
         dark = dark,
         palette = RoleplayStage.palette(mood, accent, dark),
         serif = StageTypeface.from(normalized.typeface) == StageTypeface.Serif,
+        ground = StageGround.from(normalized.ground),
+        density = StageDensity.from(normalized.density),
         ornament = StageOrnament.from(normalized.ornament),
         kicker = normalized.kicker,
         panel = normalized.panel.mapNotNull(StagePanelField::fromOrNull),
@@ -121,6 +141,43 @@ internal fun rememberSceneSkin(stage: SceneStage?): SceneSkin? {
     val dark = isSystemInDarkTheme()
     val resolved = remember(stage) { RoleplayStage.normalize(stage) } ?: return null
     return remember(resolved, dark) { sceneSkin(resolved, dark) }
+}
+
+/**
+ * Paints the page's ground behind the transcript or a preview.
+ *
+ * A ground only ever blends `background` into `surface`, the two colours
+ * `RoleplayStage.validate` measures text against. A blend between two readable
+ * grounds is still readable, so this axis cannot lower the contrast floor -- and
+ * it introduces no new colour, alpha or image.
+ */
+internal fun Modifier.sceneGround(skin: SceneSkin): Modifier = when (skin.ground) {
+    StageGround.Plain -> background(skin.background)
+    StageGround.Canopy -> background(
+        Brush.verticalGradient(0f to skin.surface, 0.55f to skin.background),
+    )
+    StageGround.Room -> background(
+        Brush.verticalGradient(
+            0f to skin.surface,
+            0.14f to skin.background,
+            0.86f to skin.background,
+            1f to skin.surface,
+        ),
+    )
+}
+
+/** One reply's inner rhythm; the painter reads this instead of its own constant. */
+internal fun StageDensity.blockSpacing(): Dp = when (this) {
+    StageDensity.Compact -> 3.dp
+    StageDensity.Balanced -> Layout.Space.InMessage
+    StageDensity.Airy -> 12.dp
+}
+
+/** The page's message-to-message rhythm. */
+internal fun StageDensity.messageSpacing(): Dp = when (this) {
+    StageDensity.Compact -> 6.dp
+    StageDensity.Balanced -> Layout.Space.BetweenMessages
+    StageDensity.Airy -> 20.dp
 }
 
 /**

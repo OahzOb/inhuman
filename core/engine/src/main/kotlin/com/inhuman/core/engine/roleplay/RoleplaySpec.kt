@@ -283,7 +283,7 @@ object RoleplaySpec {
 		)
 		appendLine(
 			"  - mood (one of ${StageMood.entries.joinToString(" | ") { it.id }}): the " +
-				"page's material and palette; every mood has a light and a dark version",
+				"page's palette; every mood has a light and a dark version",
 		)
 		StageMood.entries.forEach { mood ->
 			appendLine("      ${mood.id}: ${mood.bestFor}")
@@ -305,6 +305,14 @@ object RoleplaySpec {
 		appendLine(
 			"  - typeface (one of ${StageTypeface.entries.joinToString(" | ") { it.id }}): " +
 				"the reading face; serif is a bundled Chinese serif",
+		)
+		appendLine(
+			"  - ground (one of ${StageGround.entries.joinToString(" | ") { it.id }}): " +
+				"where the page's second tone sits behind the words; plain is an even page",
+		)
+		appendLine(
+			"  - density (one of ${StageDensity.entries.joinToString(" | ") { it.id }}): " +
+				"the page's reading rhythm; compact tightens the gaps, airy opens them",
 		)
 		appendLine(
 			"  - kicker (string, ≤ ${RoleplayStageLimits.KICKER_MAX} characters): the small " +

@@ -25,10 +25,10 @@ private const val STAGE_VERSION = 1
  * make the user the agent's sensor: every iteration costs a human look, and the
  * loop does not converge (`docs/08-port-philosophy.md` §1.8, "freedom ends where
  * the feedback ends"). So the vocabulary is closed and semantic -- a mood, a
- * presentation, an ornament -- and every combination here is known to be
- * readable. The perceptual decisions (type scale, spacing, contrast, motion,
- * interaction) stay in the app's presets, where they are guaranteed by
- * construction.
+ * presentation, an ornament, a ground, a density -- and every combination here
+ * is known to be readable. The perceptual values behind those names (the
+ * palettes, the spacing each density selects, the contrast floor) live in the
+ * app, where they are guaranteed by construction; the author only chooses one.
  *
  * ## Tolerance in one direction only
  *
@@ -54,6 +54,17 @@ data class SceneStage(
     val accent: String = "",
     /** One of [StageTypeface] ids; empty means the default. */
     val typeface: String = "",
+    /**
+     * One of [StageGround] ids; empty means the default.
+     *
+     * Where the palette's second tone sits behind the words. It paints a
+     * gradient between `background` and `surface` -- the two colours the
+     * contrast check already measures -- so it adds range without adding a
+     * readability risk.
+     */
+    val ground: String = "",
+    /** One of [StageDensity] ids; empty means the default. */
+    val density: String = "",
     /** The small line above the title, e.g. "第三场 · 内景 · 旧宅门廊 · 黄昏". */
     val kicker: String = "",
     /** One or more [StagePanelField] ids, in display order. */
@@ -74,7 +85,7 @@ data class SceneStage(
     val immersive: Boolean = false,
 )
 
-/** What the page is for: one mood, one palette pair, one material story. */
+/** What the page is for: one palette pair, named by a mood. */
 enum class StageMood(
     val id: String,
     /** One line of guidance for the author, published in `rp_format`. */
@@ -231,6 +242,64 @@ enum class StageTypeface(val id: String) {
 }
 
 /**
+ * Where the page's second tone sits behind the words.
+ *
+ * A ground is not a colour: the renderer blends the palette's `background` into
+ * its `surface`, and [RoleplayStage.validate] already proves text over both.
+ * Any blend between two readable grounds is readable, so this axis adds range
+ * without adding a contrast risk -- which is what lets an author who cannot see
+ * the page choose it.
+ */
+enum class StageGround(val id: String, val bestFor: String) {
+    /** The page is one even tone. */
+    Plain("plain", "an even page; nothing between the reader and the words"),
+
+    /** The second tone gathers at the top, like light over an opening. */
+    Canopy("canopy", "a wash from above; an opening, a title page, dawn"),
+
+    /** The second tone above and below, and the page reads as an interior. */
+    Room("room", "washes above and below; an interior, a letter, a room at night"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageGround? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageGround = fromOrNull(raw) ?: Plain
+    }
+}
+
+/**
+ * The page's reading rhythm.
+ *
+ * Only the gaps between blocks and between messages change; the type scale is
+ * the app's. The values are named paces, not numbers: "compact" is a choice an
+ * author can make from the story, "14dp" is one only a reader can judge.
+ */
+enum class StageDensity(val id: String, val bestFor: String) {
+    /** Short beats: the page reads faster. */
+    Compact("compact", "short beats, action, a chase; the page reads faster"),
+
+    /** The app's default rhythm. */
+    Balanced("balanced", "the default reading rhythm"),
+
+    /** Room around every block: a slow scene. */
+    Airy("airy", "slow scenes, silence, an elegy; the page leaves room"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageDensity? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageDensity = fromOrNull(raw) ?: Balanced
+    }
+}
+
+/**
  * One field of the optional status strip.
  *
  * The field ids are fixed; the labels and values are content the author may
@@ -295,7 +364,8 @@ object RoleplayStage {
         val stage = this ?: return false
         return stage.mood.isNotBlank() || stage.presentation.isNotBlank() ||
             stage.ornament.isNotBlank() || stage.accent.isNotBlank() ||
-            stage.typeface.isNotBlank() || stage.kicker.isNotBlank() ||
+            stage.typeface.isNotBlank() || stage.ground.isNotBlank() ||
+            stage.density.isNotBlank() || stage.kicker.isNotBlank() ||
             stage.panel.any { it.isNotBlank() } ||
             stage.panelValues.values.any { it.isNotBlank() } || stage.immersive
     }
@@ -330,6 +400,8 @@ object RoleplayStage {
             ornament = StageOrnament.from(raw.ornament).id,
             accent = StageAccent.from(raw.accent).id,
             typeface = StageTypeface.from(raw.typeface).id,
+            ground = StageGround.from(raw.ground).id,
+            density = StageDensity.from(raw.density).id,
             kicker = raw.kicker.trim(),
             panel = knownPanel,
             panelValues = knownValues.filterKeys { it in knownPanel },
@@ -385,6 +457,18 @@ object RoleplayStage {
             issues += RoleplayValidator.Issue(
                 "stage.typeface",
                 "unknown typeface; allowed: ${StageTypeface.entries.joinToString(", ") { it.id }}",
+            )
+        }
+        if (raw.ground.isNotBlank() && StageGround.fromOrNull(raw.ground) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.ground",
+                "unknown ground; allowed: ${StageGround.entries.joinToString(", ") { it.id }}",
+            )
+        }
+        if (raw.density.isNotBlank() && StageDensity.fromOrNull(raw.density) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.density",
+                "unknown density; allowed: ${StageDensity.entries.joinToString(", ") { it.id }}",
             )
         }
         val kicker = raw.kicker.trim()
@@ -446,7 +530,8 @@ object RoleplayStage {
      * The text an author gets back instead of a yes/no.
      *
      * It is how an agent checks a page it cannot see: which mood, which layout,
-     * and the measured contrast of the palette's text roles in both schemes.
+     * which ground and density, and the measured contrast of the palette's text
+     * roles in both schemes.
      */
     fun describe(raw: SceneStage?): String {
         val stage = normalize(raw) ?: return "stage: default (no stage set)"
@@ -460,6 +545,8 @@ object RoleplayStage {
             append("; typeface ").append(stage.typeface)
             append("; ornament ").append(stage.ornament)
             append("; accent ").append(stage.accent)
+            append("; ground ").append(stage.ground)
+            append("; density ").append(stage.density)
             append("; kicker ").append(stage.kicker.length).append('/')
             append(RoleplayStageLimits.KICKER_MAX)
             append("; panel ")

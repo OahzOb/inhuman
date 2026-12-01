@@ -934,6 +934,17 @@
 	<string name="scene_accent_rose">暗玫</string>
 	<string name="scene_typeface_serif">衬线</string>
 	<string name="scene_typeface_sans">无衬线</string>
+	<string name="scene_stage_ground">底色</string>
+	<string name="scene_ground_plain">平铺</string>
+	<string name="scene_ground_canopy">上光</string>
+	<string name="scene_ground_room">围合</string>
+	<string name="scene_stage_density">疏密</string>
+	<string name="scene_density_compact">紧凑</string>
+	<string name="scene_density_balanced">均衡</string>
+	<string name="scene_density_airy">疏朗</string>
+	<string name="scene_stage_preview">预览</string>
+	<string name="scene_preview_untitled">未命名场景</string>
+	<string name="scene_preview_sample">雨落在檐上。\n\n---\n\n「你终于来了。」\n\n*她把灯放到桌上。*</string>
 	<string name="scene_reload_persona">重新读取角色卡与助手提示词</string>
 	<string name="scene_reload_persona_note">这个场景冻结了开始时的角色卡与助手提示词；之后编辑助手不会改变它，这里可以显式再读一次（下一次请求生效）。</string>
 	<string name="chat_error_roleplay_persona_reload">无法重新读取角色扮演设定：%1$s</string>

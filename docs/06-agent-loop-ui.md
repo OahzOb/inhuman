@@ -656,7 +656,11 @@ a scene break uses the stage's ornament, and the streaming tail gets a caret.
 same dialogue paragraph becomes a bubble on the page's surface with an accent
 hairline and narration becomes small asides, or `screenplay`, where a line that
 starts with `名字：` becomes a speaker label over its line and every other line is
-an indented stage direction. The scene header (kicker + character name +
+an indented stage direction. Two more axes were added on 2026-12-01
+(`docs/proposals/rp-visual-range.md`): `stage.ground` is a gradient between the
+palette's `background` and `surface` (`plain`, `canopy`, `room`), so it cannot
+lower the contrast floor; `stage.density` (`compact`, `balanced`, `airy`) changes
+only the gaps between blocks and between messages, never the type scale. The scene header (kicker + character name +
 premise) is an app-data row above the transcript, and a staged reply drops its
 per-message eyebrow because the one speaker is already named once. The page is
 capped at `ReadableMeasure` (640dp) and centred, and the composer is capped to
@@ -680,14 +684,20 @@ into a page.
 The stage is display configuration: `RoleplayPrompt.renderScene` never renders
 it, so changing a page cannot change a request or a cache prefix.
 `SceneSettingsDialog` edits the page's vocabulary (mood, layout, ornament,
-accent, typeface), the kicker, the status strip's four values and the window
-mode; every row has a default, so a scene with no stage keeps none, and fields
-the dialog does not edit are carried over, so saving the story text cannot delete
-a page designed elsewhere. Colours are contrast-checked in the engine
+accent, typeface, ground, density), the kicker, the status strip's four values and
+the window mode; every row has a default, so a scene with no stage keeps none, and
+fields the dialog does not edit are carried over, so saving the story text cannot
+delete a page designed elsewhere. The appearance section renders a live
+`ScenePreviewCard` through the same `SceneTheme` / `RoleplayText` painter the
+conversation uses, so a chip change is visible before saving and the preview
+cannot promise a page the scene would not draw. Colours are contrast-checked in the engine
 (`RoleplayStage.validate`), and an unknown stored value falls back to the default
 page instead of failing the scene. The serif face is a bundled Noto Serif SC
 subset. Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and
-dark; `RoleplayStageTest` / `SceneSkinTest` pin the vocabulary, the contrast
+dark; the 2026-12-01 `ground`/`density` axes and the live preview were verified
+on 393x851 (1080x2340 @440), the same phone at 1.5x font, and 1280x800, light
+and dark;
+`RoleplayStageTest` / `SceneSkinTest` pin the vocabulary, the contrast
 floor and the light/dark selection.
 
 On the workshop side the page is designed by the agent: `rp_create_scene` takes

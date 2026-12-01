@@ -3,6 +3,8 @@ package com.inhuman.ui.chat
 import com.inhuman.core.engine.roleplay.RoleplayStage
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
+import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
@@ -83,6 +85,38 @@ class SceneSkinTest {
 		)!!
 
 		assertEquals(listOf(StagePanelField.Time to "黄昏"), skin.panelEntries)
+	}
+
+	@Test
+	fun `ground and density are resolved and an unknown value falls back`() {
+		val skin = sceneSkin(
+			SceneStage(mood = "night", ground = "room", density = "airy"),
+			dark = true,
+		)!!
+
+		assertEquals(StageGround.Room, skin.ground)
+		assertEquals(StageDensity.Airy, skin.density)
+		// Density is spacing only: the page's gaps order compact < balanced < airy,
+		// and the message gap stays wider than the block gap in every case.
+		assertTrue(skin.messageSpacing > skin.blockSpacing)
+		assertTrue(
+			sceneSkin(SceneStage(density = "compact"), dark = false)!!.blockSpacing <
+				sceneSkin(SceneStage(density = "balanced"), dark = false)!!.blockSpacing,
+		)
+		assertTrue(
+			sceneSkin(SceneStage(density = "balanced"), dark = false)!!.blockSpacing <
+				sceneSkin(SceneStage(density = "airy"), dark = false)!!.blockSpacing,
+		)
+
+		val fallback = sceneSkin(
+			SceneStage(mood = "night", ground = "future-ground", density = "future-density"),
+			dark = false,
+		)!!
+		assertEquals(StageGround.Plain, fallback.ground)
+		assertEquals(StageDensity.Balanced, fallback.density)
+		// The canonical stored form, so this release does not write a newer value back.
+		assertEquals("plain", fallback.stage.ground)
+		assertEquals("balanced", fallback.stage.density)
 	}
 
 	@Test

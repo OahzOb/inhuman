@@ -4,7 +4,8 @@
 > 「agent 的自由以有效反馈为界」已作为原则记录到 `docs/08-port-philosophy.md` §1.8、
 > `docs/13-product.md` #13 和 `AGENTS.md`。P0–P2 已实现（引擎层 + 三个版式 + serif 子集 +
 > 外观编辑器 + 面板 + 沉浸模式 + 工坊提案与预览卡），见 §0.1；自由皮肤、背景图与
-> 更多动效未做。**
+> 更多动效未做。2026-12-01 追加两个语义轴（`ground`、`density`）与场景设定的
+> 实时预览，见 [rp-visual-range.md](rp-visual-range.md)。**
 >
 > 本文回答一个问题：能不能让工坊里的 agent 在写角色卡、场景资料之外，**设计这段对话
 > 的页面**——换一套完全不同于 app 本身的视觉语言——而不把用户变成 agent 的传感器？
@@ -229,6 +230,18 @@ P0 先实现 `novel`；`chat` 与 `screenplay` 是第二、第三个版式，现
 - 标题：沿用场景 title / 角色名；
 - 开场：沿用 greeting 或 scene 的 premise；
 - 面板标签（P2）：字段 id 固定，标签由 agent 写（「时辰」「地点」「心境」）。
+
+### 3.7 底色（ground，2026-12-01）
+
+`plain`（平铺）/ `canopy`（第二底色从上方落下）/ `room`（上下各有，页面像被包住）。
+只由 `background` 与 `surface` 之间的渐变构成：两者都被对比度校验覆盖，渐变只取
+中间值，所以**不引入新的色值，也不改变对比度下限**。见
+[rp-visual-range.md](rp-visual-range.md) §3.1。
+
+### 3.8 疏密（density，2026-12-01）
+
+`compact` / `balanced` / `airy`。只改块与消息之间的间距，不改字号、行高与型阶；
+数值在 App 层，引擎只有名字。见 [rp-visual-range.md](rp-visual-range.md) §3.2。
 
 ---
 

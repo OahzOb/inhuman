@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.inhuman.core.design.Layout
 import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePresentation
 
@@ -440,7 +441,7 @@ private fun NovelRoleplayText(
 
 	Column(
 		modifier = modifier.fillMaxWidth(),
-		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
+		verticalArrangement = Arrangement.spacedBy(StageDensity.from(stage.density).blockSpacing()),
 	) {
 		blocks.forEachIndexed { index, block ->
 			val streamingTail = isStreaming && index == blocks.lastIndex
@@ -520,7 +521,7 @@ private fun ChatRoleplayText(
 
 	Column(
 		modifier = modifier.fillMaxWidth(),
-		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
+		verticalArrangement = Arrangement.spacedBy(StageDensity.from(stage.density).blockSpacing()),
 	) {
 		blocks.forEachIndexed { index, block ->
 			val streamingTail = isStreaming && index == blocks.lastIndex
@@ -599,7 +600,7 @@ private fun ScreenplayRoleplayText(
 
 	Column(
 		modifier = modifier.fillMaxWidth(),
-		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
+		verticalArrangement = Arrangement.spacedBy(StageDensity.from(stage.density).blockSpacing()),
 	) {
 		blocks.forEachIndexed { index, block ->
 			val streamingTail = isStreaming && index == blocks.lastIndex

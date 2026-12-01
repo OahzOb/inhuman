@@ -5,6 +5,8 @@ import com.inhuman.core.engine.roleplay.RoleplayOpeningLimits
 import com.inhuman.core.engine.roleplay.RoleplayStateLimits
 import com.inhuman.core.engine.roleplay.RoleplayStageLimits
 import com.inhuman.core.engine.roleplay.StageAccent
+import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
@@ -132,6 +134,18 @@ internal object RoleplayToolSchema {
 					"type" to "string",
 					"enum" to StageTypeface.entries.map { it.id },
 					"description" to "Reading face: serif (bundled Chinese serif) or sans.",
+				),
+				"ground" to mapOf(
+					"type" to "string",
+					"enum" to StageGround.entries.map { it.id },
+					"description" to "Where the page's second tone sits behind the words. " +
+						StageGround.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"density" to mapOf(
+					"type" to "string",
+					"enum" to StageDensity.entries.map { it.id },
+					"description" to "The page's reading rhythm. " +
+						StageDensity.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
 				),
 				"kicker" to mapOf(
 					"type" to "string",

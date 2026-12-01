@@ -2291,10 +2291,10 @@ order, the permanent-workspace rule and the startup sweep all still apply.
 
 ### A38. A scene's stage is display configuration, and the page is not the window
 
-`conversations.sceneJson` may carry a `stage` (mood, ornament, accent, typeface,
-kicker, panel); `RoleplayStage` owns the vocabulary, the palettes and the contrast
-floor. Four rules keep it from becoming a second source of truth, and each is a
-failure the code now prevents:
+`conversations.sceneJson` may carry a `stage` (mood, ground, density, ornament,
+accent, typeface, kicker, panel); `RoleplayStage` owns the vocabulary, the
+palettes and the contrast floor. These rules keep it from becoming a second
+source of truth, and each is a failure the code now prevents:
 
 - **It never reaches the model.** `RoleplayPrompt.renderScene` renders the story
   fields only; a page change therefore cannot change a request or its cache
@@ -2305,10 +2305,19 @@ failure the code now prevents:
   `rp_validate` reports the unknown value for the author. Reading must never make
   a scene unopenable; authoring must never silently accept a typo.
 - **Saving the story must not delete the page.** `SceneSettingsDialog` edits the
-  story text, the whole page vocabulary (mood, layout, ornament, accent,
-  typeface, kicker), the status strip's values and the window mode; it carries
-  every stage field it does not show over. Without that, opening the dialog and
-  saving would silently drop a page designed elsewhere.
+  story text, the whole page vocabulary (mood, ground, density, layout, ornament,
+  accent, typeface, kicker), the status strip's values and the window mode; it
+  carries every stage field it does not show over. Without that, opening the dialog
+  and saving would silently drop a page designed elsewhere.
+- **A ground cannot lower the contrast floor.** `stage.ground` blends only the
+  palette's `background` and `surface` -- the two colours `RoleplayStage.validate`
+  measures text against -- with no alpha, no image and no third colour. A blend
+  between two readable grounds is readable; a scrim or a new colour would break
+  that proof, so do not add one without extending the validation.
+- **The dialog previews the page with the painter it will use.** `ScenePreviewCard`
+  renders through `SceneTheme` / `RoleplayText` / `ScenePanelStrip`, and the
+  proposal preview page paints the greeting with the same painter. If a preview
+  ever grows its own layout, the user is approving a page they will not get.
 - **The override is scoped to the transcript and composer.** `SceneTheme` wraps
   those two subtrees only: the app bar, menus and dialogs keep the workbench
   scheme. A staged reply also drops its per-message eyebrow, because the scene
@@ -2333,9 +2342,13 @@ failure the code now prevents:
   the feature into a trap. The stage remains display configuration: the system
   status bar and the composer behave as they do on any page.
 
-Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and dark.
+Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and dark; the
+2026-12-01 `ground`/`density` axes and the dialog preview were verified on
+393x851 (1080x2340 @440), the same phone at 1.5x font, and 1280x800, light and
+dark.
 `RoleplayStageTest` pins the vocabulary, the contrast floor and the tolerant
-normalisation; `SceneSkinTest` pins the scheme selection and the accent override.
+normalisation; `SceneSkinTest` pins the scheme selection, the accent override,
+the ground/density mapping and the spacing order.
 
 ### A39. Leaving a conversation is one press, and the home's two authoring rows are doors
 

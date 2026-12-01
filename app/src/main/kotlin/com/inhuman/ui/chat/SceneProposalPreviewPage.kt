@@ -235,7 +235,13 @@ private fun ScenePagePreview(
 			modifier = Modifier
 				.fillMaxWidth()
 				.clip(RoundedCornerShape(8.dp))
-				.background(MaterialTheme.colorScheme.background)
+				.then(
+					if (skin != null) {
+						Modifier.sceneGround(skin)
+					} else {
+						Modifier.background(MaterialTheme.colorScheme.background)
+					},
+				)
 				.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
 				.padding(horizontal = 16.dp, vertical = 14.dp),
 			verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -258,15 +264,9 @@ private fun ScenePagePreview(
 				)
 			}
 			if (greeting.isNotBlank()) {
-				HorizontalDivider(
-					color = MaterialTheme.colorScheme.outlineVariant,
-					modifier = Modifier.padding(vertical = 4.dp),
-				)
-				Text(
-					text = greeting,
-					style = MaterialTheme.typography.bodyLarge,
-					color = MaterialTheme.colorScheme.onSurface,
-				)
+				// The same painter the conversation uses, so the preview cannot
+				// promise a layout the created scene would not draw.
+				RoleplayText(text = greeting, isStreaming = false, stage = skin?.stage)
 			}
 			if (state != null && !hud.isEmpty) {
 				// The same HUD the conversation page paints, so a proposed scene

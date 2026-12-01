@@ -169,6 +169,8 @@ import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.RoleplayStageLimits
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
+import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
@@ -1851,14 +1853,10 @@ fun ChatScreen(
 					// The page's background belongs to the transcript, not the
 					// window: the app bar above and the dialogs outside keep the
 					// workbench scheme. That split is what makes this a stage
-					// inside the tool rather than a global theme.
-					.then(
-						if (sceneSkin != null) {
-							Modifier.background(sceneSkin.background)
-						} else {
-							Modifier
-						},
-					),
+					// inside the tool rather than a global theme. The ground is a
+					// blend of the two colours the contrast check measures, so it
+					// cannot lower the floor.
+					.then(if (sceneSkin != null) Modifier.sceneGround(sceneSkin) else Modifier),
 				contentAlignment = Alignment.TopCenter,
 			) {
 				if (messages.isEmpty() && sceneSkin == null) {
@@ -1881,7 +1879,9 @@ fun ChatScreen(
 						top = if (immersivePage) 56.dp else 12.dp,
 						bottom = 12.dp,
 					),
-					verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenMessages),
+					verticalArrangement = Arrangement.spacedBy(
+						sceneSkin?.messageSpacing ?: Layout.Space.BetweenMessages,
+					),
 				) {
 					// The page's opening block. App data, not a reply: the kicker
 					// and the name cannot be spoofed by a message.
@@ -3266,6 +3266,7 @@ fun ChatScreen(
 	if (showSceneDialog) {
 		SceneSettingsDialog(
 			initial = roleplayScene,
+			name = roleplayName.ifBlank { displayTitle },
 			streaming = isStreaming,
 			reloadEnabled = roleplayReloadable,
 			onSave = { scene ->
@@ -8299,6 +8300,8 @@ private fun ConversationToolsDialog(
 @Composable
 private fun SceneSettingsDialog(
 	initial: RoleplayScene?,
+	/** The page's identity in the header preview: the frozen character name. */
+	name: String,
 	streaming: Boolean,
 	/** False when the live assistant has no card this scene could reload from. */
 	reloadEnabled: Boolean,
@@ -8321,6 +8324,8 @@ private fun SceneSettingsDialog(
 	var ornament by remember(initial) { mutableStateOf(base.stage?.ornament.orEmpty()) }
 	var accent by remember(initial) { mutableStateOf(base.stage?.accent.orEmpty()) }
 	var typeface by remember(initial) { mutableStateOf(base.stage?.typeface.orEmpty()) }
+	var ground by remember(initial) { mutableStateOf(base.stage?.ground.orEmpty()) }
+	var density by remember(initial) { mutableStateOf(base.stage?.density.orEmpty()) }
 	var kicker by remember(initial) { mutableStateOf(base.stage?.kicker.orEmpty()) }
 	var immersive by remember(initial) { mutableStateOf(base.stage?.immersive == true) }
 	var panelValues by remember(initial) { mutableStateOf(base.stage?.panelValues.orEmpty()) }
@@ -8330,25 +8335,31 @@ private fun SceneSettingsDialog(
 	val panel = StagePanelField.entries.mapNotNull { field ->
 		panelValues[field.id]?.trim()?.takeIf { it.isNotEmpty() }?.let { field to it }
 	}
+	// The draft is normalized once and used by both the preview and the save:
+	// the page the user approves is the page that gets stored, including the
+	// "no stage" case (every field blank normalizes to null).
+	val draftStage = RoleplayStage.normalize(
+		(base.stage ?: SceneStage()).copy(
+			mood = mood,
+			presentation = presentation,
+			ornament = ornament,
+			accent = accent,
+			typeface = typeface,
+			ground = ground,
+			density = density,
+			kicker = kicker.trim(),
+			panel = panel.map { it.first.id },
+			panelValues = panel.associate { it.first.id to it.second },
+			immersive = immersive,
+		),
+	)
 	val scene = RoleplayScene(
 		world = world,
 		premise = premise,
 		userPersona = userPersona,
 		format = format,
 		notes = notes,
-		stage = RoleplayStage.normalize(
-			(base.stage ?: SceneStage()).copy(
-				mood = mood,
-				presentation = presentation,
-				ornament = ornament,
-				accent = accent,
-				typeface = typeface,
-				kicker = kicker.trim(),
-				panel = panel.map { it.first.id },
-				panelValues = panel.associate { it.first.id to it.second },
-				immersive = immersive,
-			),
-		),
+		stage = draftStage,
 		// Story text and appearance are edited here; the status document belongs
 		// to the status pass and the status page, so it is carried over untouched.
 		state = base.state,
@@ -8404,10 +8415,10 @@ private fun SceneSettingsDialog(
 			value = notes,
 			hint = stringResource(R.string.scene_notes_hint),
 		) { notes = it }
-		// Appearance: the smallest useful slice of the stage vocabulary. The
-		// mood chooses the page's whole material story; the kicker is the only
-		// page copy this dialog owns. Ornament, accent and typeface stay as the
-		// mood authored them until their own editor exists.
+		// Appearance: the page's whole vocabulary, each choice named and
+		// app-authored. The preview above the chips is the same painter the
+		// conversation uses, so changing a chip shows the real page -- the user
+		// has eyes, and the point of the editor is to use them.
 		Hairline()
 		Text(
 			text = stringResource(R.string.scene_stage_title),
@@ -8417,6 +8428,18 @@ private fun SceneSettingsDialog(
 			text = stringResource(R.string.scene_stage_hint),
 			style = MaterialTheme.typography.bodySmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Text(
+			text = stringResource(R.string.scene_stage_preview),
+			style = MaterialTheme.typography.labelMedium,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		ScenePreviewCard(
+			stage = draftStage,
+			name = name.ifBlank { stringResource(R.string.scene_preview_untitled) },
+			premise = premise,
+			body = stringResource(R.string.scene_preview_sample),
+			panelEntries = panel,
 		)
 		FlowRowCompat {
 			FilterChip(
@@ -8489,6 +8512,34 @@ private fun SceneSettingsDialog(
 					selected = typeface == entry.id,
 					onClick = { typeface = entry.id },
 					label = { Text(typefaceName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_ground)) {
+			FilterChip(
+				selected = ground.isBlank(),
+				onClick = { ground = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageGround.entries.forEach { entry ->
+				FilterChip(
+					selected = ground == entry.id,
+					onClick = { ground = entry.id },
+					label = { Text(groundName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_density)) {
+			FilterChip(
+				selected = density.isBlank(),
+				onClick = { density = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageDensity.entries.forEach { entry ->
+				FilterChip(
+					selected = density == entry.id,
+					onClick = { density = entry.id },
+					label = { Text(densityName(entry)) },
 				)
 			}
 		}
@@ -8669,6 +8720,26 @@ private fun typefaceName(typeface: StageTypeface): String = stringResource(
 	when (typeface) {
 		StageTypeface.Sans -> R.string.scene_typeface_sans
 		StageTypeface.Serif -> R.string.scene_typeface_serif
+	},
+)
+
+/** The localized name of a page ground. Exhaustive so a new one is a compile error. */
+@Composable
+private fun groundName(ground: StageGround): String = stringResource(
+	when (ground) {
+		StageGround.Plain -> R.string.scene_ground_plain
+		StageGround.Canopy -> R.string.scene_ground_canopy
+		StageGround.Room -> R.string.scene_ground_room
+	},
+)
+
+/** The localized name of a page density. */
+@Composable
+private fun densityName(density: StageDensity): String = stringResource(
+	when (density) {
+		StageDensity.Compact -> R.string.scene_density_compact
+		StageDensity.Balanced -> R.string.scene_density_balanced
+		StageDensity.Airy -> R.string.scene_density_airy
 	},
 )
 
