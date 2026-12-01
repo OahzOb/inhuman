@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -653,9 +652,11 @@ private fun failureString(reason: FailureReason): Int = when (reason) {
 /**
  * The export dialog opened from the card editor.
  *
- * The card is already captured in [CardExportDraft]; this dialog only chooses a
- * destination and shows the result. The failure text is shown in place, so a
- * retry does not need the user to reopen the editor.
+ * The card is already captured in [CardExportDraft]; this dialog only chooses
+ * the folder name and shows the result. The destination is the workshop, which
+ * is not a choice: RP material has one home, so the export asks for the one
+ * thing it still needs. The failure text is shown in place, so a retry does not
+ * need the user to reopen the editor.
  */
 @Composable
 internal fun CardExportDialog(
@@ -669,7 +670,7 @@ internal fun CardExportDialog(
 		title = stringResource(R.string.roleplay_export_title),
 		confirmLabel = stringResource(R.string.roleplay_export_confirm),
 		onConfirm = onExport,
-		confirmEnabled = draft.workspaces.isNotEmpty() &&
+		confirmEnabled = draft.workshopId != null &&
 			!draft.busy &&
 			draft.savedPath == null,
 		dismissLabel = stringResource(R.string.common_done),
@@ -680,43 +681,14 @@ internal fun CardExportDialog(
 			style = MaterialTheme.typography.bodySmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
-		if (draft.workspaces.isEmpty()) {
-			Text(
-				text = stringResource(R.string.roleplay_export_no_workspaces),
-				style = MaterialTheme.typography.bodyMedium,
-				color = MaterialTheme.colorScheme.error,
-			)
-		} else {
-			Text(
-				text = stringResource(R.string.roleplay_export_workspace),
-				style = MaterialTheme.typography.labelLarge,
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-			)
-			draft.workspaces.forEach { workspace ->
-				FilterChip(
-					selected = workspace.id == draft.selectedWorkspaceId,
-					onClick = {
-						onChange { it.copy(selectedWorkspaceId = workspace.id, error = null) }
-					},
-					modifier = Modifier.fillMaxWidth(),
-					label = {
-						Text(
-							text = workspace.name,
-							maxLines = 1,
-							overflow = TextOverflow.Ellipsis,
-						)
-					},
-				)
-			}
-			OutlinedTextField(
-				value = draft.folderName,
-				onValueChange = { value -> onChange { it.copy(folderName = value, error = null) } },
-				label = { Text(stringResource(R.string.roleplay_export_folder)) },
-				singleLine = true,
-				supportingText = { Text(stringResource(R.string.roleplay_export_hint)) },
-				modifier = Modifier.fillMaxWidth(),
-			)
-		}
+		OutlinedTextField(
+			value = draft.folderName,
+			onValueChange = { value -> onChange { it.copy(folderName = value, error = null) } },
+			label = { Text(stringResource(R.string.roleplay_export_folder)) },
+			singleLine = true,
+			supportingText = { Text(stringResource(R.string.roleplay_export_hint)) },
+			modifier = Modifier.fillMaxWidth(),
+		)
 		draft.savedPath?.let { path ->
 			Text(
 				text = stringResource(R.string.roleplay_export_done, path),

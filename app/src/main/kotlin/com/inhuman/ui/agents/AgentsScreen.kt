@@ -144,6 +144,10 @@ fun AgentsScreen(
 	onPendingConsumed: () -> Unit = {},
 ) {
 	val state by viewModel.state.collectAsStateWithLifecycle()
+	// The name a card export would give the workshop if it has to be created.
+	// Read here rather than in the view model, whose context follows the system
+	// locale instead of the UI's.
+	val workshopName = stringResource(R.string.workshop_name)
 	var pendingDelete by remember { mutableStateOf<AgentEntity?>(null) }
 	LaunchedEffect(Unit) { viewModel.refreshGlobalSwitches() }
 	LaunchedEffect(pendingDraft) {
@@ -296,7 +300,7 @@ fun AgentsScreen(
 			onDeletePrompt = viewModel::deletePrompt,
 			onSave = viewModel::save,
 			onDismiss = viewModel::closeEditor,
-			onExportCard = viewModel::openCardExport,
+			onExportCard = { card -> viewModel.openCardExport(card, workshopName) },
 			onOpenSettings = onOpenSettings,
 			error = state.error,
 			onClearError = viewModel::clearError,

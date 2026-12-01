@@ -151,6 +151,10 @@ fun ConversationsScreen(
 	val workshopName = state.permanentWorkspaces
 		.firstOrNull { it.kind == com.inhuman.core.data.db.WorkspaceKinds.WORKSHOP }
 		?.name
+	// The name a new scene's picker would use if it has to create the workshop.
+	// Read here rather than in the view model, whose context follows the system
+	// locale instead of the UI's.
+	val workshopDisplayName = workshopName ?: stringResource(R.string.workshop_name)
 	var pendingDelete by remember { mutableStateOf<ConversationEntity?>(null) }
 	// Rename from the list: the chat menu had it, the list did not, so
 	// changing a title meant loading the whole transcript.
@@ -320,7 +324,7 @@ fun ConversationsScreen(
 							scenesOnly = scenesOnly,
 							sceneCount = sceneCount,
 							onSceneFilterChange = { scenesOnly = it },
-							onNewScene = { viewModel.openSceneDialog() },
+							onNewScene = { viewModel.openScenePicker(workshopDisplayName) },
 							onNewWorkshopConversation = onNewWorkshopConversation,
 							backupReminder = backupReminder,
 							onOpenBackup = onOpenBackup,
@@ -364,7 +368,7 @@ fun ConversationsScreen(
 					scenesOnly = scenesOnly,
 					sceneCount = sceneCount,
 					onSceneFilterChange = { scenesOnly = it },
-					onNewScene = { viewModel.openSceneDialog() },
+					onNewScene = { viewModel.openScenePicker(workshopDisplayName) },
 					onNewWorkshopConversation = onNewWorkshopConversation,
 					backupReminder = backupReminder,
 					onOpenBackup = onOpenBackup,
@@ -391,7 +395,7 @@ fun ConversationsScreen(
 			},
 			onNewScene = {
 				showCreateSheet = false
-				viewModel.openSceneDialog()
+				viewModel.openScenePicker(workshopDisplayName)
 			},
 			onDismiss = { showCreateSheet = false },
 			// The sheet's two conversation entries are different questions. "New
@@ -670,24 +674,27 @@ fun ConversationsScreen(
 		)
 	}
 
-	// The new role-play scene form.
+	// The new role-play scene card wall.
 	//
 	// Start creates the conversation and hands back its id through the same
 	// `onCreated` callback the ordinary creation path uses, so a scene opens
 	// through the one existing navigation path rather than a second one. The
-	// dialog is driven entirely by the view model's draft: that is what lets a
-	// failed create stay on screen with the text intact.
-	state.sceneDialog?.let { draft ->
-		NewSceneDialog(
-			draft = draft,
-			onDraftChange = viewModel::updateScene,
-			onStart = { viewModel.startScene(onOpenConversation) },
+	// wall is driven entirely by the view model's picker state: that is what
+	// lets a failed create stay on screen with the choice intact.
+	state.scenePicker?.let { picker ->
+		NewSceneGallery(
+			state = picker,
+			onSelect = viewModel::selectSceneCard,
+			onBack = viewModel::clearSceneSelection,
 			onDismiss = viewModel::cancelScene,
-			onSourceChange = viewModel::setSceneSource,
-			onSelectWorkspace = viewModel::selectSceneWorkspace,
-			onEnterFolder = viewModel::enterSceneFolder,
-			onFolderUp = viewModel::sceneFolderUp,
-			onUseFolder = viewModel::useSceneFolder,
+			onChange = viewModel::updateScenePicker,
+			onModelAssistant = viewModel::setSceneModelAssistant,
+			onStart = { viewModel.startScene(onOpenConversation) },
+			onOpenImporter = viewModel::openSceneImporter,
+			onCloseImporter = viewModel::closeSceneImporter,
+			onImport = viewModel::importSceneStory,
+			onLayout = viewModel::setScenePickerLayout,
+			onStackPage = viewModel::setSceneStackIndex,
 		)
 	}
 }

@@ -328,8 +328,9 @@ tablet: centred 620dp page
 ### 6.3 已有场景与文件夹故事
 
 - 已有场景：用户在场景编辑器的「外观」里改（用户有眼睛），agent 不参与；
-- 文件夹故事：`rp/<故事>/scene.json` 可带 `stage`，`NewSceneDialog` 用同一个
-  `RoleplayCodec`/`RoleplayValidator` 读取——对话框、校验器和工具三方不会各说各话；
+- 故事资料：`rp/<故事>/scene.json` 可带 `stage`，新的场景卡片墙（`SceneGallery.kt`/
+  `ScenePicker.kt`）用同一个 `RoleplayCodec`/`RoleplayValidator` 读取——卡片墙、校验器和
+  工具三方不会各说各话；
 - `rp_format` 的格式文本同步加入 stage（`RoleplaySpecTest` 会 pin 住）。
 
 ### 6.4 用户操作不变

@@ -1547,29 +1547,89 @@ seven prose fields plus optional temperature / top-p / reply-token limits. A car
 alone is enough to save an assistant — the card is the character, the system
 prompt is supplementary. The home screen's Create sheet has **New role-play
 scene**, and the home list's persistent **Scenes** row is the direct door: its
-trailing **New** opens the same `NewSceneDialog` in one tap, and tapping the row
-filters the conversation list to scenes (the row states the count and the filter
-can be cleared inline). Scene rows carry a scene badge. The dialog offers two
-sources:
+trailing **New** opens the new-scene card wall (`NewSceneGallery` in
+`SceneGallery.kt`) in one tap, and tapping the row filters the conversation list
+to scenes (the row states the count and the filter can be cleared inline). Scene
+rows carry a scene badge. The picker is **cards → detail → start**, and the card
+list has two presentations switched from a header icon: the **wall** of tiles
+described below, and a **card stack** — one large card at a time, swiped
+left/right with a `HorizontalPager` and tapped for the detail, with two still
+hairline cards behind it as the stack's depth and a `3 / 5 · source` counter
+plus previous/next arrows below. The big card adds the story's premise and the
+character's greeting so a character can be read before the detail opens. Both
+share the same list, selection, loading/empty states and import door; the choice
+is remembered for the session in the view model (`ScenePickerLayout`), and the
+stack position lives in `ScenePickerState.stackIndex` so returning from a detail
+lands on the same card (`deckStartIndex` clamps it when an import adds cards).
+Two sections
+share it: **assistant cards** (assistants whose `rpJson` decodes, in the
+assistant list's order) and **workshop stories** (the engine scan of the
+workshop's `rp/` folder, by folder name); a section header carries its count and
+an empty section is omitted. A card shows its source, its name (at most two
+lines) and a two-line blurb, and a story card with a `stage.accent` gets a 6dp
+colour dot. `ScenePicker.kt` holds the state and the pure rules (`SceneCard` as
+Assistant/Story/Broken, `ScenePickerState`, `SceneImportCandidate`, `scene()`,
+`canStart`, the name and model fallbacks, the limit errors). Tapping a card
+opens the **detail**:
 
-- **Assistant card** (the original flow): the list holds only assistants whose
-  card decodes; the five scene fields are typed here; the title is the
-  assistant's name. The same dialog is not edited after creation; the chat
-  menu's **Scene settings** (`SceneSettingsDialog`) is, and it writes
-  `conversations.sceneJson` through `ChatViewModel.setScene` without bumping
-  `updatedAt` or touching the transcript.
-- **Workspace files** (`SceneSource.Materials`): the character is
-  `rp/<story>/card.json` in a **permanent** workspace, with an optional
-  `scene.json` beside it. The dialog browses folders (`RoleplayStoryLoader`)
-  and validates the chosen folder with the same `RoleplayValidator` the
-  `rp_validate` tool uses, so a folder the assistant checked with the tool is
-  accepted here and a refusal prints the same field-level reason. An assistant
-  is still chosen, because the model/provider/tool ceiling is copied onto the
-  conversation from one; its name is the fallback when the card has none. The
-  conversation **keeps that permanent workspace**, so giving it file tools later
-  reaches the same story tree; its tools start as the explicit empty list. The
-  scene file is a creation template only: after creation the conversation owns
-  its scene copy, and **Scene settings** edits do not write back to the file.
+- **Page preview** — a story with a `stage` renders the real header with
+  `SceneTheme`/`SceneHeader` (kicker, name, premise); an assistant card gets a
+  neutral page. Below it: the greeting, and a story's `SceneStateHud` when it
+  has a status document.
+- **Card** — description, personality and voice, default scenario, example
+  dialogue, boundaries and author note. An unset field shows "(not set)"
+  instead of being omitted, and the greeting is not repeated in the list.
+- **Story extras** — the `rp/<story>` path, status-document counts, the
+  opening-question count and the file warnings that do not block a start.
+- **Story settings** — an optional section folded by default: world, premise,
+  you play, narration format and notes. A story card prefills it from the
+  story's `scene.json`; an assistant card leaves it empty. Editing happens on
+  expansion, and a length-limit error auto-opens the section so the message
+  sits beside the field.
+- **Model** — an assistant card scene uses that assistant and shows no picker;
+  a story card scene defaults to the default assistant's provider/model and can
+  pick another assistant in a dialog (the character text does not change).
+- **Bottom bar** — the create error and **Start scene**. A broken story folder
+  is a "needs fixing" card that cannot start.
+
+On a phone the detail replaces the wall and the title bar's back arrow returns
+to it; on a wide window (`usesTwoPane`) the wall stays left and the detail sits
+right (window content capped at 1120dp), with a one-line hint in the right pane
+until something is selected. **Every new scene binds the built-in workshop**
+(`ConversationsViewModel.openScenePicker` ensures it before the wall reads, and
+`startScene` writes that id) with the explicit empty tool list: the
+character's source no longer decides the workspace, and the old
+workspace picker and folder browser are gone. After creation the scene is edited
+only through the chat menu's **Scene settings** (`SceneSettingsDialog`), which
+writes `conversations.sceneJson` through `ChatViewModel.setScene` without
+bumping `updatedAt` or touching the transcript.
+
+**Scan and import are bounded engine work.**
+`RoleplayStoryLoader.scan(workspace, root = "rp", maxDepth = 3,
+maxFolders = 200, maxStories = 60)` returns `StoryScan(entries, truncated)`: a
+folder is a story when it directly contains `card.json`, the scan does not
+descend into it, dot-folders are skipped, and an absent `rp/` root is an empty
+scan rather than an error (it renders as "nothing here yet"). The wall's
+**Import a story from another workspace…** scans the other permanent
+workspaces' `rp/` roots on demand and copies a chosen story with
+`RoleplayStoryLoader.importStory` → `WorkspaceCopy`/`WorkspaceTransfer`: a copy,
+never a reference, with the ordinary quota, path fence and " (2)" naming; only
+`card.json` and the optional `scene.json` are copied and the source is
+untouched. A broken story may still be imported, because the workshop is where
+it can be repaired. This is the migration path for material authored elsewhere;
+it is not a second read path and nothing migrates in the background. The old
+`RoleplayStoryLoader.list`/`hasCard` and the `StoryFolder`/`StoryListing` types
+were removed with the browser.
+
+**The source shares the tool's validator.** A story is validated with the same
+`RoleplayValidator` the `rp_validate` tool uses, so a story the assistant
+checked with the tool is accepted on the wall and a refusal prints the same
+field-level reason. The `card.json` JSON is copied into the snapshot
+**verbatim**; the optional `scene.json` is the creation template for the five
+editable fields plus the page style, typed status and opening questions, which
+are carried over untouched (only the five text fields are editable at
+creation). After creation the conversation owns its scene copy and **Scene
+settings** edits do not write back to the file.
 
 **The built-in workshop.** The app keeps one built-in permanent workspace with
 `workspaces.kind = WORKSHOP` (schema v29; the v28 `"roleplay"` and `"studio"`
@@ -1652,20 +1712,21 @@ empty string keeps meaning "ordinary conversation", and otherwise a blank scene
 lost its scene-ness — it was renamed after the first message and the persona
 snapshot could not be reloaded.
 
-The card file may carry an optional `name`; a scene started from a folder uses
-it for the title and `{{char}}`, falling back to the assistant name and then the
-folder name. The assistant editor's card dialog has **Export to workspace…**,
-which writes the current card (including unsaved edits) to
-`rp/<folder>/card.json` in a chosen permanent workspace. Because an
-assistant-sourced card has no `name`, the export writes the assistant's name
-into it, so the file is self-contained. The export is a copy, refuses to
-overwrite an existing `card.json`, and is the migration path for legacy
-assistant cards — the editor stays as the way to author inside the app.
+The card file may carry an optional `name`; a story-sourced scene uses it for
+the title and `{{char}}`, falling back to the chosen assistant's name and then
+the folder name. The assistant editor's card dialog has **Export to workshop…**,
+which asks only for the folder name and writes the current card (including
+unsaved edits) to `rp/<folder>/card.json` in the workshop — there is no
+workspace picker, and a missing workshop id is an error rather than a silent
+fallback. Because an assistant-sourced card has no `name`, the export writes the
+assistant's name into it, so the file is self-contained. The export is a copy,
+refuses to overwrite an existing `card.json`, and is the migration path for
+legacy assistant cards — the editor stays as the way to author inside the app.
 
 **The persona is pinned.** A scene is born with a snapshot
 (`conversations.rpSnapshotJson`, schema v27) of the assistant prompt, display
-name and card, written in the same transaction as the conversation. For the
-workspace source the card in the snapshot is the **file's JSON verbatim**, so
+name and card, written in the same transaction as the conversation. For a story
+source the card in the snapshot is the **file's JSON verbatim**, so
 unknown fields survive the copy; the display name is the card's `name`, then the
 chosen assistant's, then the folder name. The request projection reads the
 snapshot instead of the live assistant, so editing a card or an assistant prompt
@@ -1677,7 +1738,7 @@ is treated the same way and repaired). The scene-settings dialog's **Reload
 card and assistant prompt** replaces the snapshot deliberately, exactly like the
 `AGENTS.md` reload: one cold request, because it rebuilds the system prefix. The
 button is shown only when the live assistant has a decodable card
-(`ChatUiState.roleplayReloadable`): a scene created from a workspace folder or
+(`ChatUiState.roleplayReloadable`): a scene created from a workshop story or
 from a proposal has its persona only in the snapshot, and reloading it from an
 assistant with no card would empty the story. `reloadRoleplayPersona` refuses in
 the same case, so a stale screen cannot erase it either.

@@ -157,9 +157,9 @@ assistant or starts a scene.
   conversation is not a role-play scene"; storing a blank scene as `""` silently
   turned it back into an ordinary conversation, which renamed it after the first
   message and made the persona snapshot unreloadable. `RoleplayCodec.decodeScene
-  ("{}")` is an empty scene, which is what a blank New-scene dialog means. The
-  `setScene` writer normalises it too, so clearing a scene's fields does not
-  remove the scene.
+  ("{}")` is an empty scene, which is what a new scene with every field blank
+  means. The `setScene` writer normalises it too, so clearing a scene's fields
+  does not remove the scene.
 - **The greeting is a message, not a column.** `ConversationRepository.create`
   accepts a `greeting` and writes it as the only root **assistant** message in
   the same transaction as the conversation, so the transcript says who spoke.

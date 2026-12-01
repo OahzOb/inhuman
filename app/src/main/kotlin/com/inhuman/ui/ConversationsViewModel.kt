@@ -18,17 +18,12 @@ import com.inhuman.core.data.db.WorkspaceEntity
 import com.inhuman.core.data.secret.SecureStore
 import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayCodec
-import com.inhuman.core.engine.roleplay.RoleplayLimitError
 import com.inhuman.core.engine.roleplay.RoleplayLimits
-import com.inhuman.core.engine.roleplay.RoleplayPrompt
-import com.inhuman.core.engine.roleplay.RoleplayScene
-import com.inhuman.core.engine.roleplay.RoleplaySnapshot
 import com.inhuman.core.engine.roleplay.RoleplayStory
 import com.inhuman.core.engine.roleplay.RoleplayStoryLoader
-import com.inhuman.core.engine.roleplay.RoleplayValidator
-import com.inhuman.core.engine.roleplay.StoryFolder
-import com.inhuman.core.engine.roleplay.StoryListing
+import com.inhuman.core.engine.roleplay.StoryImport
 import com.inhuman.core.engine.roleplay.StoryOutcome
+import com.inhuman.core.engine.roleplay.StoryScan
 import com.inhuman.core.files.WorkspaceTransfer
 import com.inhuman.ui.chat.ConversationBundleCodec
 import com.inhuman.ui.chat.ConversationBundleZip
@@ -110,189 +105,17 @@ data class ConversationsUiState(
 	 */
 	val newConversationContinuous: Boolean = true,
 	/**
-	 * The new-role-play-scene dialog, non-null only while it is open.
+	 * The new-scene card wall, non-null only while it is open.
 	 *
-	 * The character list lives in the dialog's state rather than in the screen:
-	 * it is read when the dialog opens, offered once, and dropped when it
-	 * closes. A card edited on the assistants screen (or an assistant deleted)
-	 * while the form is open must not move the choice under the user's finger,
-	 * which is why this is a snapshot rather than a second observed flow.
+	 * The card list lives in the picker's state rather than in the screen: it is
+	 * read when the wall opens, offered once, and dropped when it closes. A card
+	 * edited on the assistants screen (or a story folder changed in Files) while
+	 * the wall is open must not move the choice under the user's finger, which
+	 * is why this is a snapshot rather than a second observed flow.
 	 */
-	val sceneDialog: SceneDraft? = null,
+	val scenePicker: ScenePickerState? = null,
 )
 
-/**
- * A character card the scene dialog may offer.
- *
- * The decoded card is kept beside the assistant row so the picker can show a
- * description and the create path can render the greeting without decoding the
- * same JSON twice. In this source the name is the assistant's, not a field on
- * the card: a card stored on an assistant is not owned by an assistant editor,
- * and the name the user typed there is the one the transcript will be titled
- * with. (A card *file* can name itself; that is the materials source.)
- */
-data class SceneCharacter(
-	val agent: AgentEntity,
-	val card: RoleplayCard,
-) {
-	val name: String get() = agent.name.trim()
-
-	/**
-	 * The one-line reminder of who this character is, for the picker row.
-	 *
-	 * [RoleplayCard.description] is the field meant for it, but every card field
-	 * is optional and a card with only a personality is legal. Falling back
-	 * keeps the row from being a bare name that says nothing about which of two
-	 * characters it is.
-	 */
-	val description: String
-		get() = card.description.trim()
-			.ifBlank { card.personality.trim() }
-			.ifBlank { card.scenario.trim() }
-}
-
-/**
- * Where a new scene's character comes from.
- *
- * [Assistant] is the original shape: the card lives on the assistant and the
- * assistant is the character. [Materials] is the workspace-files shape: the
- * card is `rp/<story>/card.json` in a permanent workspace, and the assistant is
- * only the model/tools configuration copied onto the new conversation. Both
- * create the same kind of conversation and freeze the same kind of snapshot.
- */
-enum class SceneSource { Assistant, Materials }
-
-/** A permanent workspace offered as role-play material storage. */
-data class SceneWorkspaceChoice(
-	val id: String,
-	val name: String,
-)
-
-/**
- * What the open "new role-play scene" dialog is holding.
- *
- * A draft rather than a [RoleplayScene]: every scene field is optional, and the
- * dialog is the only place these values exist before the conversation does. The
- * screen edits it through [ConversationsViewModel.updateScene]; nothing is
- * written until Start.
- */
-data class SceneDraft(
-	val characters: List<SceneCharacter> = emptyList(),
-	val selectedAgentId: String? = null,
-	/**
-	 * Every assistant, for the materials source.
-	 *
-	 * The workspace source does not take its card from an assistant, but it
-	 * still needs one for provider/model/tools -- and as the fallback name when
-	 * the card file has no `name` field. Unlike [characters] this list is not
-	 * filtered to decodable cards.
-	 */
-	val assistants: List<AgentEntity> = emptyList(),
-	/** Where the character comes from; see [SceneSource]. */
-	val source: SceneSource = SceneSource.Assistant,
-	/** Permanent workspaces, read when the dialog opens. */
-	val workspaces: List<SceneWorkspaceChoice> = emptyList(),
-	val selectedWorkspaceId: String? = null,
-	/** Workspace-relative folder currently being browsed ("" is the root). */
-	val browsePath: String = "",
-	val folders: List<StoryFolder> = emptyList(),
-	val foldersTruncated: Boolean = false,
-	/** Whether [browsePath] itself directly contains a `card.json`. */
-	val folderHasCard: Boolean = false,
-	/** The validated story the materials source will start, once chosen. */
-	val story: RoleplayStory? = null,
-	val storyIssues: List<RoleplayValidator.Issue> = emptyList(),
-	/** A folder-level failure (missing/unreadable), distinct from file issues. */
-	val storyError: String? = null,
-	val storyLoading: Boolean = false,
-	val world: String = "",
-	val premise: String = "",
-	val userPersona: String = "",
-	val format: String = "",
-	val notes: String = "",
-	/**
-	 * True until the character read has finished.
-	 *
-	 * While true the "no role-play characters" message is withheld: the read is
-	 * a local table scan, and the empty message would otherwise flash on a
-	 * dialog that is about to have rows in it -- which reads as a fact about the
-	 * install rather than as a read in flight.
-	 */
-	val loading: Boolean = true,
-	/**
-	 * True while the conversation row is being written.
-	 *
-	 * The dialog cannot be dismissed in that window: the row may already exist,
-	 * and a dismissal would drop the navigation to it. The write is short, so
-	 * the only alternatives would be a spinner over a half-live dialog or a
-	 * retry that cannot tell whether the first attempt landed.
-	 */
-	val creating: Boolean = false,
-	/** Why the last create attempt failed, shown in the dialog so it can retry. */
-	val error: String? = null,
-) {
-	val selectedCharacter: SceneCharacter?
-		get() = characters.firstOrNull { it.agent.id == selectedAgentId }
-
-	/** The assistant that supplies provider/model/tools (and the fallback name). */
-	val selectedAssistant: AgentEntity?
-		get() = assistants.firstOrNull { it.id == selectedAgentId }
-
-	val selectedWorkspace: SceneWorkspaceChoice?
-		get() = workspaces.firstOrNull { it.id == selectedWorkspaceId }
-
-	/**
-	 * The story's character name: the card's own name, then the chosen
-	 * assistant's name, then the folder name. Never blank for a loaded story,
-	 * because a folder with no usable name would make an unnamed title.
-	 */
-	fun storyCharacterName(): String {
-		val loaded = story ?: return ""
-		return loaded.card.name.trim()
-			.ifBlank { selectedAssistant?.name?.trim().orEmpty() }
-			.ifBlank { loaded.folder.substringAfterLast('/') }
-	}
-
-	/**
-	 * The scene these fields describe.
-	 *
-	 * Trimmed because the renderer trims every field anyway; storing the
-	 * whitespace would only make the character count disagree with the prompt.
-	 * In the materials source the scene comes from `scene.json` instead, so this
-	 * is only read in the assistant source.
-	 */
-	fun toScene(): RoleplayScene = RoleplayScene(
-		world = world.trim(),
-		premise = premise.trim(),
-		userPersona = userPersona.trim(),
-		format = format.trim(),
-		notes = notes.trim(),
-	)
-
-	/** Every limit the typed scene breaks, in field order, total last. */
-	val sceneErrors: List<RoleplayLimitError> get() = RoleplayLimits.sceneErrors(toScene())
-
-	/**
-	 * Whether Start can be tapped.
-	 *
-	 * Both sources need a story and a model configuration; the assistant source
-	 * takes its card from the assistant, while the materials source needs a
-	 * folder that loaded cleanly (warnings are fine).
-	 */
-	val canStart: Boolean
-		get() = !loading && !creating && when (source) {
-			SceneSource.Assistant ->
-				selectedCharacter != null && sceneErrors.isEmpty()
-
-			SceneSource.Materials ->
-				!storyLoading &&
-					selectedAssistant != null &&
-					story != null &&
-					storyError == null &&
-					storyIssues.none { !it.warning } &&
-					sceneErrors.isEmpty()
-		}
-}
 
 class ConversationsViewModel(
 	private val context: Context,
@@ -365,6 +188,14 @@ class ConversationsViewModel(
 	 */
 	private var pendingWorkspaceId: String? = null
 	private var searchJob: Job? = null
+	/**
+	 * The card-list presentation the user last chose.
+	 *
+	 * Memory-only and view-model scoped, like the home list's scene filter: a
+	 * display preference that should survive closing and reopening the picker in
+	 * one session, but is not worth a database row or a settings entry.
+	 */
+	private var lastScenePickerLayout = ScenePickerLayout.Wall
 
 	init {
 		viewModelScope.launch {
@@ -543,379 +374,404 @@ class ConversationsViewModel(
 	}
 
 	/**
-	 * Open the new-scene dialog and read the role-play characters it offers.
+	 * Open the new-scene card picker and read what it can offer.
 	 *
-	 * Read on open rather than observed. A scene is configured once, and a
-	 * continuously observed list would change under the user while they type (a
-	 * card edited on the assistants screen, an assistant deleted); the row the
-	 * user picked is the copy taken here.
+	 * The workshop is ensured first: every new scene is written into it and the
+	 * story cards are its `rp/` tree, so the picker cannot list material the
+	 * create path could not use. Read on open rather than observed -- a scene is
+	 * configured once, and the card the user picked is the copy taken here.
 	 *
-	 * The list is filtered by [RoleplayCodec.decodeCard] rather than by "rpJson
-	 * is non-empty". That decoder also rejects a malformed or blank card, so a
-	 * card this release cannot use is not offered as a character that would
-	 * silently play without one; a plain assistant is simply absent.
+	 * @param workshopName the display name used if the workshop has to be
+	 *   created. Passed in because a view model holds the application context,
+	 *   whose resources follow the system locale rather than the UI's.
 	 */
-	fun openSceneDialog() {
-		if (_state.value.sceneDialog != null) return
-		_state.update { it.copy(sceneDialog = SceneDraft()) }
+	fun openScenePicker(workshopName: String) {
+		if (_state.value.scenePicker != null) return
+		_state.update {
+			it.copy(scenePicker = ScenePickerState(layout = lastScenePickerLayout))
+		}
 		viewModelScope.launch {
-			val available = runCatching { agents.all() }
-				.onFailure { Diag.w("scene", "character list read failed", it) }
-				.getOrDefault(emptyList())
-			val characters = available.mapNotNull { agent ->
-				val card = RoleplayCodec.decodeCard(agent.rpJson)
-					?: return@mapNotNull null
-				SceneCharacter(agent, card)
+			val loaded = withContext(Dispatchers.IO) {
+				runCatching {
+					val workshop = repository.ensureWorkshop(workshopName)
+					LoadedScenePicker(
+						workshopId = workshop.id,
+						assistants = agents.all(),
+						scan = RoleplayStoryLoader.scan(repository.workspace(workshop.id)),
+					)
+				}.onFailure { failure ->
+					Diag.w("scene", "picker load failed", failure)
+				}.getOrNull()
 			}
-			// Only permanent workspaces: a temporary one belongs to a single
-			// conversation and would be deleted with it, taking the story files
-			// a new scene just read.
-			val workspaces = runCatching { repository.workspaces() }
-				.onFailure { Diag.w("scene", "workspace list read failed", it) }
-				.getOrDefault(emptyList())
-				.filter { it.isPermanent }
-				.map { SceneWorkspaceChoice(it.id, it.name) }
 			_state.update { current ->
-				// Closed while the read ran: do not resurrect the dialog.
-				val draft = current.sceneDialog ?: return@update current
+				val picker = current.scenePicker ?: return@update current
+				if (loaded == null) {
+					return@update current.copy(
+						scenePicker = picker.copy(
+							loading = false,
+							error = context.getString(R.string.scene_picker_load_failed),
+						),
+					)
+				}
 				current.copy(
-					sceneDialog = draft.copy(
-						characters = characters,
-						assistants = available,
-						workspaces = workspaces,
-						// The first character is the default, because a picker
-						// with exactly one row should not also require a tap to
-						// select it. The assistant list does the same for the
-						// materials source.
-						selectedAgentId = draft.selectedAgentId
-							?: characters.firstOrNull()?.agent?.id
-							?: available.firstOrNull()?.id,
-						selectedWorkspaceId = draft.selectedWorkspaceId
-							?: workspaces.firstOrNull()?.id,
+					scenePicker = picker.copy(
+						workshopId = loaded.workshopId,
+						assistants = loaded.assistants,
+						defaultAssistantId = loaded.assistants.firstOrNull { it.isDefault }?.id
+							?: loaded.assistants.firstOrNull()?.id,
+						assistantCards = loaded.assistants.mapNotNull { agent ->
+							RoleplayCodec.decodeCard(agent.rpJson)
+								?.let { card -> SceneCard.Assistant(agent, card) }
+						},
+						storyCards = loaded.scan.entries.map { entry ->
+							entry.story?.let { SceneCard.Story(it) }
+								?: SceneCard.Broken(entry.folder, entry.issues, entry.error)
+						},
 						loading = false,
+						error = null,
 					),
 				)
 			}
-			// The user can switch to the materials source while this read is in
-			// flight; that click found no workspace to list, and the update above
-			// is the first moment there is one. Without this second attempt the
-			// folder list would stay empty until the source was toggled again.
-			val after = _state.value.sceneDialog
-			if (after?.source == SceneSource.Materials &&
-				after.selectedWorkspaceId != null &&
-				after.folders.isEmpty() &&
-				!after.storyLoading
-			) {
-				refreshSceneFolders()
-			}
 		}
+	}
+
+	/** Select a card and seed the editable scene text from its source. */
+	fun selectSceneCard(key: String) {
+		_state.update { current ->
+			val picker = current.scenePicker ?: return@update current
+			val index = picker.cards.indexOfFirst { it.key == key }
+			if (index < 0) return@update current
+			if (picker.selectedKey == key) return@update current
+			val card = picker.cards[index]
+			val scene = (card as? SceneCard.Story)?.story?.scene
+			current.copy(
+				scenePicker = picker.copy(
+					selectedKey = key,
+					// Returning from the detail must land the stack on this card.
+					stackIndex = index,
+					world = scene?.world.orEmpty(),
+					premise = scene?.premise.orEmpty(),
+					userPersona = scene?.userPersona.orEmpty(),
+					format = scene?.format.orEmpty(),
+					notes = scene?.notes.orEmpty(),
+					// A story has no assistant row of its own; the default one
+					// supplies the model. A card-sourced scene is its own
+					// assistant, so the picker is not shown there.
+					modelAssistantId = picker.defaultAssistantId,
+					error = null,
+					notice = null,
+				),
+			)
+		}
+	}
+
+	/** Back from one card's detail to the list. */
+	fun clearSceneSelection() {
+		_state.update { current ->
+			val picker = current.scenePicker ?: return@update current
+			current.copy(scenePicker = picker.copy(selectedKey = null, error = null))
+		}
+	}
+
+	/** Switch the list between the wall and the card stack. */
+	fun setScenePickerLayout(layout: ScenePickerLayout) {
+		lastScenePickerLayout = layout
+		_state.update { current ->
+			val picker = current.scenePicker ?: return@update current
+			current.copy(scenePicker = picker.copy(layout = layout))
+		}
+	}
+
+	/** Remember where the card stack is, so the detail can return to it. */
+	fun setSceneStackIndex(index: Int) {
+		_state.update { current ->
+			val picker = current.scenePicker ?: return@update current
+			val clamped = deckStartIndex(picker.cards.size, index)
+			if (picker.stackIndex == clamped) return@update current
+			current.copy(scenePicker = picker.copy(stackIndex = clamped))
+		}
+	}
+
+	/** Change the open picker in place; the wall's only writer. */
+	fun updateScenePicker(transform: (ScenePickerState) -> ScenePickerState) {
+		_state.update { current ->
+			current.scenePicker?.let { current.copy(scenePicker = transform(it)) } ?: current
+		}
+	}
+
+	/** Choose which assistant's model a story-sourced scene copies. */
+	fun setSceneModelAssistant(agentId: String) {
+		_state.update { current ->
+			val picker = current.scenePicker ?: return@update current
+			if (picker.assistants.none { it.id == agentId }) return@update current
+			current.copy(scenePicker = picker.copy(modelAssistantId = agentId, error = null))
+		}
+	}
+
+	/** Close the picker, unless the conversation is already being written. */
+	fun cancelScene() {
+		if (_state.value.scenePicker?.creating == true) return
+		_state.update { it.copy(scenePicker = null) }
 	}
 
 	/**
-	 * Switch the scene source, keeping the assistant choice where it still
-	 * exists and choosing that source's default otherwise.
-	 */
-	fun setSceneSource(source: SceneSource) {
-		val draft = _state.value.sceneDialog ?: return
-		if (draft.source == source) return
-		val candidates = when (source) {
-			SceneSource.Assistant -> draft.characters.map { it.agent.id }
-			SceneSource.Materials -> draft.assistants.map { it.id }
-		}
-		_state.update { current ->
-			current.sceneDialog?.let {
-				current.copy(
-					sceneDialog = it.copy(
-						source = source,
-						selectedAgentId = it.selectedAgentId?.takeIf { id -> id in candidates }
-							?: candidates.firstOrNull(),
-					),
-				)
-			} ?: current
-		}
-		if (source == SceneSource.Materials) refreshSceneFolders()
-	}
-
-	/** Choose the permanent workspace the story folder lives in. */
-	fun selectSceneWorkspace(workspaceId: String) {
-		val draft = _state.value.sceneDialog ?: return
-		if (draft.selectedWorkspaceId == workspaceId && draft.browsePath.isEmpty()) return
-		_state.update { current ->
-			current.sceneDialog?.let {
-				current.copy(
-					sceneDialog = it.copy(
-						selectedWorkspaceId = workspaceId,
-						browsePath = "",
-						folders = emptyList(),
-						folderHasCard = false,
-						story = null,
-						storyIssues = emptyList(),
-						storyError = null,
-					),
-				)
-			} ?: current
-		}
-		refreshSceneFolders()
-	}
-
-	/** Enter one folder in the materials browser. */
-	fun enterSceneFolder(path: String) {
-		_state.update { current ->
-			current.sceneDialog?.let {
-				current.copy(
-					sceneDialog = it.copy(
-						browsePath = path,
-						folders = emptyList(),
-						folderHasCard = false,
-						story = null,
-						storyIssues = emptyList(),
-						storyError = null,
-					),
-				)
-			} ?: current
-		}
-		refreshSceneFolders()
-	}
-
-	/** Go one level up in the materials browser. */
-	fun sceneFolderUp() {
-		val draft = _state.value.sceneDialog ?: return
-		if (draft.browsePath.isEmpty()) return
-		enterSceneFolder(draft.browsePath.substringBeforeLast('/', ""))
-	}
-
-	/**
-	 * Read the folder currently being browsed as a story.
+	 * Scan the other permanent workspaces for story folders to import.
 	 *
-	 * Kept as an explicit action rather than validating on every folder change:
-	 * browsing through a tree of unrelated folders should not print card errors
-	 * for each one. The button is only offered where `card.json` exists.
+	 * RP material used to be reachable from any permanent workspace; it now has
+	 * one home. Old folders are not stranded: this sheet finds them and the copy
+	 * is a normal workspace import (quota, naming, never a reference), so the
+	 * workshop becomes their new home without the user touching Files.
 	 */
-	fun useSceneFolder() {
-		val draft = _state.value.sceneDialog ?: return
-		val workspaceId = draft.selectedWorkspaceId ?: return
-		val path = draft.browsePath
-		if (path.isEmpty() || !draft.folderHasCard) return
+	fun openSceneImporter() {
+		val picker = _state.value.scenePicker ?: return
+		if (picker.importLoading) return
 		_state.update { current ->
-			current.sceneDialog?.let {
+			current.scenePicker?.let {
 				current.copy(
-					sceneDialog = it.copy(storyLoading = true, storyError = null, storyIssues = emptyList()),
+					scenePicker = it.copy(
+						importCandidates = emptyList(),
+						importLoading = true,
+						importError = null,
+					),
 				)
 			} ?: current
 		}
 		viewModelScope.launch {
+			val workshopId = picker.workshopId
+			val candidates = withContext(Dispatchers.IO) {
+				runCatching {
+					repository.workspaces()
+						.filter { workspace -> workspace.isPermanent && workspace.id != workshopId }
+						.sortedBy { workspace -> workspace.name.lowercase() }
+						.flatMap { workspace ->
+							RoleplayStoryLoader.scan(repository.workspace(workspace.id)).entries
+								.map { entry ->
+									SceneImportCandidate(
+										workspaceId = workspace.id,
+										workspaceName = workspace.name,
+										entry = entry,
+									)
+								}
+						}
+						.take(SCENE_IMPORT_LIMIT)
+				}.onFailure { failure ->
+					Diag.w("scene", "import scan failed", failure)
+				}.getOrDefault(emptyList())
+			}
+			_state.update { current ->
+				val pickerNow = current.scenePicker ?: return@update current
+				current.copy(scenePicker = pickerNow.copy(importCandidates = candidates, importLoading = false))
+			}
+		}
+	}
+
+	/** Close the import sheet. */
+	fun closeSceneImporter() {
+		if (_state.value.scenePicker?.importBusy != null) return
+		_state.update { current ->
+			current.scenePicker?.let {
+				current.copy(scenePicker = it.copy(importCandidates = null, importError = null))
+			} ?: current
+		}
+	}
+
+	/**
+	 * Copy one found story folder into the workshop and select the copy.
+	 *
+	 * The copy is a snapshot, never a reference, and it does not wait for the
+	 * source to be fixed: a broken story is still worth moving into the
+	 * workshop, which is the only place it can be repaired through the agent.
+	 */
+	fun importSceneStory(key: String) {
+		val picker = _state.value.scenePicker ?: return
+		if (picker.importBusy != null) return
+		val candidate = picker.importCandidates?.firstOrNull { it.key == key } ?: return
+		val workshopId = picker.workshopId ?: return
+		_state.update { current ->
+			current.scenePicker?.let {
+				current.copy(scenePicker = it.copy(importBusy = key, importError = null))
+			} ?: current
+		}
+		viewModelScope.launch {
+			var failureMessage: String? = null
 			val outcome = withContext(Dispatchers.IO) {
 				runCatching {
-					RoleplayStoryLoader.load(repository.workspace(workspaceId), path)
-				}.getOrElse { failure ->
-					StoryOutcome.Failed(failure.message ?: "could not read the folder")
-				}
+					val target = repository.workspace(workshopId)
+					val imported = RoleplayStoryLoader.importStory(
+						source = repository.workspace(candidate.workspaceId),
+						folder = candidate.entry.folder,
+						target = target,
+					)
+					if (imported is StoryImport.Failed) error(imported.reason)
+					imported as StoryImport.Ok
+					val story = (RoleplayStoryLoader.load(target, imported.folder) as? StoryOutcome.Ok)?.story
+					SceneImportOutcome(imported, story, RoleplayStoryLoader.scan(target))
+				}.onFailure { failure ->
+					failureMessage = failure.message
+					Diag.w("scene", "story import failed folderLength=${candidate.entry.folder.length}", failure)
+				}.getOrNull()
 			}
 			_state.update { current ->
-				val d = current.sceneDialog ?: return@update current
-				// The user may have navigated elsewhere while the read ran.
-				if (d.selectedWorkspaceId != workspaceId || d.browsePath != path) {
-					return@update current
-				}
-				val next = when (outcome) {
-					is StoryOutcome.Ok -> d.copy(
-						story = outcome.story,
-						storyIssues = outcome.story.warnings,
-						storyError = null,
-						storyLoading = false,
-					)
-
-					is StoryOutcome.Invalid -> d.copy(
-						story = null,
-						storyIssues = outcome.issues,
-						storyError = null,
-						storyLoading = false,
-					)
-
-					is StoryOutcome.Failed -> d.copy(
-						story = null,
-						storyIssues = emptyList(),
-						storyError = outcome.reason,
-						storyLoading = false,
+				val pickerNow = current.scenePicker ?: return@update current
+				val failed = outcome == null
+				if (failed) {
+					return@update current.copy(
+						scenePicker = pickerNow.copy(
+							importBusy = null,
+							importError = context.getString(
+								R.string.scene_import_failed,
+								failureMessage ?: "unknown error",
+							),
+						),
 					)
 				}
-				current.copy(sceneDialog = next)
-			}
-		}
-	}
-
-	/**
-	 * List the folders under the draft's current path.
-	 *
-	 * A folder read is filesystem work and happens off the main thread; the
-	 * generation check after it returns keeps a slow listing for a folder the
-	 * user already left from replacing the current one.
-	 */
-	private fun refreshSceneFolders() {
-		val draft = _state.value.sceneDialog ?: return
-		if (draft.source != SceneSource.Materials) return
-		val workspaceId = draft.selectedWorkspaceId ?: return
-		val path = draft.browsePath
-		Diag.d("scene", "folders read workspace=${Diag.shortId(workspaceId)} path='$path'")
-		_state.update { current ->
-			current.sceneDialog?.let {
-				current.copy(sceneDialog = it.copy(storyLoading = true, storyError = null))
-			} ?: current
-		}
-		viewModelScope.launch {
-			val listing = withContext(Dispatchers.IO) {
-				runCatching {
-					RoleplayStoryLoader.list(repository.workspace(workspaceId), path)
-				}.getOrElse { failure ->
-					StoryListing.Failed(failure.message ?: "could not list the folder")
+				val done = outcome
+				val remaining = pickerNow.importCandidates.orEmpty()
+					.filterNot { it.key == key }
+				val story = done.story
+				if (story == null) {
+					return@update current.copy(
+						scenePicker = pickerNow.copy(
+							importBusy = null,
+							importCandidates = remaining,
+							importError = null,
+							notice = context.getString(
+								R.string.scene_import_done_unreadable,
+								done.imported.folder,
+							),
+						),
+					)
 				}
-			}
-			if (listing is StoryListing.Ok) {
-				Diag.d(
-					"scene",
-					"folders listed path='${listing.path}' entries=${listing.entries.size} " +
-						"hasCard=${listing.hasCardHere} truncated=${listing.truncated}",
+				val scene = story.scene
+				val newStoryCards = done.scan.entries.map { entry ->
+					entry.story?.let { SceneCard.Story(it) }
+						?: SceneCard.Broken(entry.folder, entry.issues, entry.error)
+				}
+				val importedKey = "story:${story.folder}"
+				val importedIndex = pickerNow.assistantCards.size +
+					newStoryCards.indexOfFirst { it.key == importedKey }
+				current.copy(
+					scenePicker = pickerNow.copy(
+						importBusy = null,
+						importCandidates = remaining,
+						importError = done.imported.sceneSkipped?.let { reason ->
+							context.getString(R.string.scene_import_scene_skipped, reason)
+						},
+						storyCards = newStoryCards,
+						selectedKey = importedKey,
+						// Returning from the imported story's detail lands the
+						// stack on it, not on whatever page it was on before.
+						stackIndex = importedIndex.coerceAtLeast(0),
+						world = scene?.world.orEmpty(),
+						premise = scene?.premise.orEmpty(),
+						userPersona = scene?.userPersona.orEmpty(),
+						format = scene?.format.orEmpty(),
+						notes = scene?.notes.orEmpty(),
+						modelAssistantId = pickerNow.defaultAssistantId,
+						notice = context.getString(R.string.scene_import_done, story.folder),
+					),
 				)
-			} else if (listing is StoryListing.Failed) {
-				Diag.w("scene", "folders failed: ${listing.reason}")
 			}
-			_state.update { current ->
-				val d = current.sceneDialog ?: return@update current
-				if (d.source != SceneSource.Materials ||
-					d.selectedWorkspaceId != workspaceId ||
-					d.browsePath != path
-				) {
-					return@update current
-				}
-				val next = when (listing) {
-					is StoryListing.Ok -> d.copy(
-						folders = listing.entries,
-						foldersTruncated = listing.truncated,
-						folderHasCard = listing.hasCardHere,
-						storyLoading = false,
-						storyError = null,
-					)
-
-					is StoryListing.Failed -> d.copy(
-						folders = emptyList(),
-						foldersTruncated = false,
-						folderHasCard = false,
-						storyLoading = false,
-						storyError = listing.reason,
-					)
-				}
-				current.copy(sceneDialog = next)
-			}
-		}
-	}
-
-	/** Close the scene dialog, unless the conversation is already being written. */
-	fun cancelScene() {
-		if (_state.value.sceneDialog?.creating == true) return
-		_state.update { it.copy(sceneDialog = null) }
-	}
-
-	/** Change the open scene draft in place; the dialog's only writer. */
-	fun updateScene(transform: (SceneDraft) -> SceneDraft) {
-		_state.update { current ->
-			current.sceneDialog?.let { current.copy(sceneDialog = transform(it)) } ?: current
+			Diag.i("scene", "story imported")
 		}
 	}
 
 	/**
-	 * Create the conversation behind the open scene dialog.
+	 * The name a story-sourced scene is created with.
 	 *
-	 * The conversation is created like an ordinary new one -- a temporary
-	 * workspace, the same continuous-session preference -- and then given the
-	 * three things that make it a scene:
+	 * The card's own name, then the model assistant's, then the folder name: a
+	 * story file is not owned by an assistant, so it can name itself, and the
+	 * home list still needs a readable title when it does not.
+	 */
+	private fun storyCharacterName(story: RoleplayStory, agent: AgentEntity?): String =
+		story.card.name.trim()
+			.ifBlank { agent?.name?.trim().orEmpty() }
+			.ifBlank { story.folder.substringAfterLast('/') }
+
+	/**
+	 * Create the conversation behind the open picker.
 	 *
-	 * - **The title is the character's name.** A scene has no name of its own,
-	 *   and the home list has to be readable at a glance; the character is the
-	 *   one fact actually chosen before the conversation existed.
+	 * One path for both sources. A scene is a conversation with three things
+	 * frozen into it, and only their origin differs:
+	 *
+	 * - **The title and frozen character name** are the character's. A story
+	 *   card can name itself; an assistant-sourced character is named by its
+	 *   assistant, and a story with no name falls back to the assistant, then
+	 *   the folder.
+	 * - **The workspace is the workshop**, always. That is the promise of the
+	 *   one home: the story's `rp/` folder, the scene's frozen copy and any
+	 *   later file tools all point at the same tree, and the user is never
+	 *   asked to choose a path they do not need to know.
 	 * - **Tools are an explicit empty list.** `null` would copy the assistant's
 	 *   tool set, so a story would start with whatever file and web tools the
-	 *   assistant happens to carry. `emptyList()` writes the real `"[]"` (none)
-	 *   selection; the conversation tool sheet is where the user adds them
-	 *   later, which is deliberately not a field in this dialog.
-	 * - **The greeting is a stored assistant row**, written by the repository in
-	 *   the same transaction as the conversation. The character spoke first;
-	 *   faking a user message so the history begins with a user turn would make
-	 *   the transcript lie about who said what, so that shape is handled on the
-	 *   wire (`RoleplayPrompt.KICKOFF`) instead.
+	 *   assistant happens to carry. The conversation tool sheet is where the
+	 *   user adds them later, which is deliberately not a field on this page.
 	 *
-	 * A failure keeps the dialog open with the reason inside it: the form is the
-	 * only copy of what the user typed, and closing it over a retryable database
-	 * error would throw that away to report a message about a screen they are no
-	 * longer looking at.
+	 * The scene's own page style, typed status and opening questions are not
+	 * fields here: for a story they are carried over untouched from its
+	 * `scene.json`, and for a card there are none.
+	 *
+	 * A failure keeps the picker open with the reason inside it: the card and
+	 * the typed fields are the only copy of what the user chose, and closing
+	 * over a retryable database error would throw them away.
 	 */
 	fun startScene(onCreated: (String) -> Unit) {
-		val draft = _state.value.sceneDialog ?: return
-		if (!draft.canStart) return
-		// One create path for both sources. The differences are exactly what a
-		// scene freezes: which card, which scene, which name, and -- for the
-		// workspace source -- which permanent workspace the story files live in.
-		val assistant: AgentEntity
-		val card: RoleplayCard
+		val picker = _state.value.scenePicker ?: return
+		if (!picker.canStart) return
+		val workshopId = picker.workshopId ?: return
+		val card = picker.selected ?: return
+		val agent: AgentEntity?
 		val cardJson: String
-		val scene: RoleplayScene
+		val cardValue: RoleplayCard
 		val characterName: String
-		val workspaceId: String?
-		when (draft.source) {
-			SceneSource.Assistant -> {
-				val character = draft.selectedCharacter ?: return
-				assistant = character.agent
-				card = character.card
+		val systemPrompt: String
+		when (card) {
+			is SceneCard.Assistant -> {
+				agent = card.agent
 				// The raw JSON, not a re-encoded card: an unknown field written
 				// by a newer release survives into the snapshot.
-				cardJson = character.agent.rpJson
-				scene = draft.toScene()
-				characterName = character.name
-				workspaceId = null
+				cardJson = card.agent.rpJson
+				cardValue = card.card
+				characterName = card.agent.name.trim()
+				systemPrompt = card.agent.systemPrompt
 			}
 
-			SceneSource.Materials -> {
-				val agent = draft.selectedAssistant ?: return
-				val story = draft.story ?: return
-				// Warnings (unknown fields) are fine; blocking issues are not.
-				if (draft.storyIssues.any { !it.warning }) return
-				assistant = agent
-				card = story.card
-				cardJson = story.cardJson
-				scene = story.scene ?: RoleplayScene()
-				characterName = draft.storyCharacterName()
-				workspaceId = draft.selectedWorkspaceId ?: return
+			is SceneCard.Story -> {
+				agent = picker.modelAssistant
+				cardJson = card.story.cardJson
+				cardValue = card.story.card
+				characterName = storyCharacterName(card.story, agent)
+				systemPrompt = agent?.systemPrompt.orEmpty()
 			}
+
+			is SceneCard.Broken -> return
 		}
+		val scene = picker.scene()
 		Diag.i(
 			"scene",
-			"create source=${draft.source} assistant=${Diag.shortId(assistant.id)} " +
-				"workspace=${Diag.shortId(workspaceId)} chars=${RoleplayLimits.sceneChars(scene)}",
+			"create source=${if (card is SceneCard.Story) "story" else "assistant"} " +
+				"workspace=${Diag.shortId(workshopId)} chars=${RoleplayLimits.sceneChars(scene)}",
 		)
 		_state.update { current ->
-			current.sceneDialog?.let {
-				current.copy(sceneDialog = it.copy(creating = true, error = null))
+			current.scenePicker?.let {
+				current.copy(scenePicker = it.copy(creating = true, error = null))
 			} ?: current
 		}
 		viewModelScope.launch {
-			// The scene copies the assistant prompt, name and card at creation:
-			// editing the assistant later must not rewrite a story already in
-			// progress. The creator writes the frozen persona and the greeting in
-			// the same transaction as the conversation, so a scene never exists
-			// unpinned and then silently picks a different character on its first
-			// turn -- and it is the same writer the workshop's proposal card uses.
+			// The creator is the one writer of a scene conversation: it freezes
+			// the persona into `rpSnapshotJson` and writes the greeting in the
+			// same transaction, so a scene never exists unpinned and then
+			// silently picks a different character on its first turn. It is the
+			// same writer the workshop's proposal card uses.
 			val result = runCatching {
 				sceneCreator.create(
 					title = characterName.ifBlank { context.getString(R.string.scene_title) },
-					agent = assistant,
-					// Assistant source: null is a new temporary workspace, exactly
-					// as the ordinary "New conversation" choice means it. Materials
-					// source: the permanent workspace holding the story files, so
-					// the agent can later be given file tools over the same tree.
-					workspaceId = workspaceId,
+					agent = agent,
+					workspaceId = workshopId,
 					cardJson = cardJson,
-					card = card,
-					characterName = characterName.ifBlank { assistant.name },
-					systemPrompt = assistant.systemPrompt,
+					card = cardValue,
+					characterName = characterName.ifBlank { agent?.name.orEmpty() },
+					systemPrompt = systemPrompt,
 					scene = scene,
 					sessionMode = newConversationSessionMode(),
 				)
@@ -926,15 +782,14 @@ class ConversationsViewModel(
 					"created id=${Diag.shortId(conversation.id)} " +
 						"agent=${Diag.shortId(conversation.agentId)} " +
 						"workspace=${Diag.shortId(conversation.workspaceId)} " +
-						"cardChars=${RoleplayLimits.cardChars(card)}",
+						"cardChars=${RoleplayLimits.cardChars(cardValue)}",
 				)
-				_state.update { it.copy(sceneDialog = null) }
+				_state.update { it.copy(scenePicker = null) }
 				onCreated(conversation.id)
 			}.onFailure { failure ->
 				Diag.w(
 					"scene",
-					"create failed assistant=${Diag.shortId(assistant.id)} " +
-						"workspace=${Diag.shortId(workspaceId)}",
+					"create failed workspace=${Diag.shortId(workshopId)}",
 					failure,
 				)
 				val message = context.getString(
@@ -942,8 +797,8 @@ class ConversationsViewModel(
 					failure.message ?: failure::class.simpleName ?: "unknown error",
 				)
 				_state.update { current ->
-					current.sceneDialog?.let {
-						current.copy(sceneDialog = it.copy(creating = false, error = message))
+					current.scenePicker?.let {
+						current.copy(scenePicker = it.copy(creating = false, error = message))
 					} ?: current
 				}
 			}
@@ -1341,3 +1196,20 @@ class ConversationsViewModel(
 		_state.update { it.copy(searchQuery = "", searchResults = emptyList(), searching = false) }
 	}
 }
+
+/** The read [ConversationsViewModel.openScenePicker] needs before the wall can draw. */
+private data class LoadedScenePicker(
+	val workshopId: String,
+	val assistants: List<AgentEntity>,
+	val scan: StoryScan,
+)
+
+/** A completed story import: the copy, the story to select, and the new wall. */
+private data class SceneImportOutcome(
+	val imported: StoryImport.Ok,
+	val story: RoleplayStory?,
+	val scan: StoryScan,
+)
+
+/** How many found stories the import sheet lists at most. */
+private const val SCENE_IMPORT_LIMIT = 80

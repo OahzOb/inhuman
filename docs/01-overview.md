@@ -221,26 +221,38 @@ Confirmed by `README.md:17-29` and by the code:
   can carry a character card — description, personality and voice, default
   scenario, greeting, example dialogue, boundaries, author note, and optional
   temperature / top-p / reply-token limit — and the home screen's **New
-  role-play scene** flow picks such a character and records the scene's world,
-  premise, user persona, narration format and notes on the conversation. The card
+  role-play scene** flow is a card wall: assistant cards and the stories in the
+  built-in workshop's `rp/` folder sit on one wall, a tap opens a detail pane
+  (page preview, the full card, a story's status document and opening
+  questions, a folded settings section, the model source) and **Start scene**
+  records the scene's world, premise, user persona, narration format and notes
+  on the conversation. The card
   and scene are rendered into the system message after the assistant's own
   prompt and before the rolling brief; the greeting is stored as the character's
   first assistant message, and a request whose history would start there gets a
   wire-only user start line. A scene is created with an explicit empty tool
   selection (changeable from the conversation tool sheet), and its continuous
-  briefing uses story-state headings rather than the task brief. A scene can
-  also start from **workspace files**: `rp/<story>/card.json` plus an optional
-  `scene.json` in a permanent workspace, browsed and validated in the same
-  dialog (`rp_format`/`rp_validate` describe and check that format). The
-  assistant's card dialog can export itself to that layout, which keeps the
-  database path as the editor for legacy cards. **The persona is frozen at
-  creation**: the scene keeps its own copy of the assistant prompt, name and
-  card, so editing a card later (or the file it came from) does not rewrite a
-  story already in progress; **Scene settings** has an explicit reload for when
-  the user does want the current card, and that reload is offered only when the
-  live assistant actually has a card (a folder- or proposal-created scene has
-  its persona only in the snapshot). **The workshop** is the built-in home for
-  preparing this kind of material: one permanent workspace
+  briefing uses story-state headings rather than the task brief. Every new scene
+  — whether the character is an assistant card or `rp/<story>/card.json` plus an
+  optional `scene.json` — binds the built-in workshop workspace: RP material has
+  one home, and the old workspace choice and folder browser are gone. The engine
+  scans `rp/` with a bounded loader (`RoleplayStoryLoader.scan`; depth 3, 200
+  folders, 60 stories, and a truncated result says so), and the wall's **Import
+  a story from another workspace…** copies a story out of another permanent
+  workspace with `importStory` — a copy through `WorkspaceCopy`, never a
+  reference, the source untouched. A story is validated with the same
+  `RoleplayValidator`/`RoleplayCodec` as `rp_validate`, and its card JSON is
+  frozen into the snapshot verbatim. A story-sourced scene defaults to the
+  default assistant's provider/model and can pick another; the assistant's card
+  export now writes only into the workshop (`rp/<folder>/card.json`, no
+  overwrite), which is the migration path for legacy cards. **The persona is
+  frozen at creation**: the scene keeps its own copy of the assistant prompt,
+  name and card, so editing a card later (or the file it came from) does not
+  rewrite a story already in progress; **Scene settings** has an explicit reload
+  for when the user does want the current card, and that reload is offered only
+  when the live assistant actually has a card (a story- or proposal-created
+  scene has its persona only in the snapshot). **The workshop** is the built-in
+  home for preparing this kind of material: one permanent workspace
   (`workspaces.kind = "workshop"`, schema v29 — the v28 role-play and
   configuration workshops were merged into it, and a leftover configuration row
   becomes an ordinary permanent workspace with its files and conversations
@@ -257,7 +269,7 @@ Confirmed by `README.md:17-29` and by the code:
   set (`app_list_prompts` / `app_read_prompt` list and read the user's prompt
   library, `app_propose_prompt` prepares a new or updated entry). `rp_create_scene`
   only prepares a **scene proposal card** and creates nothing until the user
-  taps **Create and open**, which runs the same creator as the New-scene dialog
+  taps **Create and open**, which runs the same creator as the card wall
   and binds the new scene to the workshop; the assistant and instruction
   proposals write nothing either — their cards open the existing assistant
   editor or Files text editor prefilled, and Save there is the only write. A

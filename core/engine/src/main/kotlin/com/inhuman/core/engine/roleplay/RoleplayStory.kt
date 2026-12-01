@@ -1,22 +1,80 @@
 package com.inhuman.core.engine.roleplay
 
 import com.inhuman.core.files.SessionWorkspace
+import com.inhuman.core.files.WorkspaceCopy
+import com.inhuman.core.files.WorkspaceTransfer
 import java.io.File
 
-/** The two file names a story folder uses. */
+/** The file names and folder a story uses. */
 object RoleplayStoryFiles {
 	const val CARD = "card.json"
 	const val SCENE = "scene.json"
+
+	/**
+	 * The one workspace folder story material lives in.
+	 *
+	 * There is no second root and no per-call choice: the RP material home is
+	 * the built-in workshop, and a story is `rp/<story>/card.json` there. A
+	 * scene started from a story keeps that workspace, so the character and its
+	 * files stay in the same place. Folders under the root may be nested; the
+	 * scan is what finds them.
+	 */
+	const val ROOT = "rp"
 }
 
-/** One sub-folder offered by the story-folder browser. */
-data class StoryFolder(
-	/** Workspace-relative path, `/`-separated. */
-	val path: String,
-	val name: String,
-	/** Whether this folder directly contains a `card.json` (i.e. can be a story). */
-	val hasCard: Boolean,
+/**
+ * One story folder found by [RoleplayStoryLoader.scan].
+ *
+ * A folder that exists but cannot start a scene is still an entry: the card
+ * list shows it as one that needs fixing, with the same findings `rp_validate`
+ * would print, instead of silently leaving a folder the user wrote out of the
+ * list.
+ */
+data class StoryEntry(
+	/** Workspace-relative path of the folder, `/`-separated. */
+	val folder: String,
+	/** The decoded story, or null when the folder cannot start a scene. */
+	val story: RoleplayStory?,
+	/** Blocking findings when [story] is null; warnings live on the story. */
+	val issues: List<RoleplayValidator.Issue> = emptyList(),
+	/** A folder-level failure (the card could not even be read). */
+	val error: String? = null,
+) {
+	val usable: Boolean get() = story != null
+
+	/** The name a card shows: the card's own name, then the folder name. */
+	val name: String
+		get() = story?.card?.name?.trim().orEmpty().ifBlank { folder.substringAfterLast('/') }
+}
+
+/** What scanning a story root found. */
+data class StoryScan(
+	val entries: List<StoryEntry>,
+	/**
+	 * True when a bound cut the scan short.
+	 *
+	 * Read as "there may be more", never as "that is all": the card list shows
+	 * a note rather than quietly presenting a partial list as complete.
+	 */
+	val truncated: Boolean,
 )
+
+/** What copying a story folder between workspaces produced. */
+sealed interface StoryImport {
+	/**
+	 * @param folder workspace-relative path of the copy.
+	 * @param files the file names copied, in order.
+	 * @param sceneSkipped non-null when `scene.json` exists but could not be
+	 *   copied; the folder still starts a scene without it.
+	 */
+	data class Ok(
+		val folder: String,
+		val files: List<String>,
+		val sceneSkipped: String? = null,
+	) : StoryImport
+
+	data class Failed(val reason: String) : StoryImport
+}
 
 /**
  * A story read from one workspace folder.
@@ -51,20 +109,6 @@ sealed interface StoryOutcome {
 	data class Failed(val reason: String) : StoryOutcome
 }
 
-/** What listing one folder produced. */
-sealed interface StoryListing {
-	data class Ok(
-		val path: String,
-		val entries: List<StoryFolder>,
-		/** True when the folder list was capped by the workspace limit. */
-		val truncated: Boolean,
-		/** Whether the folder being listed is itself a story. */
-		val hasCardHere: Boolean,
-	) : StoryListing
-
-	data class Failed(val reason: String) : StoryListing
-}
-
 /**
  * Read role-play material from a workspace folder.
  *
@@ -81,6 +125,158 @@ sealed interface StoryListing {
  * the validator reports as an ordinary issue.
  */
 object RoleplayStoryLoader {
+
+	/** How deep below `rp/` a story folder may sit. */
+	const val SCAN_DEPTH = 3
+
+	/** How many folders one scan may open before it reports a truncated list. */
+	const val SCAN_FOLDERS = 200
+
+	/** How many stories one scan may read before it reports a truncated list. */
+	const val SCAN_STORIES = 60
+
+	/**
+	 * Scan [root] for story folders.
+	 *
+	 * A folder is a story when it directly contains `card.json`; the scan then
+	 * does not descend into it (a story folder may hold other material, and a
+	 * `card.json` below it would be a second, unrelated story). Folders without
+	 * a card are walked up to [maxDepth] levels below the root, so a user who
+	 * groups stories in sub-folders is still found.
+	 *
+	 * An absent root is an empty scan, not a failure: that is the state before
+	 * anything has been authored, and it must render as "nothing here yet"
+	 * rather than as an error row. Every path goes through
+	 * [SessionWorkspace.resolve], so a link out of the workspace is skipped by
+	 * the same gate as every other read.
+	 */
+	fun scan(
+		workspace: SessionWorkspace,
+		root: String = RoleplayStoryFiles.ROOT,
+		maxDepth: Int = SCAN_DEPTH,
+		maxFolders: Int = SCAN_FOLDERS,
+		maxStories: Int = SCAN_STORIES,
+	): StoryScan {
+		val cleanRoot = root.trim().trim('/')
+		val rootDir = when (val resolved = workspace.resolve(cleanRoot)) {
+			is SessionWorkspace.Resolution.Ok -> resolved.file
+			is SessionWorkspace.Resolution.Rejected -> return StoryScan(emptyList(), false)
+		}
+		if (!rootDir.isDirectory) return StoryScan(emptyList(), false)
+
+		val entries = mutableListOf<StoryEntry>()
+		var foldersOpened = 0
+		var truncated = false
+		// Breadth-first, so a truncated scan keeps the shallow stories -- the
+		// by-convention `rp/<story>/` ones -- rather than an arbitrary deep set.
+		val queue = ArrayDeque<Pair<String, Int>>()
+		queue += cleanRoot to 0
+		while (queue.isNotEmpty()) {
+			val (path, depth) = queue.removeFirst()
+			if (foldersOpened >= maxFolders) {
+				truncated = true
+				break
+			}
+			val dir = when (val resolved = workspace.resolve(path)) {
+				is SessionWorkspace.Resolution.Ok -> resolved.file
+				is SessionWorkspace.Resolution.Rejected -> continue
+			}
+			if (!dir.isDirectory) continue
+			foldersOpened++
+			val children = runCatching { dir.listFiles().orEmpty() }
+				.getOrDefault(emptyArray())
+				.asSequence()
+				.filter { it.isDirectory && !it.name.startsWith(".") }
+				.sortedBy { it.name.lowercase() }
+				.toList()
+			for (child in children) {
+				val childPath = if (path.isEmpty()) child.name else "$path/${child.name}"
+				val resolvedChild = when (val resolved = workspace.resolve(childPath)) {
+					is SessionWorkspace.Resolution.Ok -> resolved.file
+					is SessionWorkspace.Resolution.Rejected -> continue
+				}
+				if (File(resolvedChild, RoleplayStoryFiles.CARD).isFile) {
+					if (entries.size >= maxStories) {
+						truncated = true
+						continue
+					}
+					entries += when (val loaded = load(workspace, childPath)) {
+						is StoryOutcome.Ok -> StoryEntry(childPath, loaded.story)
+
+						is StoryOutcome.Invalid -> StoryEntry(
+							folder = childPath,
+							story = null,
+							issues = loaded.issues,
+						)
+
+						is StoryOutcome.Failed -> StoryEntry(
+							folder = childPath,
+							story = null,
+							error = loaded.reason,
+						)
+					}
+				} else if (depth + 1 < maxDepth) {
+					queue += childPath to (depth + 1)
+				}
+			}
+		}
+		return StoryScan(entries, truncated)
+	}
+
+	/**
+	 * Copy one story folder from [source] into [target]'s story root.
+	 *
+	 * A copy, never a reference -- the same rule as every other workspace
+	 * transfer, because a shared file would let one conversation's rollback
+	 * write into the other's material. The destination folder is named after
+	 * the source folder and gets " (2)" rather than replacing an existing
+	 * story. Only the two files the loader reads are copied: a story is exactly
+	 * `card.json` plus an optional `scene.json`, and anything else in the source
+	 * folder is the user's own file, not part of the character.
+	 *
+	 * The copy does not validate first. A folder that cannot start a scene
+	 * today is still worth importing, because the workshop is where it can be
+	 * repaired -- refusing the copy would leave the broken story stranded in a
+	 * workspace the editor no longer offers.
+	 */
+	fun importStory(
+		source: SessionWorkspace,
+		folder: String,
+		target: SessionWorkspace,
+		targetRoot: String = RoleplayStoryFiles.ROOT,
+	): StoryImport {
+		val cleanFolder = folder.trim().trim('/')
+		val cleanRoot = targetRoot.trim().trim('/')
+		val cardPath = join(cleanFolder, RoleplayStoryFiles.CARD)
+		when (val resolved = source.resolve(cardPath)) {
+			is SessionWorkspace.Resolution.Rejected -> return StoryImport.Failed(resolved.reason)
+			is SessionWorkspace.Resolution.Ok ->
+				if (!resolved.file.isFile) return StoryImport.Failed("${displayPath(cleanFolder)} has no ${RoleplayStoryFiles.CARD}")
+		}
+		val desired = cleanFolder.substringAfterLast('/').ifBlank { "story" }
+		val targetFolder = uniqueFolder(target, cleanRoot, desired)
+			?: return StoryImport.Failed("could not find a free story folder name in ${displayPath(cleanRoot)}")
+
+		val copied = mutableListOf<String>()
+		when (val outcome = WorkspaceCopy.file(source, cardPath, target, targetFolder)) {
+			is WorkspaceTransfer.Outcome.Failed -> return StoryImport.Failed(outcome.reason)
+			is WorkspaceTransfer.Outcome.Ok -> copied += RoleplayStoryFiles.CARD
+		}
+
+		val scenePath = join(cleanFolder, RoleplayStoryFiles.SCENE)
+		val sceneExists = when (val resolved = source.resolve(scenePath)) {
+			is SessionWorkspace.Resolution.Rejected -> false
+			is SessionWorkspace.Resolution.Ok -> resolved.file.isFile
+		}
+		var sceneSkipped: String? = null
+		if (sceneExists) {
+			when (val outcome = WorkspaceCopy.file(source, scenePath, target, targetFolder)) {
+				is WorkspaceTransfer.Outcome.Ok -> copied += RoleplayStoryFiles.SCENE
+				is WorkspaceTransfer.Outcome.Failed -> sceneSkipped = outcome.reason
+			}
+		}
+		return StoryImport.Ok(targetFolder, copied, sceneSkipped)
+	}
 
 	/**
 	 * Load [folder] as a story.
@@ -136,59 +332,6 @@ object RoleplayStoryLoader {
 				warnings = warnings,
 			),
 		)
-	}
-
-	/**
-	 * List the sub-folders of [path], for the dialog's browser.
-	 *
-	 * The workspace root is the starting path. Only directories are returned:
-	 * a story is a folder, and offering files would be a way to select a
-	 * `card.json` that is not the folder's card. The listing is capped by the
-	 * workspace's own `maxListEntries`, and a truncated list says so instead of
-	 * quietly hiding folders.
-	 */
-	fun list(workspace: SessionWorkspace, path: String): StoryListing {
-		val cleanPath = path.trim().trim('/')
-		val dir = when (val resolved = workspace.resolve(cleanPath)) {
-			is SessionWorkspace.Resolution.Ok -> resolved.file
-			is SessionWorkspace.Resolution.Rejected -> return StoryListing.Failed(resolved.reason)
-		}
-		if (!dir.exists()) return StoryListing.Failed("no such folder: ${displayPath(cleanPath)}")
-		if (!dir.isDirectory) {
-			return StoryListing.Failed("${displayPath(cleanPath)} is not a folder")
-		}
-
-		val all = runCatching { dir.listFiles().orEmpty() }
-			.getOrElse { failure -> return StoryListing.Failed("could not list the folder: ${failure.message}") }
-			.filter { it.isDirectory }
-			.sortedBy { it.name.lowercase() }
-		val cap = workspace.limits.maxListEntries
-		val entries = all.take(cap).map { child ->
-			val childPath = displayPath(
-				if (cleanPath.isEmpty()) child.name else "$cleanPath/${child.name}",
-			)
-			StoryFolder(
-				path = childPath,
-				name = child.name,
-				hasCard = File(child, RoleplayStoryFiles.CARD).isFile,
-			)
-		}
-		return StoryListing.Ok(
-			path = cleanPath,
-			entries = entries,
-			truncated = all.size > cap,
-			hasCardHere = File(dir, RoleplayStoryFiles.CARD).isFile,
-		)
-	}
-
-	/** Whether [folder] directly contains a card file; a cheap check for the UI. */
-	fun hasCard(workspace: SessionWorkspace, folder: String): Boolean {
-		val clean = folder.trim().trim('/')
-		return when (val r = workspace.resolve(clean)) {
-			is SessionWorkspace.Resolution.Ok ->
-				r.file.isDirectory && File(r.file, RoleplayStoryFiles.CARD).isFile
-			is SessionWorkspace.Resolution.Rejected -> false
-		}
 	}
 
 	private sealed interface FileResult {
@@ -268,6 +411,27 @@ object RoleplayStoryLoader {
 		}
 		return runCatching { ReadResult.Ok(file.readText()) }
 			.getOrElse { failure -> ReadResult.Failed("could not read ${workspace.relativize(file)}: ${failure.message}") }
+	}
+
+	/**
+	 * A folder name under [cleanRoot] that does not exist yet.
+	 *
+	 * " (2)" rather than overwriting, the same rule every other workspace
+	 * import follows: a second import of one story is usually a second copy.
+	 */
+	private fun uniqueFolder(target: SessionWorkspace, cleanRoot: String, desired: String): String? {
+		val safe = desired.replace('/', '-').replace('\\', '-').trim().trim('.').ifBlank { "story" }
+		var n = 1
+		while (n <= 200) {
+			val candidate = if (n == 1) safe else "$safe ($n)"
+			val folder = if (cleanRoot.isEmpty()) candidate else "$cleanRoot/$candidate"
+			when (val resolved = target.resolve(folder)) {
+				is SessionWorkspace.Resolution.Rejected -> return null
+				is SessionWorkspace.Resolution.Ok -> if (!resolved.file.exists()) return folder
+			}
+			n++
+		}
+		return null
 	}
 
 	private fun join(folder: String, name: String): String =

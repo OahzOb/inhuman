@@ -499,18 +499,27 @@ undone:
   non-scene: the auto-title rule renamed it after the first message and the
   persona reload refused it. `{}` decodes as an empty `RoleplayScene` and keeps
   the conversation a scene.
-- **The folder source and the tool share one validator.** `RoleplayStoryLoader`
-  (`core/engine/.../roleplay/RoleplayStory.kt`) is what `NewSceneDialog` uses
-  when it starts from `rp/<story>/card.json`; it calls the same
-  `RoleplayValidator` and `RoleplayCodec` as `rp_validate`, so a folder the
-  assistant checked is accepted by the dialog and both print the same
+- **The card wall and the tool share one validator.** `RoleplayStoryLoader`
+  (`core/engine/.../roleplay/RoleplayStory.kt`) is what the new-scene card wall
+  (`SceneGallery.kt`) uses for a workshop story (`rp/<story>/card.json` plus an
+  optional `scene.json`); it calls the same
+  `RoleplayValidator` and `RoleplayCodec` as `rp_validate`, so a story the
+  assistant checked is accepted by the wall and both print the same
   field-level reason. `card.json` is required and `scene.json` is optional; a
   malformed/over-limit file is an invalid story, never silently "no card", and
-  the card JSON is copied into the snapshot **verbatim**. Only permanent
-  workspaces are offered: a temporary workspace dies with its owner and would
-  take the story files with it. A scene created this way keeps the workspace,
-  while its tools are still the explicit empty list.
-- **A card file may carry its own `name`; a folder scene uses it.** The
+  the card JSON is copied into the snapshot **verbatim**. A scene started this
+  way binds the workshop, while its tools are still the explicit empty list.
+- **The scan and the import are bounded and one-way.** `scan` reads only the
+  workshop's `rp/` root and stops at depth 3, 200 opened folders and 60 stories,
+  returning `StoryScan(entries, truncated)` instead of pretending the list is
+  complete; it does not descend into a folder that is itself a story, skips
+  dot-folders, and an absent root is an empty scan, not an error. `importStory`
+  copies a story out of another permanent workspace's `rp/` through
+  `WorkspaceCopy`/`WorkspaceTransfer` — a **copy, never a reference**, only
+  `card.json` and the optional `scene.json`, and the source is untouched. That
+  copy is how old material moves into the one home; it is a user gesture on the
+  wall, not a second read path, and nothing migrates in the background.
+- **A card file may carry its own `name`; a story scene uses it.** The
   assistant-sourced path keeps the assistant name, but a card that is not owned
   by an assistant needs to name its character: display name is card `name`,
   then the chosen assistant's name, then the folder name. `RoleplaySpec`
@@ -519,12 +528,13 @@ undone:
   read once when the conversation is created; **Scene settings** edits the
   conversation's copy and never writes back, because two writable sources for
   one story would immediately disagree. The card export is the migration path
-  for legacy assistant cards: it writes `rp/<folder>/card.json` through
-  `WorkspaceTransfer`, refuses to overwrite an existing file, and is a copy —
-  later edits to either side do not propagate. An assistant card has no `name`
-  field, so the export writes the assistant's name into the file; otherwise a
-  scene started from that file would fall back to whichever assistant happened
-  to be chosen and its title could change for an unrelated reason.
+  for legacy assistant cards: it writes `rp/<folder>/card.json` into the
+  workshop through `WorkspaceTransfer`, refuses to overwrite an existing file,
+  and is a copy — later edits to either side do not propagate. An assistant card
+  has no `name` field, so the export writes the assistant's name into the file;
+  otherwise a scene started from that file would fall back to whichever
+  assistant happened to be chosen and its title could change for an unrelated
+  reason.
 - **Once a snapshot exists, never fall back to the live row.** A cleared
   assistant card must not silently resurrect through the fallback; the scene's
   persona is the snapshot until the user hits **Reload card and assistant
@@ -560,9 +570,9 @@ authoring helpers, not selectable capabilities:
   refuses in spirit: there is nothing there to grant or refuse.
 - **The reload button has a condition.** `ChatViewModel.reloadRoleplayPersona`
   copies the live assistant's card into the snapshot. A scene created from a
-  workspace folder or from an inline card has no live card; the dialog hides the
+  workshop story or from an inline card has no live card; the dialog hides the
   button (`roleplayReloadable`) instead of letting it empty the frozen persona,
-  and the method refuses as well. This also covers folder scenes that existed
+  and the method refuses as well. This also covers story scenes that existed
   before the guard.
 
 ### A31. The built-in workshop is a workspace kind, not a permission level
@@ -648,17 +658,19 @@ Rules that make the kind safe (each is a bug if undone):
   conversation that is itself a role-play scene gets **none** of the fifteen
   helpers and no workshop paragraph: the role-play prompt already describes the
   story, and "build me a scene" or "manage the assistants" inside it would be a
-  second role. The scene-proposal tool returns data only; the conversation is created by
-  the user's tap through `RoleplaySceneCreator` (the same writer the New-scene
-  dialog uses), with `tools = emptyList()` (stored `"[]"`), the persona frozen
-  and the greeting in the same transaction. A proposed-but-untapped card leaves
-  no database row and no workspace behind. Never let the tool call
-  `repository.create` itself: that would be the first tool writing app state, and
-  it would need a new invariant decision.
-- **A scene created from the workshop binds the workshop workspace.** The
+  second role. The scene-proposal tool returns data only; the conversation is
+  created by the user's tap through `RoleplaySceneCreator` (the same writer the
+  new-scene card wall uses), with `tools = emptyList()` (stored `"[]"`), the
+  persona frozen and the greeting in the same transaction. A proposed-but-
+  untapped card leaves no database row and no workspace behind. Never let the
+  tool call `repository.create` itself: that would be the first tool writing app
+  state, and it would need a new invariant decision.
+- **Every new scene binds the workshop workspace.** The
   permanent workspace is where the materials and the transcripts live, so
-  deleting the scene does not delete the cards. A scene created from a workspace
-  folder keeps that permanent workspace instead.
+  deleting the scene does not delete the cards; a story imported from another
+  workspace is copied into that same `rp/`, so the binding does not depend on
+  the character's source. Existing scenes keep whatever workspace they were
+  created in.
 - **The workshop is app-owned: no rename, no single delete, no bulk delete.**
   `renameWorkspace` returns early for any non-`NONE` kind, `deleteWorkspace`
   refuses the workshop even when empty, and `deleteWorkspaces` filters every
@@ -2332,10 +2344,10 @@ conversation record: scenes are conversations with a frozen persona and cannot b
 found in a mixed list by scrolling, and the workshop is where the agent prepares
 the cards and pages those scenes use. Each row's body opens its destination
 (scene filter / workshop hub), and its trailing action starts the thing in one
-tap (`New` opens `NewSceneDialog`; `New chat` creates a workshop conversation and
-opens it). Both were reachable before, but only through the Create sheet or a
-second screen, and the entry the user wanted most often was the last thing they
-could see.
+tap (`New` opens the new-scene card wall; `New chat` creates a workshop
+conversation and opens it). Both were reachable before, but only through the
+Create sheet or a second screen, and the entry the user wanted most often was
+the last thing they could see.
 
 **Back from any conversation returns Home, in one press.** The previous stack
 unwound conversation → workspace detail → Workspaces list → Home, so a scene or

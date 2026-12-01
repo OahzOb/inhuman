@@ -450,6 +450,19 @@ Phase 1 的投影稳定，否则多角色的上下文形状会返工。
    依次取卡名 → 助手名 → 文件夹名作场景标题与 `{{char}}`。`RoleplayCardEditor` 增加
    「导出到工作区…」，把当前卡写到 `rp/<folder>/card.json`，不覆盖已有文件。`scene.json`
    只是创建模板，场景设定编辑不回写文件。
+12. **2026-12-01：场景入口改为卡片墙，资料只有一个家。** 旧的 `NewSceneDialog` 删除，
+   新建场景 = 卡片墙 → 详情 → 开始（`SceneGallery.kt`/`ScenePicker.kt`）：助手角色卡与
+   工坊 `rp/` 下的故事同墙，点卡进详情，故事设定默认折叠，助手卡场景用该助手、故事卡场景
+   默认用默认助手且可在详情里换一个。所有新场景统一绑工坊（`repository.ensureWorkshop`），
+   不再选工作区、不再浏览文件夹；故事扫描改为引擎内的有界扫描
+   `RoleplayStoryLoader.scan`（深度 3、200 个文件夹、60 个故事，超限报截断而不是假装列全），
+   旧工作区里的故事经卡片墙「从其他工作区导入故事…」用 `importStory` **复制**进工坊
+   （`WorkspaceCopy`/`WorkspaceTransfer`，只复制 `card.json` + 可选 `scene.json`，源文件不动，
+   有问题的故事也可以先导入）。卡编辑器导出改为「导出到工坊」，只填文件夹名。
+   `RoleplayStoryLoader.list`/`hasCard` 与 `StoryFolder`/`StoryListing` 随浏览器删除。
+   没有 schema 变更；`RoleplaySceneCreator` 仍是唯一写入，`tools` 仍显式 `[]`，
+   `stage`/`state`/`opening` 原样带入、只有五个文本字段可在创建页编辑；已有场景保留各自的
+   工作区。见 `docs/proposals/rp-scene-gallery.md`。
 
 ---
 

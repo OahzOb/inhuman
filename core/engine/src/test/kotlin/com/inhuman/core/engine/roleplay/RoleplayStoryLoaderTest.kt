@@ -13,15 +13,16 @@ import java.io.File
  * Reading a story folder is the user-facing twin of `rp_validate`, so these
  * tests pin the parts a dialog relies on: a card is required, every refusal
  * names the file or field at fault, unknown fields survive as warnings, and a
- * story without a scene is legal.
+ * story without a scene is legal. The scan and import cases pin the card
+ * list's bounds and the copy-never-reference rule.
  */
 class RoleplayStoryLoaderTest {
 
 	@get:Rule
 	val tmp = TemporaryFolder()
 
-	private fun workspace(): Pair<SessionWorkspace, File> {
-		val root = tmp.newFolder("workspace")
+	private fun workspace(name: String = "workspace"): Pair<SessionWorkspace, File> {
+		val root = tmp.newFolder(name)
 		return SessionWorkspace.open(root) to root
 	}
 
@@ -128,31 +129,133 @@ class RoleplayStoryLoaderTest {
 	}
 
 	@Test
-	fun `listing shows folders, marks the ones with a card, and can go up`() {
-		val (workspace, root) = workspace()
-		story(root, "rp/archivist", card)
-		File(root, "rp/notes").mkdirs()
-		File(root, "rp/readme.txt").writeText("not a folder")
+	fun `a missing folder fails instead of reading the root`() {
+		val (workspace, _) = workspace()
 
-		val rootListing = RoleplayStoryLoader.list(workspace, "") as StoryListing.Ok
-		assertTrue(rootListing.entries.any { it.path == "rp" && !it.hasCard })
-		assertTrue(rootListing.entries.none { it.name == "readme.txt" })
-
-		val rpListing = RoleplayStoryLoader.list(workspace, "rp") as StoryListing.Ok
-		assertEquals("rp", rpListing.path)
-		assertTrue(rpListing.entries.single { it.name == "archivist" }.hasCard)
-		assertTrue(rpListing.entries.single { it.name == "notes" }.hasCard.not())
-
-		val folderListing = RoleplayStoryLoader.list(workspace, "rp/archivist") as StoryListing.Ok
-		assertTrue(folderListing.hasCardHere)
-		assertTrue(RoleplayStoryLoader.hasCard(workspace, "rp/archivist"))
+		assertTrue(RoleplayStoryLoader.load(workspace, "rp/nope") is StoryOutcome.Failed)
 	}
 
 	@Test
-	fun `a missing folder fails instead of listing the root`() {
+	fun `scan finds stories at the root and in nested groups`() {
+		val (workspace, root) = workspace()
+		story(root, "rp/archivist", card)
+		story(root, "rp/rain/bar", """{"name":"Bartender"}""")
+		File(root, "rp/notes").mkdirs()
+		File(root, "rp/readme.txt").writeText("not a folder")
+
+		val scan = RoleplayStoryLoader.scan(workspace)
+
+		assertEquals(listOf("rp/archivist", "rp/rain/bar"), scan.entries.map { it.folder }.sorted())
+		assertTrue(scan.entries.all { it.usable })
+		assertEquals("Bartender", scan.entries.single { it.folder == "rp/rain/bar" }.name)
+		assertTrue(!scan.truncated)
+	}
+
+	@Test
+	fun `scan reports a broken story instead of hiding the folder`() {
+		val (workspace, root) = workspace()
+		story(root, "rp/broken", """{"description": ["nope"]}""")
+		File(root, "rp/nocards").mkdirs()
+
+		val scan = RoleplayStoryLoader.scan(workspace)
+
+		val entry = scan.entries.single()
+		assertEquals("rp/broken", entry.folder)
+		assertTrue(!entry.usable)
+		assertTrue(entry.issues.any { !it.warning })
+		assertEquals("broken", entry.name)
+	}
+
+	@Test
+	fun `scan does not descend into a folder that is itself a story`() {
+		val (workspace, root) = workspace()
+		story(root, "rp/archivist", card)
+		story(root, "rp/archivist/extra", """{"name":"Nested"}""")
+
+		val scan = RoleplayStoryLoader.scan(workspace)
+
+		assertEquals(listOf("rp/archivist"), scan.entries.map { it.folder })
+	}
+
+	@Test
+	fun `an absent story root is an empty scan, not an error`() {
 		val (workspace, _) = workspace()
 
-		assertTrue(RoleplayStoryLoader.list(workspace, "rp/nope") is StoryListing.Failed)
-		assertTrue(RoleplayStoryLoader.load(workspace, "rp/nope") is StoryOutcome.Failed)
+		val scan = RoleplayStoryLoader.scan(workspace)
+
+		assertTrue(scan.entries.isEmpty())
+		assertTrue(!scan.truncated)
+	}
+
+	@Test
+	fun `scan reports truncation when a bound cuts the walk short`() {
+		val (workspace, root) = workspace()
+		story(root, "rp/group/one", card)
+		File(root, "rp/other").mkdirs()
+
+		val scan = RoleplayStoryLoader.scan(workspace, maxFolders = 1)
+
+		assertTrue(scan.truncated)
+		assertTrue(scan.entries.isEmpty())
+	}
+
+	@Test
+	fun `story count is capped and says so`() {
+		val (workspace, root) = workspace()
+		story(root, "rp/one", """{"name":"One"}""")
+		story(root, "rp/two", """{"name":"Two"}""")
+
+		val scan = RoleplayStoryLoader.scan(workspace, maxStories = 1)
+
+		assertEquals(1, scan.entries.size)
+		assertTrue(scan.truncated)
+	}
+
+	@Test
+	fun `import copies the card and scene and leaves the source alone`() {
+		val (source, sourceRoot) = workspace("source")
+		val (target, targetRoot) = workspace("target")
+		story(sourceRoot, "rp/archivist", card, """{"world":"LEGACY"}""")
+		File(sourceRoot, "rp/archivist/notes.md").writeText("not a story file")
+
+		val result = RoleplayStoryLoader.importStory(source, "rp/archivist", target)
+
+		val ok = result as StoryImport.Ok
+		assertEquals("rp/archivist", ok.folder)
+		assertEquals(listOf("card.json", "scene.json"), ok.files)
+		assertNull(ok.sceneSkipped)
+		assertTrue(File(targetRoot, "rp/archivist/card.json").isFile)
+		assertTrue(File(targetRoot, "rp/archivist/scene.json").isFile)
+		assertTrue(!File(targetRoot, "rp/archivist/notes.md").exists())
+		assertTrue(File(sourceRoot, "rp/archivist/card.json").isFile)
+		val loaded = RoleplayStoryLoader.load(target, "rp/archivist") as StoryOutcome.Ok
+		assertEquals("Archivist", loaded.story.card.name)
+		assertEquals("LEGACY", loaded.story.scene?.world)
+	}
+
+	@Test
+	fun `a second import gets a new folder instead of overwriting`() {
+		val (source, sourceRoot) = workspace("source")
+		val (target, targetRoot) = workspace("target")
+		story(sourceRoot, "rp/archivist", card)
+
+		RoleplayStoryLoader.importStory(source, "rp/archivist", target)
+		val result = RoleplayStoryLoader.importStory(source, "rp/archivist", target)
+
+		assertEquals("rp/archivist (2)", (result as StoryImport.Ok).folder)
+		assertTrue(File(targetRoot, "rp/archivist (2)/card.json").isFile)
+		assertTrue(File(targetRoot, "rp/archivist/card.json").isFile)
+	}
+
+	@Test
+	fun `importing a folder without a card fails`() {
+		val (source, sourceRoot) = workspace("source")
+		val (target, _) = workspace("target")
+		File(sourceRoot, "rp/empty").mkdirs()
+
+		val result = RoleplayStoryLoader.importStory(source, "rp/empty", target)
+
+		assertTrue(result is StoryImport.Failed)
+		assertTrue((result as StoryImport.Failed).reason.contains("card.json"))
 	}
 }

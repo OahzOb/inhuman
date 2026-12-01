@@ -552,6 +552,15 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `SceneProposal` only; the user's tap creates it through `RoleplaySceneCreator`
   with `tools = "[]"`, the frozen snapshot, the greeting, the current model and
   the workshop as its workspace; an untapped proposal leaves no row and no file.
+  RP material has **one home**, the workshop's `rp/` folder: the new-scene entry
+  is the card picker (`SceneGallery.kt` / `ScenePicker.kt`), which has two
+  presentations of the same list -- a wall of tiles and a swipeable card stack
+  (`ScenePickerLayout`) -- merges the
+  assistant cards and the workshop's `rp/` stories, offers a copy-import for
+  stories found in other permanent workspaces, and binds every new scene here.
+  The old source switch, folder browser and arbitrary-workspace materials source
+  are gone, and the card editor's export writes into the workshop only (the
+  scan/import bounds and the validator are the role-play source bullet's).
   The configuration helpers only read and draft: reads return content fields
   (never tools, provider or approval rules), each permanent workspace's root
   `AGENTS.md`, and now the saved-prompt library; an assistant or instruction
@@ -574,9 +583,10 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   workspace → Workspaces list → Home made exiting cost three presses, and the
   hubs are re-enterable entries, not ancestors. The two rows above the home list
   carry their own one-tap start actions (Scenes → **New** opens the new-scene
-  dialog; Workshop → **New chat** creates a workshop conversation and opens it),
-  and the Scenes row toggles a filter over the same list rather than opening a
-  second list. See `docs/07-gotchas.md` A39, `docs/06-agent-loop-ui.md`.
+  card wall; Workshop → **New chat** creates a workshop conversation and opens
+  it), and the Scenes row toggles a filter over the same list rather than
+  opening a second list. See `docs/07-gotchas.md` A39,
+  `docs/06-agent-loop-ui.md`.
 - **A role-play reply is painted, not rewritten.** In a scene assistant text
   goes through `RoleplayText` (`app/.../ui/chat/RoleplayText.kt`), not the
   Markdown renderer: narration secondary, quoted speech in the reading colour,
@@ -698,21 +708,28 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `docs/proposals/rp-formatting.md` §9 (P0a is text-only; P1/P2 were not taken).
   `RoleplayCardImportTest` pins the formats, the cleanup, the truncation and the
   failure reasons.
-- **A scene can start from workspace files, and that source shares the tool's
-  validator.** `NewSceneDialog` offers assistant cards or a permanent workspace
-  folder (`rp/<story>/card.json` + optional `scene.json`), browsed and read by
-  `RoleplayStoryLoader`; it calls the same `RoleplayValidator`/`RoleplayCodec`
-  as `rp_validate`, so the dialog and the tool cannot disagree. The card JSON is
-  copied into `rpSnapshotJson` verbatim; a card file's optional `name` is the
-  scene title and `{{char}}` (then the assistant name, then the folder name).
-  A folder-built conversation keeps that permanent workspace while its tools
-  remain the explicit empty list; `scene.json` is a creation template and
-  Scene-settings edits never write back. The assistant editor's **Export to
-  workspace…** writes `rp/<folder>/card.json` through `WorkspaceTransfer`,
-  refuses to overwrite, writes the assistant's name into the card when it had
-  none, and is the migration path for legacy cards. Do not move the folder rules
-  into the Android layer: the engine loader is the one place both callers read
-  them.
+- **A new scene starts from the picker, and its sources share the tool's
+  validator.** The picker (`SceneGallery.kt`; state and pure rules in
+  `ScenePicker.kt`: `SceneCard` Assistant/Story/Broken, `ScenePickerState`,
+  `SceneImportCandidate`) merges the decodable assistant cards and the
+  workshop's `rp/` stories; a story is `rp/<story>/card.json` + optional
+  `scene.json`, read by `RoleplayStoryLoader.scan` and checked with the same
+  `RoleplayValidator`/`RoleplayCodec` as `rp_validate`, so the picker and the tool
+  cannot disagree. The scan is bounded (root `rp`, depth 3, 200 folders, 60
+  stories, a truncated list says so; an absent root is empty, not an error).
+  A story imported from another permanent workspace is **copied**
+  (`RoleplayStoryLoader.importStory` → `WorkspaceCopy`/`WorkspaceTransfer`; only
+  the two files; source untouched) -- never a reference. The card JSON is copied
+  into `rpSnapshotJson` verbatim; a card file's optional `name` is the scene
+  title and `{{char}}` (then the chosen assistant name, then the folder name).
+  Every new scene binds the workshop while its tools remain the explicit empty
+  list; the five text fields are the only editable creation inputs, and a
+  story's `stage`/`state`/`opening` are carried over untouched; Scene-settings
+  edits never write back. The assistant editor's **Export to workshop…** writes
+  `rp/<folder>/card.json` into the workshop through `WorkspaceTransfer`, refuses
+  to overwrite, writes the assistant's name into the card when it had none, and
+  is the migration path for legacy cards. Do not move the folder/scan rules into
+  the Android layer: the engine loader is the one place both callers read them.
 - **The final-answer retry keeps tools but suppresses calls.** The **Answer
   again** choice in Rewind rewrites final text from existing results; keeping the
   definitions preserves the cache prefix, while a transient system instruction

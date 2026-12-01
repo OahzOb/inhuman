@@ -79,22 +79,27 @@ data class AgentsUiState(
 	val savedPrompts: List<SavedPromptEntity> = emptyList(),
 )
 
-/** A permanent workspace offered as an export destination. */
-data class CardExportWorkspace(val id: String, val name: String)
-
 /**
- * The "export this assistant's card to a workspace file" dialog.
+ * The "export this assistant's card to the workshop" dialog.
  *
  * The card JSON is captured when the dialog opens, so the dialog exports
  * exactly the card the user was looking at -- including edits made in the card
  * editor and not yet saved, because the export action is offered from inside
- * that editor.
+ * that editor. The destination is the workshop and only the workshop: RP
+ * material has one home (`rp/<folder>/card.json` there), so the dialog asks for
+ * a folder name and nothing else.
  */
 data class CardExportDraft(
 	val assistantName: String,
 	val cardJson: String,
-	val workspaces: List<CardExportWorkspace> = emptyList(),
-	val selectedWorkspaceId: String? = null,
+	/**
+	 * The workshop row every export writes into.
+	 *
+	 * Null when the workshop could not be created; the dialog then explains why
+	 * there is nowhere to export instead of offering an Export button that
+	 * cannot work.
+	 */
+	val workshopId: String? = null,
 	val folderName: String = "",
 	val busy: Boolean = false,
 	val error: String? = null,
@@ -605,8 +610,13 @@ class AgentsViewModel(
 	 * [card] is passed in rather than read from the draft because the card
 	 * editor edits a local copy until Save; exporting must write the words the
 	 * user is looking at, not the last saved version.
+	 *
+	 * The destination is not a choice any more: RP material has one home, the
+	 * workshop. [workshopName] comes from the screen because this view model's
+	 * context follows the system locale rather than the UI's -- the same reason
+	 * the workshop entries pass their name in.
 	 */
-	fun openCardExport(card: RoleplayCard) {
+	fun openCardExport(card: RoleplayCard, workshopName: String) {
 		val draft = _state.value.editing ?: return
 		// An assistant-sourced card has no `name` field -- the assistant's name
 		// plays that role. The exported file is not owned by an assistant any
@@ -621,20 +631,24 @@ class AgentsViewModel(
 		val json = RoleplayCodec.encodeCard(exported)
 		if (json.isBlank()) return
 		viewModelScope.launch {
-			val workspaces = runCatching { conversations.workspaces() }
-				.onFailure { Diag.w("agent", "export workspace list read failed", it) }
-				.getOrDefault(emptyList())
-				.filter { it.isPermanent }
-				.map { CardExportWorkspace(it.id, it.name) }
+			val workshop = withContext(Dispatchers.IO) {
+				runCatching { conversations.ensureWorkshop(workshopName) }
+					.onFailure { Diag.w("agent", "export workshop ensure failed", it) }
+					.getOrNull()
+			}
 			_state.update {
 				it.copy(
 					cardExport = CardExportDraft(
 						assistantName = draft.name.trim()
 							.ifBlank { context.getString(R.string.roleplay_character_fallback) },
 						cardJson = json,
-						workspaces = workspaces,
-						selectedWorkspaceId = workspaces.firstOrNull()?.id,
+						workshopId = workshop?.id,
 						folderName = exportFolderName(draft.name),
+						error = if (workshop == null) {
+							context.getString(R.string.roleplay_export_no_workshop)
+						} else {
+							null
+						},
 					),
 				)
 			}
@@ -871,22 +885,21 @@ class AgentsViewModel(
 	}
 
 	/**
-	 * Write the captured card to `rp/<folder>/card.json` in a permanent
-	 * workspace.
+	 * Write the captured card to `rp/<folder>/card.json` in the workshop.
 	 *
 	 * The write goes through [WorkspaceTransfer] rather than a bare
 	 * `File.writeText`: quota, per-file ceiling and the path fence are the same
-	 * rules the user's own imports obey, and the workspace must already exist.
-	 * An existing `card.json` is refused instead of overwritten -- an export
-	 * from a different assistant must not silently replace a character file.
+	 * rules the user's own imports obey. An existing `card.json` is refused
+	 * instead of overwritten -- an export from a different assistant must not
+	 * silently replace a character file.
 	 */
 	fun exportCard() {
 		val export = _state.value.cardExport ?: return
 		if (export.busy || export.savedPath != null) return
-		val workspaceId = export.selectedWorkspaceId
-		if (workspaceId == null) {
+		val workshopId = export.workshopId
+		if (workshopId == null) {
 			updateCardExport {
-				it.copy(error = context.getString(R.string.roleplay_export_no_workspaces))
+				it.copy(error = context.getString(R.string.roleplay_export_no_workshop))
 			}
 			return
 		}
@@ -901,7 +914,7 @@ class AgentsViewModel(
 		viewModelScope.launch {
 			val result = withContext(Dispatchers.IO) {
 				runCatching {
-					val workspace = conversations.workspace(workspaceId)
+					val workspace = conversations.workspace(workshopId)
 					val path = "${EXPORT_ROOT.trim('/')}/$folder/card.json"
 					when (val resolved = workspace.resolve(path)) {
 						is SessionWorkspace.Resolution.Rejected -> error(resolved.reason)
