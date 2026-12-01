@@ -49,6 +49,18 @@ interface WorkspaceDao {
 	@Query("UPDATE workspaces SET updatedAt = :now WHERE id = :id")
 	suspend fun touch(id: String, now: Long)
 
+	/**
+	 * Replace the conversations this workspace may read.
+	 *
+	 * The whole list, not a delta, and empty means none: an empty list removes
+	 * the workshop's read tool from the next request. Only the workshop sheet
+	 * writes this; no tool and no model output can widen it. It does not touch
+	 * `updatedAt` -- sharing a conversation is not editing the workspace, and
+	 * bumping the timestamp would reorder the Workspaces screen.
+	 */
+	@Query("UPDATE workspaces SET readableConversationsJson = :json WHERE id = :id")
+	suspend fun setReadableConversations(id: String, json: String)
+
 	@Query("DELETE FROM workspaces WHERE id = :id")
 	suspend fun delete(id: String)
 
@@ -794,13 +806,14 @@ interface SavedPromptDao {
 	// download acknowledgement, again for the workspace kind that marks the
 	// built-in role-play workshop, and again for merging the two built-in
 	// workshops into one, again for the rehearsal trial budget, again for the
-	// assistant-level rehearsal model list, and again for the per-message
-	// role-play status snapshot. Room refuses to open a database whose schema
+	// assistant-level rehearsal model list, again for the per-message
+	// role-play status snapshot, and again for the workshop's readable
+	// conversation list. Room refuses to open a database whose schema
 	// hash does not match rather than guessing, which is how each was caught:
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 33,
+	version = 34,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -819,7 +832,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 33
+		const val VERSION = 34
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1545,6 +1558,24 @@ abstract class InhumanDatabase : RoomDatabase() {
 		}
 
 		/**
+		 * The workshop's readable-conversation list.
+		 *
+		 * Additive and defaulted to the empty string, which means "nothing is
+		 * shared": an upgraded install keeps the workshop's read helper absent
+		 * rather than showing a tool with no data. The user's share sheet is the
+		 * only writer, and the value is information, not a capability -- see
+		 * `docs/proposals/conversation-references.md`.
+		 */
+		val MIGRATION_33_34 = object : Migration(33, 34) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"ALTER TABLE workspaces ADD COLUMN " +
+						"readableConversationsJson TEXT NOT NULL DEFAULT ''",
+				)
+			}
+		}
+
+		/**
 		 * Every migration, in order.
 		 *
 		 * A builder must not copy this list. `:core:data` uses
@@ -1585,6 +1616,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_30_31,
 			MIGRATION_31_32,
 			MIGRATION_32_33,
+			MIGRATION_33_34,
 		)
 
 		/**

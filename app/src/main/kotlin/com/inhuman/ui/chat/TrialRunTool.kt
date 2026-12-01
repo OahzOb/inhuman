@@ -17,13 +17,19 @@ import kotlinx.serialization.json.JsonObject
 internal const val TRIAL_TOOL_NAME = "trial_run"
 
 /**
- * How many requests one authorization buys.
+ * How many provider requests one authorization buys.
  *
- * The user agreed to eight when the feature was shipped. It is a constant, not
- * a setting: the number the dialog names must be the number the accounting
- * uses, and a Settings row would let the two drift.
+ * The user agreed to twenty-four on 2026-12-01, when the workshop gained the
+ * scene rehearsal: a prompt trial spends one, while a scene rehearsal spends
+ * about two per round (the simulated player's request and the character's
+ * request). The grant is sized for roughly three three-round rehearsals, or a
+ * mix of rehearsals and prompt trials; the dialogue names this number and the
+ * accounting spends exactly one per request.
+ *
+ * It is a constant, not a setting: the number the dialog names must be the
+ * number the accounting uses, and a Settings row would let the two drift.
  */
-internal const val TRIAL_REQUESTS_PER_GRANT = 8
+internal const val TRIAL_REQUESTS_PER_GRANT = 24
 
 /** A draft beyond this is not a prompt an ordinary assistant editor would hold. */
 private const val TRIAL_MAX_PROMPT_CHARS = 16_000
@@ -151,24 +157,14 @@ internal class TrialRunTool(
 		}
 
 		// The model is the user's choice, expressed as a list on the assistant;
-		// the agent may only pick inside that list (docs/08 §1.8 B tier).
+		// the agent may only pick inside that list (docs/08 §1.8 B tier). The
+		// rule is shared with the scene rehearsal.
 		val requestedModel = stringArg(arguments, "model")
-		val model = when {
-			allowedModels.isEmpty() -> {
-				if (requestedModel != null && requestedModel != inheritedModel) {
-					return ToolResult.error(
-						"This assistant has no rehearsal model list, so a trial uses the " +
-							"assistant's own model ($inheritedModel). Remove the model argument.",
-					)
-				}
-				inheritedModel
-			}
-			requestedModel == null -> allowedModels.first()
-			requestedModel in allowedModels -> requestedModel
-			else -> return ToolResult.error(
-				"model '$requestedModel' is not in this assistant's rehearsal model list " +
-					"(${allowedModels.joinToString()}). Choose one of those.",
-			)
+		val model = when (
+			val choice = chooseRehearsalModel(requestedModel, inheritedModel, allowedModels)
+		) {
+			is RehearsalModelChoice.Chosen -> choice.model
+			is RehearsalModelChoice.Refused -> return ToolResult.error(choice.message)
 		}
 		Diag.i("trial", "request model=$model promptChars=${prompt.length} messageChars=${message.length}")
 		val leftAfter = takeBudget()
@@ -270,3 +266,41 @@ private fun stringArg(arguments: JsonObject, name: String): String? =
 	arguments[name]
 		?.let { runCatching { it.toString().trim('"') }.getOrNull() }
 		?.trim()
+
+/**
+ * The model a workshop rehearsal may use, decided by the user's list.
+ *
+ * A rehearsal runs a real completion on the user's provider account, and the
+ * model is the user's choice (docs/08 §1.8 B tier): an empty list inherits the
+ * assistant's model, one entry pins it, several are a candidate list the author
+ * model may choose among but never extend. Shared by `trial_run` and
+ * `rp_rehearse` so the two helpers cannot disagree about what "inherit" means.
+ */
+internal sealed interface RehearsalModelChoice {
+	data class Chosen(val model: String) : RehearsalModelChoice
+
+	data class Refused(val message: String) : RehearsalModelChoice
+}
+
+internal fun chooseRehearsalModel(
+	requested: String?,
+	inheritedModel: String,
+	allowedModels: List<String>,
+): RehearsalModelChoice = when {
+	allowedModels.isEmpty() -> {
+		if (requested != null && requested != inheritedModel) {
+			RehearsalModelChoice.Refused(
+				"This assistant has no rehearsal model list, so a rehearsal uses the " +
+					"assistant's own model ($inheritedModel). Remove the model argument.",
+			)
+		} else {
+			RehearsalModelChoice.Chosen(inheritedModel)
+		}
+	}
+	requested == null -> RehearsalModelChoice.Chosen(allowedModels.first())
+	requested in allowedModels -> RehearsalModelChoice.Chosen(requested)
+	else -> RehearsalModelChoice.Refused(
+		"model '$requested' is not in this assistant's rehearsal model list " +
+			"(${allowedModels.joinToString()}). Choose one of those.",
+	)
+}

@@ -45,6 +45,24 @@ object LocalWebProviders {
 		}
 	}
 
+	/**
+	 * The other engine, used by `web_search_local` when the selected one fails.
+	 *
+	 * DuckDuckGo answers a flagged exit address with a bot-check page and Bing
+	 * is reachable from networks where DuckDuckGo is not, so a fixed engine
+	 * name is a promise the app cannot keep. The tool tries this one once,
+	 * inside the same call and the same budget, and its result names both the
+	 * failure and the engine that answered. Null means the search switch is
+	 * off; the tool is then absent anyway.
+	 */
+	fun searchFallback(secure: SecureStore): SearchProvider? {
+		if (!searchEnabled(secure)) return null
+		return when (engine(secure)) {
+			ENGINE_BING -> DuckDuckGoSearchApi()
+			else -> BingRssSearchApi()
+		}
+	}
+
 	fun fetch(secure: SecureStore, renderer: PageRenderer?): FetchProvider? {
 		if (!fetchEnabled(secure)) return null
 		return LocalFetchApi(renderer = renderer)

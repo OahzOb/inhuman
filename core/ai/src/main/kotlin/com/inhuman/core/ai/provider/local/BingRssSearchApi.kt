@@ -38,6 +38,8 @@ class BingRssSearchApi(
 
 	override val name: String = "bing-rss"
 
+	override val displayName: String = "Bing"
+
 	override suspend fun search(query: String, maxResults: Int): List<SearchResult> =
 		withContext(Dispatchers.IO) {
 			require(query.isNotBlank()) { "query is blank" }

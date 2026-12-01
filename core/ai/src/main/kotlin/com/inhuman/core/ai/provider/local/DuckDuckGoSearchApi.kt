@@ -39,6 +39,8 @@ class DuckDuckGoSearchApi(
 
 	override val name: String = "duckduckgo"
 
+	override val displayName: String = "DuckDuckGo"
+
 	override suspend fun search(query: String, maxResults: Int): List<SearchResult> =
 		withContext(Dispatchers.IO) {
 			require(query.isNotBlank()) { "query is blank" }
@@ -86,7 +88,7 @@ class DuckDuckGoSearchApi(
 				if ("anomaly" in lowered || "bots use duckduckgo" in lowered) {
 					throw IOException(
 						"search failed: DuckDuckGo returned a bot-check page " +
-							"(try again later, or use another engine)",
+							"for this address",
 					)
 				}
 				return emptyList()

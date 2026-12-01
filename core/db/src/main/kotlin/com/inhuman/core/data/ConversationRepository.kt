@@ -11,6 +11,8 @@ import com.inhuman.core.data.db.MaintenanceRunEntity
 import com.inhuman.core.data.db.MessageEntity
 import com.inhuman.core.data.db.MessageTurnRow
 import com.inhuman.core.data.db.SessionMode
+import com.inhuman.core.data.db.SharedConversation
+import com.inhuman.core.data.db.SharedConversationsColumn
 import com.inhuman.core.data.db.ToolsColumn
 import com.inhuman.core.data.db.UsageRow
 import com.inhuman.core.data.db.WorkspaceEntity
@@ -619,6 +621,27 @@ class ConversationRepository(
 
 	/** Turning the global SSH switch off revokes every conversation's consent. */
 	suspend fun clearAllSshAllowed() = db.conversations().clearAllSshAllowed()
+
+	/**
+	 * The conversations this workshop workspace may read.
+	 *
+	 * Workshop-level, not conversation-level: the share set is one list on the
+	 * built-in workshop row, and every non-scene workshop conversation sees the
+	 * same set. Empty means nothing is shared and the read helper is absent.
+	 * The list is information, not a capability -- it is written only by the
+	 * workshop sheet (`docs/proposals/conversation-references.md`).
+	 */
+	suspend fun sharedConversations(workspaceId: String): List<SharedConversation> =
+		db.workspaces().byId(workspaceId)?.readableConversations.orEmpty()
+
+	/** Replace the workshop's readable-conversation list; the sheet is the only writer. */
+	suspend fun setSharedConversations(
+		workspaceId: String,
+		entries: List<SharedConversation>,
+	) = db.workspaces().setReadableConversations(
+		workspaceId,
+		SharedConversationsColumn.encode(entries),
+	)
 
 	/**
 	 * Create a conversation bound to an assistant.

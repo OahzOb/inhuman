@@ -145,6 +145,136 @@ class LocalWebToolsTest {
 		}
 	}
 
+	private class FailingSearch(
+		override val name: String,
+		override val displayName: String,
+		private val failure: Exception,
+	) : SearchProvider {
+		var calls = 0
+
+		override suspend fun search(query: String, maxResults: Int): List<SearchResult> {
+			calls++
+			throw failure
+		}
+	}
+
+	private class AnsweringSearch(
+		override val name: String,
+		override val displayName: String,
+	) : SearchProvider {
+		var calls = 0
+
+		override suspend fun search(query: String, maxResults: Int): List<SearchResult> {
+			calls++
+			return listOf(SearchResult("T", "https://example.com/1", "S"))
+		}
+	}
+
+	private fun searchTool(
+		primary: SearchProvider,
+		fallback: SearchProvider?,
+		budget: LocalWebBudget? = null,
+	): WebSearchTool = WebSearchTool(
+		provider = primary,
+		fallback = fallback,
+		name = "web_search_local",
+		description = WebSearchTool.LOCAL_DESCRIPTION,
+		budget = budget,
+	)
+
+	private fun search(tool: WebSearchTool): ToolResult = runBlocking {
+		tool.execute(buildJsonObject { put("query", "kotlin") })
+	}
+
+	@Test
+	fun `a blocked engine falls back to the other and the result says which answered`() {
+		val budget = LocalWebBudget(spacingMillis = 0)
+		val primary = FailingSearch(
+			name = "duckduckgo",
+			displayName = "DuckDuckGo",
+			failure = java.io.IOException(
+				"search failed: DuckDuckGo returned a bot-check page",
+			),
+		)
+		val fallback = AnsweringSearch(name = "bing-rss", displayName = "Bing")
+
+		val out = search(searchTool(primary, fallback, budget))
+
+		assertFalse(out.content, out.isError)
+		assertTrue(out.content, "https://example.com/1" in out.content)
+		assertTrue(out.content, "DuckDuckGo failed" in out.content)
+		assertTrue(out.content, "from Bing" in out.content)
+		// The provider already says "search failed: "; the tool must not
+		// repeat the prefix in the note or in its own error line.
+		assertFalse(out.content, "search failed: search failed" in out.content)
+		assertEquals(1, primary.calls)
+		assertEquals(1, fallback.calls)
+		// The retry is a real request and spends a second permit.
+		assertEquals(2, budget.used)
+	}
+
+	@Test
+	fun `when both engines fail the error names both`() {
+		val primary = FailingSearch(
+			name = "duckduckgo",
+			displayName = "DuckDuckGo",
+			failure = java.io.IOException("search failed: HTTP 503"),
+		)
+		val fallback = FailingSearch(
+			name = "bing-rss",
+			displayName = "Bing",
+			failure = java.io.IOException("search failed: response was not a Bing RSS feed"),
+		)
+
+		val out = search(searchTool(primary, fallback))
+
+		assertTrue(out.content, out.isError)
+		assertTrue(out.content, "DuckDuckGo did not answer" in out.content)
+		assertTrue(out.content, "Bing also failed" in out.content)
+		assertTrue(out.content, "HTTP 503" in out.content)
+		assertFalse(out.content, "search failed: search failed" in out.content)
+	}
+
+	@Test
+	fun `a successful search does not touch the fallback`() {
+		val budget = LocalWebBudget(spacingMillis = 0)
+		val fallback = AnsweringSearch(name = "bing-rss", displayName = "Bing")
+		val out = search(
+			searchTool(
+				primary = AnsweringSearch(name = "duckduckgo", displayName = "DuckDuckGo"),
+				fallback = fallback,
+				budget = budget,
+			),
+		)
+
+		assertFalse(out.content, out.isError)
+		assertFalse(out.content, "DuckDuckGo failed" in out.content)
+		assertEquals(0, fallback.calls)
+		assertEquals(1, budget.used)
+	}
+
+	@Test
+	fun `a fallback with no budget left is refused before it runs`() {
+		val budget = LocalWebBudget(maxRequests = 1, spacingMillis = 0)
+		val fallback = AnsweringSearch(name = "bing-rss", displayName = "Bing")
+		val out = search(
+			searchTool(
+				primary = FailingSearch(
+					name = "duckduckgo",
+					displayName = "DuckDuckGo",
+					failure = java.io.IOException("search failed: bot check"),
+				),
+				fallback = fallback,
+				budget = budget,
+			),
+		)
+
+		assertTrue(out.content, out.isError)
+		assertTrue(out.content, "used up" in out.content)
+		assertEquals(0, fallback.calls)
+		assertEquals(1, budget.used)
+	}
+
 	@Test
 	fun `one budget spans both local tools`() {
 		val budget = LocalWebBudget(maxRequests = 2, spacingMillis = 0)

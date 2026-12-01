@@ -439,7 +439,8 @@ itself: the selected backend performs the request, so the sandbox still has no
 network path of its own.
 
 A free, keyless alternative exists beside them: `web_search_local` reads
-DuckDuckGo's or Bing's public result page and `web_fetch_local` fetches one https
+DuckDuckGo's or Bing's public result page (the selected engine, with the other
+one as the fallback when it is blocked) and `web_fetch_local` fetches one https
 page (jsoup text extraction, optional WebView render), both requested by the
 app from the device's own network. They are off by default, absent while off,
 `optIn` on the assistant; the fetch additionally needs a per-conversation

@@ -710,6 +710,9 @@ private fun InhumanRoot(
 						// switches are read per turn, so a Settings change takes
 						// effect without reopening the conversation.
 						localSearchProvider = { LocalWebProviders.search(secure) },
+						localSearchFallback = {
+							LocalWebProviders.searchFallback(secure)
+						},
 						localFetchProvider = {
 							LocalWebProviders.fetch(secure, pageRenderer)
 						},

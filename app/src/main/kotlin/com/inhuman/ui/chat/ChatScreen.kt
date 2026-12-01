@@ -135,6 +135,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -156,6 +157,7 @@ import com.inhuman.core.data.SnapshotTurn
 import com.inhuman.core.data.WorkspaceChange
 import com.inhuman.core.data.db.ApprovalDecision
 import com.inhuman.core.data.db.SessionMode
+import com.inhuman.core.data.db.SharedConversation
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimits
@@ -734,6 +736,12 @@ fun ChatScreen(
 	val workspaceId by fieldOf(viewModel.state, null) { it.workspaceId }
 	val workspaceIsPermanent by fieldOf(viewModel.state, false) { it.workspaceIsPermanent }
 	val isRoleplayScene by fieldOf(viewModel.state, false) { it.isRoleplayScene }
+	val isWorkshop by fieldOf(viewModel.state, false) { it.isWorkshop }
+	val sharedConversationCount by fieldOf(viewModel.state, 0) { it.sharedConversationCount }
+	val sharedConversationPicker by fieldOf(
+		viewModel.state,
+		null as SharedConversationPickerUi?,
+	) { it.sharedConversationPicker }
 	val workspaceSwitch by fieldOf(viewModel.state, null as WorkspaceSwitchUi?) { it.workspaceSwitch }
 	var showChatMenu by remember { mutableStateOf(false) }
 	var showStatusPage by remember { mutableStateOf(false) }
@@ -2451,6 +2459,12 @@ fun ChatScreen(
 			workspaceName = workspaceName.ifBlank { displayTitle },
 			workspaceIsPermanent = workspaceIsPermanent,
 			isRoleplayScene = isRoleplayScene,
+			isWorkshop = isWorkshop,
+			sharedConversationCount = sharedConversationCount,
+			onOpenSharedConversations = {
+				viewModel.openSharedConversationPicker()
+				showChatMenu = false
+			},
 			isContinuous = isContinuous,
 			isStreaming = isStreaming,
 			isMaintaining = isMaintaining,
@@ -3262,6 +3276,14 @@ fun ChatScreen(
 				showSshHostsDialog = false
 			},
 			onDismiss = { showSshHostsDialog = false },
+		)
+	}
+
+	sharedConversationPicker?.let { picker ->
+		SharedConversationsDialog(
+			picker = picker,
+			onSave = viewModel::saveSharedConversations,
+			onDismiss = viewModel::dismissSharedConversationPicker,
 		)
 	}
 
@@ -4634,6 +4656,10 @@ private fun ChatWorkbenchDialog(
 	workspaceIsPermanent: Boolean,
 	/** A scene hides the workspace surface: switch, promote and the header segment. */
 	isRoleplayScene: Boolean,
+	/** A non-scene conversation in the built-in workshop offers the share sheet row. */
+	isWorkshop: Boolean,
+	sharedConversationCount: Int,
+	onOpenSharedConversations: () -> Unit,
 	isContinuous: Boolean,
 	isStreaming: Boolean,
 	isMaintaining: Boolean,
@@ -4939,6 +4965,21 @@ private fun ChatWorkbenchDialog(
 					ChatWorkbenchRow(
 						title = stringResource(R.string.chat_revoke_trial, trialBudgetRemaining),
 						onClick = onRevokeTrial,
+					)
+				}
+				if (isWorkshop && !roleplayActive) {
+					ChatWorkbenchRow(
+						title = stringResource(R.string.chat_shared_conversations),
+						detail = if (sharedConversationCount > 0) {
+							stringResource(
+								R.string.chat_shared_conversations_count,
+								sharedConversationCount,
+							)
+						} else {
+							stringResource(R.string.chat_shared_conversations_none)
+						},
+						enabled = !isStreaming,
+						onClick = onOpenSharedConversations,
 					)
 				}
 			}
@@ -5285,6 +5326,8 @@ private fun toolRowTitle(name: String?): String = when (name) {
 	// The proposal's *result* is the card; this names the call that prepared it
 	// rather than showing a raw `rp_create_scene` in the transcript.
 	"rp_create_scene" -> stringResource(R.string.chat_scene_proposal_title)
+	RP_REHEARSE_TOOL_NAME -> stringResource(R.string.chat_rehearsal_title)
+	ReadConversationTool.NAME -> stringResource(R.string.chat_read_conversation_title)
 	ConfigTools.LIST_ASSISTANTS -> stringResource(R.string.chat_config_list_assistants_title)
 	ConfigTools.READ_ASSISTANT -> stringResource(R.string.chat_config_read_assistant_title)
 	ConfigTools.PROPOSE_ASSISTANT -> stringResource(R.string.chat_config_propose_assistant_title)
@@ -7734,6 +7777,212 @@ private fun SshHostsDialog(
 		},
 		confirmButton = {
 			TextButton(onClick = { onApply(checked.toList()) }) {
+				Text(stringResource(R.string.common_save))
+			}
+		},
+		dismissButton = {
+			TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+		},
+	)
+}
+
+/**
+ * The workshop's share sheet: which conversations the agent may read, and how
+ * many turns from each.
+ *
+ * The disclosure is the point: selecting a conversation sends its player and
+ * narrator text -- and, for a scene, the frozen card/scene and the current
+ * status document -- to this conversation's provider. Save replaces the whole
+ * set; an empty set removes the read helper from the next turn. The shared
+ * conversation is read-only and never modified here.
+ */
+@Composable
+private fun SharedConversationsDialog(
+	picker: SharedConversationPickerUi,
+	onSave: (List<SharedConversation>) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	val initial = remember(picker) { picker.selected.associateBy { it.conversationId } }
+	var checked by remember(picker) {
+		mutableStateOf<Set<String>>(picker.selected.mapTo(mutableSetOf()) { it.conversationId })
+	}
+	var fromTurns by remember(picker) {
+		mutableStateOf(initial.mapValues { it.value.fromTurn?.toString().orEmpty() })
+	}
+	var toTurns by remember(picker) {
+		mutableStateOf(initial.mapValues { it.value.toTurn?.toString().orEmpty() })
+	}
+	var error by remember(picker) { mutableStateOf<String?>(null) }
+	val invalidRangeMessage = stringResource(R.string.chat_shared_range_invalid)
+
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text(stringResource(R.string.chat_shared_conversations_title)) },
+		text = {
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.heightIn(max = dialogBodyMaxHeight(460.dp))
+					.verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(6.dp),
+			) {
+				Text(
+					text = stringResource(R.string.chat_shared_conversations_body),
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				// Above the list, not below it: the list is the scrolling part, and
+				// an error at its end was invisible exactly when it was needed.
+				error?.let {
+					Text(
+						text = it,
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.error,
+					)
+				}
+				if (picker.candidates.isEmpty()) {
+					Text(
+						text = stringResource(R.string.chat_shared_conversations_empty),
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
+				picker.candidates.forEach { candidate ->
+					val isChecked = candidate.id in checked
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.clickable {
+								checked = if (isChecked) {
+									checked - candidate.id
+								} else {
+									checked + candidate.id
+								}
+								error = null
+							}
+							.padding(vertical = 4.dp),
+						verticalAlignment = Alignment.Top,
+					) {
+						Checkbox(
+							checked = isChecked,
+							onCheckedChange = { on ->
+								checked = if (on) checked + candidate.id else checked - candidate.id
+								error = null
+							},
+						)
+						Column(
+							modifier = Modifier
+								.weight(1f)
+								.padding(start = 2.dp, top = 1.dp),
+							verticalArrangement = Arrangement.spacedBy(2.dp),
+						) {
+							Row(
+								verticalAlignment = Alignment.CenterVertically,
+								horizontalArrangement = Arrangement.spacedBy(6.dp),
+							) {
+								Text(
+									text = candidate.title,
+									style = MaterialTheme.typography.bodyMedium,
+									maxLines = 2,
+									overflow = TextOverflow.Ellipsis,
+									modifier = Modifier.weight(1f, fill = false),
+								)
+								if (candidate.isScene) {
+									Text(
+										text = stringResource(R.string.chat_shared_scene_badge),
+										style = MaterialTheme.typography.labelSmall,
+										color = MaterialTheme.colorScheme.primary,
+									)
+								}
+							}
+							// Two conversations can share a title (a scene named after its
+							// first line, a re-run test fixture); the last-use line is what
+							// makes the row pickable.
+							Text(
+								text = android.text.format.DateUtils.getRelativeTimeSpanString(
+									candidate.updatedAt,
+								).toString(),
+								style = MaterialTheme.typography.labelSmall,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+							)
+							if (isChecked) {
+								Row(
+									horizontalArrangement = Arrangement.spacedBy(8.dp),
+									verticalAlignment = Alignment.CenterVertically,
+								) {
+									OutlinedTextField(
+										value = fromTurns[candidate.id].orEmpty(),
+										onValueChange = { value ->
+											fromTurns = fromTurns + (candidate.id to value)
+											error = null
+										},
+										label = {
+											Text(stringResource(R.string.chat_shared_from_turn))
+										},
+										singleLine = true,
+										keyboardOptions = KeyboardOptions(
+											keyboardType = KeyboardType.Number,
+										),
+										modifier = Modifier.weight(1f),
+									)
+									OutlinedTextField(
+										value = toTurns[candidate.id].orEmpty(),
+										onValueChange = { value ->
+											toTurns = toTurns + (candidate.id to value)
+											error = null
+										},
+										label = {
+											Text(stringResource(R.string.chat_shared_to_turn))
+										},
+										singleLine = true,
+										keyboardOptions = KeyboardOptions(
+											keyboardType = KeyboardType.Number,
+										),
+										modifier = Modifier.weight(1f),
+									)
+								}
+								Text(
+									text = stringResource(R.string.chat_shared_range_hint),
+									style = MaterialTheme.typography.bodySmall,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+								)
+							}
+						}
+					}
+				}
+			}
+		},
+		confirmButton = {
+			TextButton(
+				onClick = {
+					val entries = mutableListOf<SharedConversation>()
+					var invalid = false
+					for (id in checked) {
+						val fromText = fromTurns[id].orEmpty().trim()
+						val toText = toTurns[id].orEmpty().trim()
+						val from = if (fromText.isEmpty()) null else fromText.toIntOrNull()
+						val to = if (toText.isEmpty()) null else toText.toIntOrNull()
+						if (fromText.isNotEmpty() && (from == null || from < 1)) {
+							invalid = true
+							break
+						}
+						if (toText.isNotEmpty() && (to == null || to < 1)) {
+							invalid = true
+							break
+						}
+						if (from != null && to != null && to < from) {
+							invalid = true
+							break
+						}
+						entries += SharedConversation(id, fromTurn = from, toTurn = to)
+					}
+					if (invalid) {
+						error = invalidRangeMessage
+					} else {
+						onSave(entries)
+					}
+				},
+			) {
 				Text(stringResource(R.string.common_save))
 			}
 		},

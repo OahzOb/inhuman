@@ -81,7 +81,7 @@ class TrialRunToolTest {
 		assertEquals(false, out.first)
 		assertTrue(out.second, "Hello from the draft" in out.second)
 		assertTrue(out.second, "You are terse." in out.second)
-		assertTrue(out.second, "budget left: 7 of 8" in out.second)
+		assertTrue(out.second, "budget left: 7 of 24" in out.second)
 		assertTrue(out.second, "simulation" in out.second)
 
 		val request = provider.lastRequest!!

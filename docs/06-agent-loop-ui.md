@@ -187,6 +187,7 @@ Three hard numbers, none of them a setting:
 | One conversation | 1 turn | `ChatViewModel.isStreaming`; `regenerate`, `regenerateFrom` and `continueInterruptedTurn` refuse while it is true, and `send` queues instead of starting a second turn |
 | The process | 2 turns | `TurnConcurrency.tryAcquire()` in `runTurn`, released in `finally`; the third turn gets `chat_error_too_many_turns` and is **not queued** |
 | One turn | 1 tool at a time | The engine's sequential `for (call in calls)`; `ChatEngineTest`'s "two calls in one round run one at a time" measures overlap |
+| One rehearsal tool call | 1 player child, 3 rounds max | `RoleplayRehearsalTool`'s loop: one child per call, each round one player request and one character request; the child's tool set is constructed there and is exactly `speak` |
 
 Two is one visible turn plus one in the background. A queue of *turns* was
 rejected: the user would believe a turn had started when it had not, and no
@@ -195,9 +196,14 @@ key, no model) and released on stop, cancellation and failure, so a stopped turn
 cannot keep a slot. A queue of **messages** written while one turn runs is a
 different thing and does exist -- see "Messages sent while a turn runs" below.
 
-**Subagents do not exist**, so their ceiling is 0. If one is ever added,
-`docs/08-port-philosophy.md` Q4 already fixes its shape: one at a time, serial,
-and no recursion. Parallel tool calls are likewise not ported: the engine's
+**The general `subagent` tool does not exist**, so its ceiling is 0. If one is
+ever added, `docs/08-port-philosophy.md` Q4 already fixes its shape: one at a
+time, serial, and no recursion. The first **special-purpose** subagent-shaped run
+landed in 2026-12-01: `rp_rehearse`'s player (`docs/proposals/rp-rehearsal-subagent.md`)
+runs inside one tool call, one child, serial, non-recursive, with a
+host-constructed single tool (`speak`) and no parent tool list; its messages are
+never persisted. That is the shape any future subagent must keep. Parallel tool
+calls are likewise not ported: the engine's
 approval, checkpoint and cancellation ordering all assume one call at a time,
 and the "2–3" from that note was spent on concurrent *conversations* instead.
 
@@ -1180,17 +1186,46 @@ request, so the switch clears the row (`workspaceInstructions` is dropped in the
 same UPDATE as `workspaceId`) and the first message pins the new workspace's
 file. The switch itself never writes a pin.
 
-### The workshop's trial run
+### The workshop's trial runs
 
 A non-scene workshop conversation also gets `trial_run` (`docs/03-ai-provider.md`,
 `docs/13-product.md` #13): it runs one system-prompt draft against one user
 message through the turn's provider and returns the rendered system, the reply
-and the usage. The first call in a conversation asks once for 8 requests,
+and the usage. The first call in a conversation asks once for 24 model requests,
 persisted in `conversations.trialBudgetRemaining` (schema v31); the chat menu
 shows **Revoke rehearsal budget** while any are left. The model defaults to inheriting the assistant; the assistant editor's
 **Rehearsal models** list can pin one model or offer a candidate list, and the
 agent may only choose inside that list. The draft is not saved and the request
 carries `tools = emptyList()` -- `docs/07-gotchas.md` A37.
+
+The same conversation also gets `rp_rehearse` (`docs/proposals/rp-rehearsal-subagent.md`):
+a bounded player subagent plays the user's side for up to three rounds while the
+host answers as the character through the real `RoleplayPrompt` projection, then
+returns the transcript, the player's observation (labelled not-evidence) and the
+requests spent. It is a **subagent run inside one tool call** -- one child, serial,
+non-recursive, with exactly one host-constructed tool (`speak`) -- and every
+provider request spends one unit of the same budget. The child's messages never
+reach `messages`; only the outer tool result is persisted, so the transcript
+cannot manufacture tool calls the parent model never made. The character wire is
+the one a created scene sends, minus the session machinery (brief/recall, GM and
+state passes, `AGENTS.md`, opening); the result says what was not simulated.
+`docs/07-gotchas.md` A44 is the invariant.
+
+The same conversation can read conversations the user **shared** with it
+(`docs/proposals/conversation-references.md`). The chat menu's **Share
+conversations with the workshop agent** row opens the sheet: the user picks the
+user's other conversations and, per conversation, a turn window (blank means
+unbounded), and reads the disclosure -- the selected text, a scene's frozen
+card/scene and the current status document travel with this conversation's
+provider request. Save replaces the whole set; an empty set removes the helper
+next turn. `read_conversation` is host-appended only while the workshop row
+names something: `action=list` returns just the shared ids, titles and windows,
+`action=read` returns player/narrator text on the active branch inside the
+window (plus the frozen material for a scene), and a read outside the window, an
+unshared id or a deleted conversation is refused -- it cannot enumerate or name
+anything the user did not share. The result is capped and names the next
+`from_turn` when cut; `persistedContent` keeps one line so the shared text is not
+re-sent on every later request. `docs/07-gotchas.md` A45 is the invariant.
 ### Workshop context
 
 A non-scene conversation in the built-in workshop gets one more system

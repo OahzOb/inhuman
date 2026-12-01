@@ -43,6 +43,8 @@ internal data class WorkshopHelpersPlan(
 	val readPrompt: Boolean,
 	val proposePrompt: Boolean,
 	val trial: Boolean,
+	val rehearse: Boolean,
+	val readConversation: Boolean,
 ) {
 	companion object {
 		/** The plan when no helper may be attached. */
@@ -60,6 +62,8 @@ internal data class WorkshopHelpersPlan(
 			readPrompt = false,
 			proposePrompt = false,
 			trial = false,
+			rehearse = false,
+			readConversation = false,
 		)
 	}
 }
@@ -105,5 +109,14 @@ internal fun planWorkshopHelpers(
 		readPrompt = true,
 		proposePrompt = true,
 		trial = true,
+		// The scene rehearsal runs a simulated player in a bounded child
+		// context; it creates nothing and its only tool stages the scene, so it
+		// needs no file capability either.
+		rehearse = true,
+		// Reading a conversation the user shared is local information: the
+		// helper is attached only while the workshop row names at least one
+		// conversation, and the text comes from the app's own database. No
+		// file capability is involved.
+		readConversation = true,
 	)
 }

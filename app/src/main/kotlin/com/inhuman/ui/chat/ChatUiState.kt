@@ -140,6 +140,19 @@ data class ChatUiState(
 	val workspaceName: String = "",
 	val workspaceId: String? = null,
 	val workspaceIsPermanent: Boolean = false,
+	/**
+	 * True when this conversation lives in the built-in workshop.
+	 *
+	 * The workshop surface is a workspace kind, not a permission level: the
+	 * flag only decides whether the share sheet row is offered. The share list
+	 * itself lives on the workshop row and is read by the host when it builds
+	 * the `read_conversation` helper.
+	 */
+	val isWorkshop: Boolean = false,
+	/** How many conversations the workshop may currently read; 0 hides the helper. */
+	val sharedConversationCount: Int = 0,
+	/** The workshop share sheet, non-null only while it is open. */
+	val sharedConversationPicker: SharedConversationPickerUi? = null,
 	val workspaceConversationCount: Int = 1,
 	/**
 	 * True when this conversation is a role-play scene.

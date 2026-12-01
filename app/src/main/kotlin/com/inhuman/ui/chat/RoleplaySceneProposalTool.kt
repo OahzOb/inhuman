@@ -109,22 +109,21 @@ internal class RoleplaySceneProposalTool(
 	private suspend fun prepare(arguments: JsonObject): ToolResult {
 		val character = arguments.stringArgument("character")
 		val card = arguments.objectArgument("card")
-		if ((character == null) == (card == null)) {
-			return ToolResult.error(
-				"$NAME: pass exactly one of `character` (an existing assistant's " +
-					"name) or `card` (a character card object); nothing was prepared.",
-			)
-		}
 		val scene = arguments.objectArgument("scene")
 		val title = arguments.stringArgument("title")?.trim()?.takeIf { it.isNotEmpty() }
 
-		val outcome = if (card != null) {
-			SceneProposals.fromInlineCard(card, scene, title)
-		} else {
-			proposeFromAssistant(character.orEmpty(), scene, title)
-		}
-		return when (outcome) {
-			is ProposalResult.Rejected -> ToolResult.error(outcome.message)
+		// The one-of rule, the exact-name resolution and "never a directory of
+		// names" are shared with `rp_rehearse`, which accepts the same material.
+		return when (
+			val outcome = SceneProposals.proposalFromArguments(
+				character = character,
+				card = card,
+				scene = scene,
+				title = title,
+				loadAgents = loadAgents,
+			)
+		) {
+			is ProposalResult.Rejected -> ToolResult.error("$NAME: ${outcome.message}")
 			is ProposalResult.Ok -> ToolResult.ok(
 				content = outcome.proposal.toJson(),
 				// The transcript keeps one small line: the JSON is already in
@@ -133,46 +132,6 @@ internal class RoleplaySceneProposalTool(
 				// avoid. The wording is the reminder that nothing exists yet.
 				persistedContent = "Scene proposal ready for ${outcome.proposal.characterName}; " +
 					"waiting for the user to tap Create — do not say it was created.",
-			)
-		}
-	}
-
-	/**
-	 * Resolve the `character` argument and build the proposal from that row.
-	 *
-	 * The list is loaded here rather than captured at construction so an
-	 * assistant edited between turns is the one the proposal freezes.
-	 */
-	private suspend fun proposeFromAssistant(
-		name: String,
-		scene: JsonObject?,
-		title: String?,
-	): ProposalResult {
-		val wanted = name.trim()
-		if (wanted.isEmpty()) {
-			return ProposalResult.Rejected(
-				"$NAME: `character` must be the name of an existing assistant",
-			)
-		}
-		val agents = try {
-			loadAgents()
-		} catch (e: CancellationException) {
-			throw e
-		} catch (e: Exception) {
-			return ProposalResult.Rejected(
-				"$NAME: the assistant list could not be read; nothing was prepared.",
-			)
-		}
-		val matches = agents.filter { it.name.trim() == wanted }
-		return when (matches.size) {
-			0 -> ProposalResult.Rejected(
-				"$NAME: no assistant is named \"$wanted\". Check the name, or pass " +
-					"`card` to write the character here.",
-			)
-			1 -> SceneProposals.fromAssistant(matches.single(), scene, title)
-			else -> ProposalResult.Rejected(
-				"$NAME: more than one assistant is named \"$wanted\"; rename one so " +
-					"the name is unique, or pass `card`.",
 			)
 		}
 	}

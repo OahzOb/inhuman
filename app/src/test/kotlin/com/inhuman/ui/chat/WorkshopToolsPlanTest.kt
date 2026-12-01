@@ -50,6 +50,11 @@ class WorkshopToolsPlanTest {
 		assertTrue(plan.format)
 		assertTrue(plan.validate)
 		assertTrue(plan.createScene)
+		// Rehearsals spend the conversation's budget but add no capability.
+		assertTrue(plan.trial)
+		assertTrue(plan.rehearse)
+		// The share read is local information gated by the workshop's list.
+		assertTrue(plan.readConversation)
 		// App configuration.
 		assertTrue(plan.listAssistants)
 		assertTrue(plan.readAssistant)
@@ -101,5 +106,11 @@ class WorkshopToolsPlanTest {
 		assertTrue(plan.listPrompts)
 		assertTrue(plan.readPrompt)
 		assertTrue(plan.proposePrompt)
+		// Both rehearsals need no file capability: the prompt trial gets one
+		// message, and the scene rehearsal stages the character itself.
+		assertTrue(plan.trial)
+		assertTrue(plan.rehearse)
+		// Reading a shared conversation is the app's own database text.
+		assertTrue(plan.readConversation)
 	}
 }

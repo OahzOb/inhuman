@@ -580,14 +580,17 @@ host helpers and the context block. No runtime code may see the legacy strings.
 Rules that make the kind safe (each is a bug if undone):
 
 - **The kind gates only capability-free helpers.** In a non-scene conversation in
-  the workshop the host appends thirteen helpers after the allow-list, decided by
+  the workshop the host appends fifteen helpers after the allow-list, decided by
   `planWorkshopHelpers` (`app/.../ui/chat/WorkshopToolsPlan.kt`): role-play's
   `rp_format`, `rp_validate` (only where the conversation already has
-  `read_file`/`list_files`) and `rp_create_scene` (A30), the configuration
+  `read_file`/`list_files`), `rp_create_scene` (A30) and `rp_rehearse` (A44);
+  the configuration
   side's `app_list_assistants`, `app_read_assistant`, `app_propose_assistant`,
-  `app_list_instructions`, `app_read_instruction` and `app_propose_instruction`,
-  and the saved-prompt set's `app_list_prompts`, `app_read_prompt` and
-  `app_propose_prompt`.
+  `app_list_instructions`, `app_read_instruction` and `app_propose_instruction`;
+  the saved-prompt set's `app_list_prompts`, `app_read_prompt` and
+  `app_propose_prompt`; the two rehearsals' `trial_run`; and
+  `read_conversation` (A45), which is attached only while the workshop row
+  names a shared conversation -- an empty share list means absent, not empty.
   None is in `ToolCatalog`, so none appears in the assistant editor, the
   conversation tool sheet, approval rules or the gap report; all are
   `mutates = false`. Capability-bearing tools still come from the assistant and
@@ -642,7 +645,7 @@ Rules that make the kind safe (each is a bug if undone):
   row, serialised by `builtInMutex` so two entry taps cannot create two
   workshops.
 - **A scene says so in its tool list, and the proposal creates nothing.** A
-  conversation that is itself a role-play scene gets **none** of the twelve
+  conversation that is itself a role-play scene gets **none** of the fifteen
   helpers and no workshop paragraph: the role-play prompt already describes the
   story, and "build me a scene" or "manage the assistants" inside it would be a
   second role. The scene-proposal tool returns data only; the conversation is created by
@@ -670,7 +673,7 @@ Rules that make the kind safe (each is a bug if undone):
   string; it is not editable.
 - **The helper set is not a mode.** There is no global switch, no approval row
   and no picker entry; a workspace either has the kind or it does not. Ordinary
-  workspaces lose all thirteen helpers by design — that is the management shape,
+  workspaces lose all fifteen helpers by design — that is the management shape,
   not a removal of a capability (the helpers never were one).
 - **The workshop says where it is.** A non-scene conversation in the workshop
   gets one host-written `Workshop context:` paragraph
@@ -724,6 +727,15 @@ Rules that make the kind safe (each is a bug if undone):
   per `buildTools`, so it resets with each user message; do not move it to a
   process-wide cooldown, which would fail an ordinary question for a reason the
   user cannot see. The values are constants, not Settings.
+- **The engine choice is a preference, and the fallback is disclosed.** If the
+  selected local engine throws (DuckDuckGo's `anomaly` bot check is the common
+  one on a flagged VPN exit), `WebSearchTool` makes one retry against the other
+  built-in engine in the same call, takes a second permit from the same budget,
+  and names both engines in the result. A cancelled turn is never retried; the
+  retry must not become a free request past `LocalWebBudget`. Do not move this
+  into the provider (the tool is what knows the second engine and what the user
+  must be told) and do not give the paid `web_search` a fallback -- a retry
+  there is a second bill.
 - Tests: `GuardedHttpTest`, `HtmlTextTest`, the two search-parser tests,
   `LocalFetchApiTest`, `LocalWebToolsTest`, `LocalWebBudgetTest`,
   `LocalFetchConsentMigrationTest`;
@@ -741,9 +753,11 @@ rendered system, the reply and the usage.
   the result says so; a trial is a content check, not a reasoning task.
 - **The draft is never persisted.** The only write is the conversation's budget
   row (`conversations.trialBudgetRemaining`, schema v31). One authorization
-  buys `TRIAL_REQUESTS_PER_GRANT` (8) requests; each call spends one before the
-  request is made, and zero makes the next call ask again. The chat menu can
-  revoke what is left.
+  buys `TRIAL_REQUESTS_PER_GRANT` (24 since 2026-12-01) requests; each call
+  spends one before the request is made, and zero makes the next call ask
+  again. The chat menu can revoke what is left. The scene rehearsal
+  (`rp_rehearse`) spends the same budget, about two requests per round --
+  A44.
 - **A malformed call spends nothing; a request that was made spends one even
   if it failed.** Otherwise a retry loop would be free and the cap would lie.
 - **The model comes from the user.** The assistant editor's rehearsal list is
@@ -751,10 +765,11 @@ rendered system, the reply and the usage.
   trial, several are a candidate list, and the tool's `model` argument is valid
   only inside that list. A model outside it is refused before any request is
   made. Do not let the tool or a proposal add a model to the list.
-- **It is not a second turn loop, a subagent, or a catalogued capability.** It
+- **It is not a second turn loop or a catalogued capability.** It
   is appended after the allow-list only in the workshop, it cannot save, select
   or apply anything, and its result may only claim "these cases did not fail",
-  never "the configuration is good".
+  never "the configuration is good". The scene rehearsal is the one
+  subagent-shaped helper; its own shape and caps are A44.
 ## B. Defects that were found here — and where each one now stands
 
 Every entry below was a real defect when it was written. Most are fixed; each one
@@ -2494,3 +2509,100 @@ and the wire-only state note. Rules:
   on an unrelated save would silently drop the questionnaire.
 - The proposal's **预览** shows the same questions before Create, so approving
   the proposal means approving the form the user will be asked.
+
+### A44. The rehearsal player is a subagent with one staging tool, and its transcript is not a message row
+
+`rp_rehearse` (`docs/proposals/rp-rehearsal-subagent.md`) is the first
+subagent-shaped runtime in the app, and it is deliberately a narrow one: the
+workshop helper runs a **child player** whose only tool is `speak`; each `speak`
+makes the host run one real character completion with the same
+`RoleplayPrompt.systemSections` projection a created scene sends. The player
+reads each reply as a tool result and decides the next line. Rules:
+
+- **Q4 shape: one, serial, non-recursive.** One child run per tool call, inside
+  the ordinary serial tool loop; the child's tool set is constructed by the host
+  and contains exactly `speak` -- never the parent's tools, never a `subagent`
+  name, and no depth argument. Do not attach the parent's tool list "for
+  convenience": the child is not a second conversation.
+- **Budget counts requests, not rounds.** Both the player's request and the
+  character's request call `takeBudget()` before they are made; a failed request
+  still counts and a malformed call spends nothing. A three-round run is
+  six or seven requests. The grant is `TRIAL_REQUESTS_PER_GRANT` (24 since
+  2026-12-01); the consent dialogue names the same number, so changing one
+  without the other lies about the spend.
+- **The child transcript never reaches `messages`.** Only the outer tool result
+  is persisted. Writing the child's assistant/tool rows would create tool calls
+  the parent model never made and would grow every later request (`A4`/`A7`
+  class of wire bug). Within the child's in-memory history, opaque provider
+  state travels with the turn it belongs to -- Gemini's per-call signature,
+  OpenAI Responses' `fc_...` item id and its reasoning items -- because the
+  next child request replays them and those providers reject a tool turn
+  without them. The character side has no tools, so it needs none of this.
+- **The character wire is the real projection.** System = assistant prompt +
+  `RoleplayPrompt.systemSections`; a greeting is the stored assistant turn and
+  the wire-only `KICKOFF` comes first; `tools = emptyList()`; thinking off;
+  temperature/topP/maxTokens from the card. The result explicitly lists what a
+  real turn adds that this does not: continuous brief/recall, GM and state
+  passes, workspace `AGENTS.md`, the opening questionnaire, and the stage (never
+  in the prompt anyway). Do not include them silently and do not let the result
+  claim the rehearsal proved quality.
+- **The numbers are constants and must match the tool description:** three
+  rounds, 400-character player line, 1,200-character goal, 512 child output
+  tokens, five-minute total timeout. A run past the timeout returns the
+  transcript so far; it never retries the whole rehearsal.
+- **The models are the user's:** the player always uses this conversation's
+  model; the character uses the rehearsal list/inherit rule from `trial_run`
+  (`chooseRehearsalModel`). The child cannot add a model.
+- **Demo mode does not register it.** `DemoProvider` has no player script, so
+  the tool is absent rather than present-and-failing; the prompt trial remains
+  the demo's rehearsal path.
+- **Evidence:** the parent receives the transcript (first-hand) and the child's
+  closing observation, which is labelled a model observation and is not
+  evidence. The child may be the same model as the character; the value is the
+  isolated player context, not a better judge.
+
+### A45. A shared conversation is information the user handed over, not capability
+
+`read_conversation` is the workshop helper behind "let the agent look at my RP
+session" (`docs/proposals/conversation-references.md`). The user picks
+conversations and turn windows in the workshop sheet; the helper reads them.
+It adds no network, file, write or approval path -- the only egress is the
+selected text travelling with the workshop conversation's existing provider
+request, disclosed in the sheet. Rules:
+
+- **The set is one workshop row, written only by the sheet.**
+  `workspaces.readableConversationsJson` (schema v34) is workshop-level: every
+  non-scene workshop conversation sees the same list. Empty means nothing is
+  shared and the helper is **not built at all** -- absent, not
+  present-and-failing. No tool, proposal or message can add an entry; a change
+  applies to the next turn because the host builds the tool from the row.
+- **Read only what was shared, on the active branch.** The tool accepts only
+  ids from the list. An unshared id is refused without naming any other
+  conversation or title; a requested range outside the window the user chose is
+  refused rather than clamped; a deleted conversation reports that it no longer
+  exists. `list` returns only the shared ids, titles and windows.
+- **The content is the story, not the machinery.** Player and narrator text
+  with per-turn numbering; a scene additionally gets the **frozen**
+  `rpSnapshotJson` and `sceneJson` (status document and display-only stage
+  included, both labelled data). Reasoning, tool calls, tool results,
+  attachments and error rows are excluded; the stored `@@state` protocol line
+  is stripped from a narrator reply (the status document already carries it).
+  Title/message order follows the active branch, so a rewound-away branch is
+  never read.
+- **A read is turn-bounded and capped.** Per message 2,000 characters; per
+  transcript 10,000; per tool result 14,000; a truncated read names the next
+  `from_turn`, and the model may continue inside the same window but not
+  outside it. The full text goes in `content` for this turn only; the
+  transcript keeps one `persistedContent` line (`recall`'s shape), so a shared
+  conversation is not re-sent on every later request.
+- **The range is data, not a promise of freshness.** Sharing stores turn
+  numbers, so a later Rewind can make the active branch shorter than the window;
+  the result says so and the model must not invent the missing turns. Re-share
+  to change the window.
+- **Not a catalogue tool.** Host-appended only in a non-scene workshop
+  conversation, `mutates = false`, no approval, absent from every picker,
+  approval table and gap report. Do not add URL import, a general conversation
+  browser, transitive reads (A shared with the workshop does not let A read
+  anything), or a write-back path.
+- **Diagnostics record shape only**: short id, turns, characters, material yes/
+  no -- never the transcript, titles or the share list.

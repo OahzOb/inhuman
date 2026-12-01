@@ -145,10 +145,12 @@ data class LocalFetchConsent(
  * The authorization for the workshop's rehearsal runs.
  *
  * Not a capability grant: a rehearsal adds no tool, file or network path the
- * conversation did not already have. What it adds is *spending* -- each run is
- * one completion against the assistant's provider -- so the dialogue names the
+ * conversation did not already have. What it adds is *spending* -- every
+ * provider request is one completion -- so the dialogue names the
  * provider/model and the number of requests one authorization buys
- * (`TRIAL_REQUESTS_PER_GRANT`). The budget is persisted per conversation and
+ * (`TRIAL_REQUESTS_PER_GRANT`). A prompt trial spends one request; a scene
+ * rehearsal spends about two per round (the simulated player and the
+ * character). The budget is persisted per conversation and
  * revoked from the chat menu, the same shape as the other grants.
  */
 data class TrialConsent(

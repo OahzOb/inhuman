@@ -1,6 +1,10 @@
 # 子代理（Subagent）— 需求与可行性评估
 
-> **状态：评估，未实现（2026-11-29）。** 本文回答"给 inhuman 加 subagent 是否可行、
+> **状态：评估（2026-11-29）；通用 `subagent` 工具仍未实现。第一个专用子代理实例
+> （RP 场景试跑 `rp_rehearse`）于 2026-12-01 落地，形状与 Q4 的落地方式见
+> [rp-rehearsal-subagent.md](rp-rehearsal-subagent.md) 与
+> [07-gotchas.md](../07-gotchas.md) A44；它不是本文 §4 的只读研究型 v1——那个 v1
+> 仍待实现。** 本文回答"给 inhuman 加 subagent 是否可行、
 > 落在哪一层、v1 该是什么形状、代价与风险是什么"，并把需要用户拍板的点列在 §8。
 > **不含**实现计划、schema、验收标准或排期——那些等 §8 的问题答完后再写。
 > 现有行为以编号文档（`04` / `06` / `07` / `13`）为准。
@@ -98,7 +102,7 @@ A 与 C 的分界：A 是"派一个**能读材料**的助手去做一件有界�
 ### 2.2 已有"工具内额外请求"的先例
 
 - **`trial_run`**（`app/.../ui/chat/TrialRunTool.kt:78-266`）：一次额外模型请求、
-  `tools = emptyList()`、草稿不落库、每对话 8 次预算（`conversations.trialBudgetRemaining`，
+  `tools = emptyList()`、草稿不落库、每对话一次授权（当时 8 次，2026-12-01 起 24 次）预算（`conversations.trialBudgetRemaining`，
   schema v31）、180s 超时、"请求已发出就扣一次"、畸形调用不扣。它证明"工具里再发
   模型请求"在这套架构里是普通做法，也给出了**花费授权闸门**的写法
   （`ChatViewModel.gateEngineCall` 的 `TRIAL_TOOL_NAME` 分支：读持久化预算 → 弹专用
@@ -106,7 +110,7 @@ A 与 C 的分界：A 是"派一个**能读材料**的助手去做一件有界�
 - **`suggest_replies`**（目录项 `paid = true, optIn = true`，`ToolCatalog.kt:378-384`）：
   额外请求、`endsTurn`、默认关闭 + 助手显式选择。它给的是**目录与披露**的形状。
 - 子代理就是 `trial_run` 的"循环版 + 工具子集版"：把一个请求换成一个有界的
-  `ChatEngine` 子回合；预算从"一次授权 8 次"可以照抄，也可以先用每回合常量。
+  `ChatEngine` 子回合；预算从"一次授权 8 次"（现 24 次）可以照抄，也可以先用每回合常量。
 
 ### 2.3 宿主集成面（`ChatViewModel`，约 8,700 行）
 

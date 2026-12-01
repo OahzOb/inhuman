@@ -20,10 +20,10 @@ The app installs `InhumanDatabase.MIGRATIONS` and
 `Context` builder. The callback seeds the DeepSeek provider and the default
 assistant on create, so an install does not start from an empty schema.
 
-## The schema, version 33
+## The schema, version 34
 
 `InhumanDatabase` (`core/db/src/main/kotlin/com/inhuman/core/data/db/InhumanDatabase.kt`):
-`version = 33`, `exportSchema = true`, database file `inhuman.db`. Schemas are
+`version = 34`, `exportSchema = true`, database file `inhuman.db`. Schemas are
 exported to `core/db/schemas/` by KSP — configured in `core/db/build.gradle`
 with the reason stated: without it the schemas exist only inside the build
 directory and are lost on clean, which makes a missed migration impossible to
@@ -208,7 +208,6 @@ folder name) as the display name. Prompt content, not capability: no tool or
 approval reads the column.
 
 ### `messages.rpStateJson` — added in 32→33
-
 The role-play status document (see `docs/proposals/rp-state-page.md`) after one
 turn, as JSON (`SceneState`). A **per-row snapshot**, because Rewind and branch
 switching are row operations: the turn's user row carries the document as it
@@ -218,6 +217,20 @@ that path ended in. Nullable: an ordinary chat has no status page, and a row
 written before v33 predates the column. Display/context data only -- no request
 reads it and it does not change the transcript; `Rewind` and
 `selectBranch` restore the scene from it.
+
+### `workspaces.readableConversationsJson` — added in 33→34
+
+The built-in workshop's readable-conversation list: a JSON array of
+`{id, from, to}` entries (`SharedConversationsColumn`), where `from`/`to` are
+1-based inclusive turn numbers and null means unbounded. **Workshop-level**, not
+conversation-level: every non-scene workshop conversation sees the same set.
+Empty is "nothing is shared", so the `read_conversation` helper is not built at
+all; the user's share sheet is the only writer and a change applies to the next
+turn. It is **information, not a capability**: it adds no network, file, write or
+approval path, the shared text is read from the app's own database on the active
+branch only, and the only egress is that text travelling with the workshop
+conversation's existing provider request (disclosed where the user shares it).
+`docs/07-gotchas.md` A45.
 
 ### `workspaces.kind` — added in 27→28, values rewritten in 28→29
 
@@ -551,7 +564,7 @@ messages explicitly before the row **even though the FK cascades** — the comme
 says that keeps the behaviour obvious if the cascade is ever switched off
 (`:496-502`).
 
-## Migration history 1 → 29
+## Migration history 1 → 34
 
 All hand-written. There is **no `fallbackToDestructiveMigration` anywhere** and
 the reason is stated at `MIGRATION_1_2`: it would delete every conversation on
@@ -594,8 +607,10 @@ order below.
 | 27→28 | `workspaces` gains `kind TEXT NOT NULL DEFAULT ''`: empty is an ordinary workspace; at the time `roleplay` marked the RP workshop and `studio` the configuration workshop. Nothing is promoted during the upgrade; the app creates the workshop row lazily when the user opens its entry. The column gates only capability-free host helpers, never assistant tools or grants. |
 | 28→29 | Values only, no column or table change: the two built-in workshops become one. `roleplay` → `workshop`; `studio` → `""` (ordinary permanent) when a role-play row now exists, otherwise `studio` → `workshop`. No row, directory or conversation is moved or deleted; old configuration-workshop conversations keep their transcripts and files but lose the host helpers. |
 | 29→30 | `conversations` gains `localFetchAllowed INTEGER NOT NULL DEFAULT 0`: the per-conversation acknowledgement for `web_fetch_local`. Additive and defaulted off, so an upgraded install behaves exactly as before until the local-fetch switch is on, the assistant selects the tool and the user consents in the conversation. |
-| 30→31 | `conversations` gains `trialBudgetRemaining INTEGER NOT NULL DEFAULT 0`: the workshop rehearsal budget (one authorization of 8 requests, spent one per `trial_run`). Zero is 'not authorized', so the first trial in an upgraded conversation asks. |
+| 30→31 | `conversations` gains `trialBudgetRemaining INTEGER NOT NULL DEFAULT 0`: the workshop rehearsal budget (one authorization of 24 requests, spent one per model request: a prompt trial spends one, a scene rehearsal about two per round). Zero is 'not authorized', so the first trial in an upgraded conversation asks. |
 | 31→32 | `agents` gains `trialModelsJson TEXT NOT NULL DEFAULT ''`: the rehearsal model list the workshop's `trial_run` may choose from. Empty means inherit the assistant's model, so an upgraded assistant rehearses with what it already runs. |
+| 32→33 | `messages` gains nullable `rpStateJson TEXT`: the per-row role-play status snapshot (see its section above). Display/context data only; no request reads it, and null means "no state recorded", not "empty state". |
+| 33→34 | `workspaces` gains `readableConversationsJson TEXT NOT NULL DEFAULT ''`: the built-in workshop's readable-conversation list (ids plus each conversation's shared turn window). Empty means nothing is shared and the `read_conversation` helper is absent from the next request; only the workshop share sheet writes it. Information, not a capability (see its section above). |
 
 The 7→8 comment records a product change that is *not* in the migration:
 deletion no longer asks for approval, and that lives in `DeleteFileTool`, not

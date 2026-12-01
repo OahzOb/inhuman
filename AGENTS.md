@@ -95,10 +95,15 @@ prompts, cards, scenes, world-book entries, saved prompts and a permanent
 workspace's root `AGENTS.md`; tool selection, provider/model, sampling and
 approval rules are only suggestions and never enter a proposal; how tools run,
 the sandbox, permissions, grants, keys and global settings are untouchable. A
-rehearsal is bounded, ephemeral and tool-free (stubs only), it grants nothing,
-and it proves only "these cases did not fail". The user's tap is the only writer.
-Do not add a tool that writes a prompt, card, scene or `AGENTS.md`; do not
-rehearse with real tools. The rehearsal model is the user's choice: the assistant editor's **Rehearsal models** list defaults to empty (inherit the assistant's model), and `trial_run` may only choose inside it. `docs/08-port-philosophy.md` §1.8 (step 1, `trial_run`, is built; the rest is not yet), `docs/13-product.md` #13.
+rehearsal is bounded, ephemeral and grants nothing, it proves only "these cases
+did not fail", and the subject gets no real tools. A prompt trial (`trial_run`)
+is one completion with no tools; the RP scene rehearsal (`rp_rehearse`) is a
+bounded player subagent whose only tool is the app's staging call (`speak`),
+while the character side gets no tools -- the child's messages never reach the
+transcript, and every provider request spends the rehearsal budget (one
+authorization of 24, about two per round, three rounds max). The user's tap is
+the only writer. Do not add a tool that writes a prompt, card, scene or
+`AGENTS.md`; do not rehearse with real tools. The rehearsal model is the user's choice: the assistant editor's **Rehearsal models** list defaults to empty (inherit the assistant's model), and `trial_run`/`rp_rehearse` may only choose inside it. `docs/08-port-philosophy.md` §1.8 (steps 1-2 are built: `trial_run`, then the scene rehearsal; the rest is not yet), `docs/13-product.md` #13, `docs/proposals/rp-rehearsal-subagent.md`.
 
 **Agent freedom ends where its feedback ends.** Give the agent a decision only if it can get a valid signal and close the loop itself. A decision whose quality only the user can observe turns the user into the agent's sensor: slow, unverifiable, and it never converges. So authoring surfaces give the agent semantic choices it can check in text (topic, mood, layout archetype, panel fields, copy) and keep perceptual choices (type scale, spacing, contrast, motion, interaction -- anything only judgeable by looking) in app presets that are correct by construction. Never hand the agent a free-form visual format (HTML/CSS, pixel values, font sizes) it cannot verify; the scene-stage work in `docs/proposals/rp-stage-authoring.md` is the first application of this rule.
 
@@ -155,7 +160,11 @@ diagnostics record only host and byte count. The rules are
 `web_search_local` reads DuckDuckGo's or Bing's public result page from the device and
 is the same shape as the Bilibili reads: no key, no bill, a query and no URL,
 global switch plus the assistant's explicit `optIn`, absent when off, no
-conversation grant. `web_fetch_local` is the `download_url` shape: free and
+conversation grant. The engine choice is a preference: if the selected engine
+throws (DuckDuckGo's bot-check page on a flagged exit address is the common
+one), the tool retries the other engine inside the same call, spends a second
+permit from the shared budget, and names both in the result -- disclosed, not
+silent. `web_fetch_local` is the `download_url` shape: free and
 unlimited, the model names the URL, so it has a global switch (default off), its
 own `optIn` row, and a once-per-conversation acknowledgement persisted in
 `conversations.localFetchAllowed` (schema v30, `MIGRATION_29_30`); turning the
@@ -524,12 +533,18 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   change: role-play becomes the workshop; a configuration row becomes an
   ordinary permanent workspace when a role-play row existed (files and
   conversations kept, helpers and context lost), else it becomes the workshop.
-  A non-scene conversation gets thirteen helpers after the allow-list:
+  A non-scene conversation gets fifteen helpers after the allow-list:
   `rp_format`, `rp_validate` (needs `read_file`/`list_files`),
   `rp_create_scene`, `app_list_assistants`, `app_read_assistant`,
   `app_propose_assistant`, `app_list_instructions`, `app_read_instruction`,
   `app_propose_instruction`, `app_list_prompts`, `app_read_prompt`,
-  `app_propose_prompt`, and `trial_run`. None is in `ToolCatalog` and all are
+  `app_propose_prompt`, `trial_run`, `rp_rehearse` (the one subagent-shaped
+  runtime: a bounded player child with only `speak`, see
+  `docs/proposals/rp-rehearsal-subagent.md` and `docs/07-gotchas.md` A44), and
+  `read_conversation` (only while the workshop row names a shared conversation;
+  player/narrator text from the active branch inside the user's turn window,
+  plus a scene's frozen material -- see A45). None
+  is in `ToolCatalog` and all are
   `mutates = false`, so none appears in a picker, approval table or gap report; a
   scene gets none. The kind adds **no capability** -- file/SSH/download tools
   still come from the assistant and the conversation's list -- and no tool lets
@@ -766,6 +781,20 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   changing the selection does not touch `sshAllowed`; the earlier
   alias-to-stored-password design made that toggle a credential grant and is
   recorded as refused in `docs/08-port-philosophy.md` §1.2.1.
+- **A shared conversation is information the user handed over, not capability.**
+  The workshop sheet writes one list on the workshop row
+  (`workspaces.readableConversationsJson`, schema v34: ids plus turn windows),
+  and the host attaches `read_conversation` only while it is non-empty. The
+  helper returns player/narrator text on the active branch inside the chosen
+  window (plus a scene's frozen card/scene and status document); tool calls,
+  tool results, reasoning, attachments, error rows and the `@@state` line are
+  excluded, and `persistedContent` keeps one line so later requests do not
+  grow. It cannot enumerate unshared conversations, widen the window, write,
+  reach the network or add a tool/approval; the selected text only travels with
+  the workshop conversation's own provider request, disclosed in the sheet. A
+  change applies to the next turn; an empty list means the helper is absent,
+  not a greyed row. See `docs/07-gotchas.md` A45 and
+  `docs/proposals/conversation-references.md`.
 - **The gap report may not name a switched-off capability.** `unavailable_tools`
   subtracts the registry from `ToolCatalog.visible(...)`, so a tool the user
   turned off app-wide (SSH, the sandbox, follow-ups) is not in the universe and
@@ -829,7 +858,10 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   the user thinks has started. The engine executes calls sequentially and a test
   measures overlap at one; do not add parallel tool calls or a subagent without
   answering `docs/08-port-philosophy.md` Q4 (subagents: one, serial,
-  non-recursive).
+  non-recursive). The first subagent-shaped run is `rp_rehearse`'s player: one
+  child per tool call, serial, non-recursive, with a host-constructed single
+  tool (`speak`) and no parent tool list; the child's messages are never
+  persisted. Any new subagent must keep that shape.
 - **Turn notifications are keyed by conversation.** `ChatViewModel` reports a
   `TurnStatus`; `MainActivity` passes it to `TurnNotifications`; the foreground
   service renders one notification per active turn, and a summary only when

@@ -340,7 +340,27 @@ data class WorkspaceEntity(
 	val kind: String = WorkspaceKinds.NONE,
 	val createdAt: Long,
 	val updatedAt: Long,
-)
+	/**
+	 * The conversations the built-in workshop may read, as JSON.
+	 *
+	 * Each entry is `{"id": <conversation id>, "from": <first turn>,
+	 * "to": <last turn>}`; a null from/to means "from the beginning" / "to the
+	 * end". The user's gesture in the workshop sheet is the only writer, the
+	 * list is workshop-level (every non-scene workshop conversation sees the
+	 * same set), and an empty value means nothing is shared -- the
+	 * `read_conversation` helper is absent rather than present with nothing to
+	 * show. Information, not capability: it adds no network, file or tool the
+	 * workshop did not have, and the selected text is only sent to the
+	 * provider the workshop conversation already uses. See
+	 * `docs/proposals/conversation-references.md` and `docs/07-gotchas.md` A45.
+	 */
+	@ColumnInfo(defaultValue = "")
+	val readableConversationsJson: String = "",
+) {
+	/** The conversations shared with the workshop; empty means none. */
+	val readableConversations: List<SharedConversation>
+		get() = SharedConversationsColumn.decode(readableConversationsJson)
+}
 
 /**
  * The known workspace kinds.

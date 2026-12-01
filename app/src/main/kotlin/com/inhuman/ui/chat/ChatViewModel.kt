@@ -92,6 +92,7 @@ import com.inhuman.core.data.db.MaintenanceRunEntity
 import com.inhuman.core.data.db.MaintenanceRunKind
 import com.inhuman.core.data.db.MaintenanceRunOutcome
 import com.inhuman.core.data.db.SessionMode
+import com.inhuman.core.data.db.SharedConversation
 import com.inhuman.core.data.db.WorkspaceEntity
 import com.inhuman.core.data.db.WorkspaceKinds
 import com.inhuman.core.data.secret.SecureStore
@@ -253,6 +254,16 @@ class ChatViewModel(
 	 * is absent rather than present and always failing.
 	 */
 	private val localSearchProvider: () -> SearchProvider? = { null },
+	/**
+	 * The other local engine, tried once when [localSearchProvider] fails.
+	 *
+	 * A bot check is the engine refusing this address, not the app being
+	 * misconfigured, so the same call may ask the other engine. The tool
+	 * reports which one failed and which answered, and the retry spends its
+	 * own request from the shared turn budget. Null means no fallback (the
+	 * paid search tool never has one: a retry there would be a second bill).
+	 */
+	private val localSearchFallback: () -> SearchProvider? = { null },
 	private val localFetchProvider: () -> FetchProvider? = { null },
 	/**
 	 * Whether the global local web switches are on.
@@ -2211,6 +2222,94 @@ class ChatViewModel(
 		}
 	}
 
+	/**
+	 * Open the workshop's share sheet.
+	 *
+	 * The list is workshop-level and the sheet starts from it. Candidates are
+	 * the user's other conversations, scenes first (the common case is "look at
+	 * this story"), then the most recently used; a conversation that no longer
+	 * exists silently drops out of the selection on save.
+	 */
+	fun openSharedConversationPicker() {
+		val state = _state.value
+		if (state.isStreaming || state.isCompacting) return
+		if (workspaceKind != WorkspaceKinds.WORKSHOP || state.isRoleplayScene) return
+		val workspaceId = state.workspaceId ?: return
+		val currentId = conversationId
+		viewModelScope.launch {
+			val candidates = runCatching {
+				repository.all()
+					.filter { it.id != currentId }
+					.map { entity ->
+						ShareCandidateUi(
+							id = entity.id,
+							title = entity.title.trim().ifEmpty {
+								context.getString(R.string.home_untitled)
+							},
+							isScene = entity.sceneJson.isNotBlank() ||
+								entity.rpSnapshotJson.isNotBlank(),
+							updatedAt = entity.updatedAt,
+						)
+					}
+					.sortedWith(
+						compareByDescending<ShareCandidateUi> { it.isScene }
+							.thenByDescending { it.updatedAt },
+					)
+			}.getOrElse { failure ->
+				Diag.w("share", "could not list conversations", failure)
+				emptyList()
+			}
+			val known = candidates.mapTo(mutableSetOf()) { it.id }
+			val selected = runCatching { repository.sharedConversations(workspaceId) }
+				.getOrDefault(emptyList())
+				.filter { it.conversationId in known }
+			_state.update {
+				it.copy(
+					sharedConversationPicker = SharedConversationPickerUi(
+						candidates = candidates,
+						selected = selected,
+					),
+				)
+			}
+		}
+	}
+
+	/** Close the share sheet without writing anything. */
+	fun dismissSharedConversationPicker() {
+		_state.update { it.copy(sharedConversationPicker = null) }
+	}
+
+	/**
+	 * Replace the workshop's readable-conversation list.
+	 *
+	 * The whole set, not a delta; empty means the read helper disappears from
+	 * the next request. Information, not capability: it cannot add a tool, a
+	 * grant or a network path, only choose which local conversations the
+	 * workshop agent may be shown. The sheet is the only writer.
+	 */
+	fun saveSharedConversations(entries: List<SharedConversation>) {
+		val workspaceId = _state.value.workspaceId ?: return
+		val clean = entries.mapNotNull { it.normalizedOrNull() }
+			.distinctBy { it.conversationId }
+		viewModelScope.launch {
+			runCatching { repository.setSharedConversations(workspaceId, clean) }
+				.onSuccess {
+					Diag.i("share", "updated count=${clean.size}")
+					_state.update {
+						it.copy(
+							sharedConversationPicker = null,
+							sharedConversationCount = clean.size,
+						)
+					}
+				}
+				.onFailure { failure ->
+					// Leave the sheet open: the user can retry, and the tool is
+					// still built from the stored list, not from this attempt.
+					Diag.w("share", "could not persist share list", failure)
+				}
+		}
+	}
+
 	// --- attachments ---------------------------------------------------------
 
 	/**
@@ -2731,6 +2830,16 @@ class ChatViewModel(
 		// same value for the helper set, so the two cannot disagree about
 		// whether this conversation is in the workshop.
 		workspaceKind = workspace?.kind
+		// The share list is one of the workshop's two information lists (the
+		// other is the assistant's host selection). Zero means the read helper
+		// is absent, not present-and-empty.
+		val workshopSharedCount = if (
+			workspaceKind == WorkspaceKinds.WORKSHOP && workspace != null
+		) {
+			runCatching { repository.sharedConversations(workspace.id).size }.getOrDefault(0)
+		} else {
+			0
+		}
 		val workspaceConversations = loaded?.entity?.let { entity ->
 			runCatching { repository.workspaceConversationCount(entity.workspaceId) }
 				.getOrDefault(1)
@@ -2827,6 +2936,8 @@ class ChatViewModel(
 				workspaceId = workspace?.id,
 				workspaceName = workspace?.name.orEmpty(),
 				workspaceIsPermanent = workspace?.isPermanent == true,
+				isWorkshop = workspaceKind == WorkspaceKinds.WORKSHOP,
+				sharedConversationCount = workshopSharedCount,
 				workspaceConversationCount = workspaceConversations,
 				// Scene or not is a property of the conversation row, not of the
 				// assistant: a card can be used in an ordinary conversation, and
@@ -6798,10 +6909,12 @@ class ChatViewModel(
 
 		// A rehearsal spends provider requests on the user's account. One
 		// authorization per conversation buys TRIAL_REQUESTS_PER_GRANT of
-		// them; it is a spending authorization, not a capability grant (the
-		// tool adds no tool, file or network path), so it is asked once,
-		// persisted, and revocable from the chat menu.
-		if (tool.name == TRIAL_TOOL_NAME) {
+		// them: the prompt trial spends one per call, the scene rehearsal about
+		// two per round (the simulated player's request and the character's).
+		// It is a spending authorization, not a capability grant (neither tool
+		// adds a tool, file or network path), so it is asked once, persisted,
+		// and revocable from the chat menu.
+		if (tool.name == TRIAL_TOOL_NAME || tool.name == RP_REHEARSE_TOOL_NAME) {
 			val persisted = runCatching { repository.trialBudgetRemaining(conversationId) }
 				.getOrNull() ?: 0
 			trialBudgetRemaining = persisted
@@ -7519,6 +7632,7 @@ class ChatViewModel(
 						add(
 							WebSearchTool(
 								provider = it,
+								fallback = localSearchFallback(),
 								name = "web_search_local",
 								description = WebSearchTool.LOCAL_DESCRIPTION,
 								budget = localWeb,
@@ -7816,6 +7930,58 @@ class ChatViewModel(
 										agent?.trialModelsJson.orEmpty(),
 									),
 									takeBudget = ::spendTrialBudget,
+								),
+							)
+						}
+					}
+					// The scene rehearsal: a bounded player subagent that runs
+					// inside this tool call. It adds no capability -- the child's
+					// only tool stages the scene, and the character request is
+					// the same projection a created scene sends -- and it spends
+					// the same rehearsal budget. Absent in demo mode, where the
+					// provider has no player script and the run would only be a
+					// dead end; the demo still exercises the prompt trial.
+					if (workshopHelpers.rehearse && !demoEnabled()) {
+						val rehearsalProvider = turnProvider
+						val rehearsalModel = model ?: agentModelForProvider
+						if (rehearsalProvider != null && rehearsalModel != null) {
+							add(
+								RoleplayRehearsalTool(
+									provider = rehearsalProvider,
+									inheritedModel = rehearsalModel,
+									allowedModels = com.inhuman.core.data.db.TrialModelsColumn.decode(
+										agent?.trialModelsJson.orEmpty(),
+									),
+									takeBudget = ::spendTrialBudget,
+									loadAgents = { agents.all() },
+								),
+							)
+						}
+					}
+					// Reading a conversation the user shared with the workshop is
+					// information, not capability: local database text from the
+					// active branch, no network, no write and no new tool. It is
+					// absent while nothing is shared -- a helper with nothing to
+					// read would be the greyed row in text form.
+					if (workshopHelpers.readConversation) {
+						val shared = runCatching {
+							repository.sharedConversations(entity.workspaceId)
+						}.getOrDefault(emptyList())
+						if (shared.isNotEmpty()) {
+							add(
+								ReadConversationTool(
+									loadShared = {
+										repository.sharedConversations(entity.workspaceId)
+									},
+									loadEntity = { id -> repository.conversationEntity(id) },
+									loadConversation = { id ->
+										repository.conversation(id)?.let { conversation ->
+											SharedConversationSource(
+												entity = conversation.entity,
+												messages = conversation.messages,
+											)
+										}
+									},
 								),
 							)
 						}

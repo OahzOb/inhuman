@@ -1045,20 +1045,27 @@ read by any code** — verified: the string occurs only in
 `DeepSeekModelsTest.kt` (lines 51 and 68). If the app ever moves chat onto the
 Anthropic endpoint that field becomes relevant. The app does not read it today.
 
-## Trial runs: one draft, one message, one request
+## Rehearsals: prompt trials and scene rehearsals
 
-The workshop's `trial_run` helper (`docs/08-port-philosophy.md` §1.8,
-`docs/13-product.md` #13) executes one completion with the draft as the system
-message and the case as the user message. It is an app-side helper, not a
-catalogue tool: appended after the allow-list only in the workshop, and absent
-when the turn has no provider or model to run it against.
+The workshop has two authoring helpers that spend the conversation's rehearsal
+budget: `trial_run` (one draft against one message) and `rp_rehearse` (a bounded
+player subagent against a real card/scene projection). Both are app-side
+helpers, not catalogue tools: appended after the allow-list only in the
+workshop, and absent when the turn has no provider or model to run them
+against.
+
+### `trial_run`: one draft, one message, one request
+
+`trial_run` (`docs/08-port-philosophy.md` §1.8, `docs/13-product.md` #13)
+executes one completion with the draft as the system message and the case as
+the user message.
 
 - `tools = emptyList()`, `thinking = false`, no workspace, no files and no
   network beyond the completion; the subject is the assistant's own provider
   and model.
 - The request spends one unit of the conversation's trial budget
-  (`conversations.trialBudgetRemaining`, schema v31): the first trial in a
-  conversation asks once for 8 requests (`TRIAL_REQUESTS_PER_GRANT`), each call
+  (`conversations.trialBudgetRemaining`, schema v31): the first rehearsal in a
+  conversation asks once for 24 requests (`TRIAL_REQUESTS_PER_GRANT`), each call
   spends one *before* the request is made, a failed request still counts, and
   the chat menu can revoke what is left. A malformed call spends nothing.
 - **The model is the user's choice, not the agent's.** The assistant editor's
@@ -1073,6 +1080,35 @@ when the turn has no provider or model to run it against.
 - Implementation: `app/.../ui/chat/TrialRunTool.kt`; the gate and the budget are
   `ChatViewModel.gateEngineCall` / `spendTrialBudget`; the dialog and the revoke
   row live in `ChatScreen.kt`.
+
+### `rp_rehearse`: a simulated player, the real character projection
+
+`rp_rehearse` (`docs/proposals/rp-rehearsal-subagent.md`) is the first
+subagent-shaped runtime in the app, and it is scoped to this job:
+
+- A **child player** with exactly one host-constructed tool, `speak`. Each
+  `speak(line)` makes the host append the line to the character's history and
+  run one real completion whose system is the same `RoleplayPrompt` projection
+  a created scene sends (assistant prompt + card + scene + rules + the status
+  line protocol); a stored greeting is preceded by the wire-only `KICKOFF`, as
+  the chat does. The reply is returned to the player as a tool result, so the
+  next line reacts to what actually happened.
+- One child per tool call, serial, non-recursive; the child's tool set is
+  constructed in the tool and is never a subset parameter of the parent's
+  tools. Caps are constants: three rounds, 400-character player line, 1,200
+  -character goal, 512 child output tokens, five-minute total timeout.
+- The child's assistant/tool messages are **never persisted**; only the outer
+  tool result is, so the parent's history has no tool calls it did not make.
+  The result lists what was not simulated (brief/recall, GM and state passes,
+  `AGENTS.md`, the opening, the stage which never reaches the prompt anyway)
+  and labels the player's closing observation as an observation, not evidence.
+- Every provider request (player and character) spends one budget unit before
+  it is made. The player always uses the conversation's model; the character
+  uses the rehearsal list/inherit rule above.
+- Demo mode does not register it: `DemoProvider` has no player script, so the
+  tool is absent rather than present-and-failing.
+- Implementation: `app/.../ui/chat/RoleplayRehearsalTool.kt`;
+  `docs/07-gotchas.md` A44 is the invariant.
 ## Demo mode: a provider that answers from a script
 
 `core/ai/src/main/kotlin/com/inhuman/core/ai/provider/demo/DemoProvider.kt`.
@@ -1289,7 +1325,7 @@ and `web_fetch`-shaped tools. The capability analysis is `docs/08-port-philosoph
 
 | Tool | Parameters | Source | Gate |
 | --- | --- | --- | --- |
-| `web_search_local` | `query`, `max_results` (1–10, default 5) | DuckDuckGo's HTML page (default) or Bing's RSS feed | Settings switch + assistant `optIn` (Bilibili shape) |
+| `web_search_local` | `query`, `max_results` (1–10, default 5) | DuckDuckGo's HTML page (default) or Bing's RSS feed, with the other engine as the fallback | Settings switch + assistant `optIn` (Bilibili shape) |
 | `web_fetch_local` | `url`, `render` (boolean, default false) | `GuardedHttp` GET + jsoup extraction; optional WebView render | Settings switch + assistant `optIn` + per-conversation acknowledgement (download shape) |
 
 Both are `paid = false`, `mutates = false` and `optIn = true` in the catalogue;
@@ -1339,6 +1375,16 @@ slip in.
 - Both send a phone-browser User-Agent and the device `Accept-Language`, no
   cookie, no credential; `publishedAt` is left null because Bing's `pubDate` is
   a crawl/update time, not a publication date.
+- **The engine choice is a preference, not a hard binding.** If the selected
+  engine throws — a bot check, an HTTP error or a transport failure — the tool
+  makes one more request to the other engine inside the same call, and the
+  result names the engine that failed and the one that answered. The retry
+  takes its own permit from the shared per-turn budget, so it is an ordinary
+  request and not a way around the cap; a stopped turn is never retried
+  (cancellation propagates). This is what keeps a flagged VPN exit or a
+  DuckDuckGo bot check from turning a free search into a tool that is present
+  and always failing. The paid `web_search` has no fallback: a retry there
+  would be a second billed call.
 
 ### Fetch
 
@@ -1367,13 +1413,14 @@ Settings copy, tool description and consent dialog all say so.
 ### Failure contract and diagnostics
 
 An HTTP error, a non-RSS page, a binary page, a parse failure or blank extracted
-text is a tool error the model can read; an empty result list is a real answer
-("No results for …"). Only the host, status, byte count and elapsed time are
-logged — never the URL, the query or the page text. There is **no client-side
-rate limit** in this version (the proposal's per-turn cap was not implemented);
-the engine still runs one tool at a time and the search engines apply their own
-risk control, so a free tool that hammers an engine is a known follow-up, not a
-solved problem.
+text makes that engine fail; the tool then tries the other engine, and only when
+both fail is the call a tool error the model can read. An empty result list is a
+real answer ("No results for …"), not a prompt to try the other engine. Only the
+host, status, byte count and elapsed time are logged — never the URL, the query
+or the page text. The per-turn budget above is the client-side gate; the engines'
+own risk control remains the limit the app cannot control, which is why the
+search engine choice has a fallback. When neither engine answers, the error
+names both failures, never a silent "no results".
 
 ### Where it lives, and tests
 

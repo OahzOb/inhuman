@@ -4,6 +4,7 @@ import com.inhuman.core.data.db.AgentEntity
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayValidator
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -166,6 +167,62 @@ internal sealed interface ProposalResult {
  * user's gesture.
  */
 internal object SceneProposals {
+
+	/**
+	 * Resolve the one character source a role-play tool accepts, then build the
+	 * proposal from it.
+	 *
+	 * Shared by `rp_create_scene` and `rp_rehearse`: two copies of "exactly one
+	 * source, an exact name, never a directory of names" would be two answers
+	 * to which card the user's story is built from, and a rehearsal could run
+	 * against material the proposal tool would have refused.
+	 *
+	 * The assistant list is loaded here rather than captured, so an
+	 * assistant edited between turns is the one a proposal freezes.
+	 */
+	suspend fun proposalFromArguments(
+		character: String?,
+		card: JsonObject?,
+		scene: JsonObject?,
+		title: String?,
+		loadAgents: suspend () -> List<AgentEntity>,
+	): ProposalResult {
+		if ((character == null) == (card == null)) {
+			return ProposalResult.Rejected(
+				"pass exactly one of `character` (an existing assistant's " +
+					"name) or `card` (a character card object); nothing was prepared.",
+			)
+		}
+		if (card != null) return fromInlineCard(card, scene, title)
+
+		val wanted = character.orEmpty().trim()
+		if (wanted.isEmpty()) {
+			return ProposalResult.Rejected(
+				"`character` must be the name of an existing assistant",
+			)
+		}
+		val agents = try {
+			loadAgents()
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			return ProposalResult.Rejected(
+				"the assistant list could not be read; nothing was prepared.",
+			)
+		}
+		val matches = agents.filter { it.name.trim() == wanted }
+		return when (matches.size) {
+			0 -> ProposalResult.Rejected(
+				"no assistant is named \"$wanted\". Check the name, or pass " +
+					"`card` to write the character here.",
+			)
+			1 -> fromAssistant(matches.single(), scene, title)
+			else -> ProposalResult.Rejected(
+				"more than one assistant is named \"$wanted\"; rename one so " +
+					"the name is unique, or pass `card`.",
+			)
+		}
+	}
 
 	/**
 	 * Build a proposal from a card object the model wrote in the call.
