@@ -8035,8 +8035,18 @@ class ChatViewModel(
 						// Preview-only: the result is a card the user taps. The
 						// tool never writes a conversation, so it needs no
 						// capability seam beyond the assistant list it reads to
-						// resolve a named character card.
-						add(RoleplaySceneProposalTool { agents.all() })
+						// resolve a named character card and the workspace it
+						// reads a `storyPath` folder from -- through the ordinary
+						// gate, with `RoleplayStoryLoader` doing the reading. That
+						// folder source is offered only with the read capability
+						// (`workshopHelpers.storyFolder`), so a workshop
+						// conversation with no file tools cannot borrow one here.
+						add(
+							RoleplaySceneProposalTool(
+								workspace = ws,
+								storyPathAllowed = workshopHelpers.storyFolder && ws != null,
+							) { agents.all() },
+						)
 					}
 					// Configuration helpers. Read-only seams for the app's own
 					// configuration, and proposal tools whose results only open

@@ -3,6 +3,7 @@ package com.inhuman.ui.chat
 import com.inhuman.core.data.db.AgentEntity
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayScene
+import com.inhuman.core.engine.roleplay.RoleplayStory
 import com.inhuman.core.engine.roleplay.RoleplayValidator
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -73,7 +74,7 @@ data class SceneProposal(
 		/** An existing assistant: its card is reused verbatim and its prompt frozen. */
 		Character("character"),
 
-		/** A card the model wrote in the call: no assistant, and no frozen prompt. */
+		/** A card the model wrote in the call, or a story folder's card: no assistant, no frozen prompt. */
 		Card("card"),
 	}
 
@@ -222,6 +223,50 @@ internal object SceneProposals {
 					"the name is unique, or pass `card`.",
 			)
 		}
+	}
+
+	/**
+	 * Build a proposal from a story folder the workspace already holds.
+	 *
+	 * The third source, and the cheapest to send. A card is three to four
+	 * kilobytes of JSON, and a model writing that into a tool call has to
+	 * re-encode it: measured on 2026-12-02, the workshop's large
+	 * `rp_create_scene` calls arrived with a truncated or mis-escaped inner
+	 * document and were refused, while `{"storyPath":"rp/shen-yu"}` is 33 bytes
+	 * and cannot fail that way.
+	 *
+	 * The folder stays the source of truth. [RoleplayStoryLoader] reads it
+	 * through the workspace gate and validates `card.json` and `scene.json` with
+	 * the same validator `rp_validate` and the scene picker use, so a story the
+	 * agent already validated is accepted here for the same reason, and a folder
+	 * it refuses is refused for the same printed finding.
+	 *
+	 * The card text is kept **verbatim** rather than re-encoded: it is a file
+	 * the user owns, and the scene snapshot's promise is that a field this
+	 * release does not know survives the copy. The scene is the loader's
+	 * already-normalised form, so this function validates nothing itself.
+	 */
+	fun fromStory(story: RoleplayStory, title: String?): ProposalResult {
+		val requestedTitle = title?.trim()?.takeIf { it.isNotEmpty() }
+		val name = story.card.name.trim().ifEmpty { requestedTitle.orEmpty() }
+		if (name.isEmpty()) {
+			return ProposalResult.Rejected(
+				"`${story.folder}`'s card has no name and no `title` was given, so " +
+					"the scene has no title",
+			)
+		}
+		return ProposalResult.Ok(
+			SceneProposal(
+				source = SceneProposal.Source.Card,
+				agentId = null,
+				systemPrompt = "",
+				cardJson = story.cardJson,
+				characterName = name,
+				description = previewLine(story.card.description),
+				sceneJson = story.sceneJson,
+				title = requestedTitle ?: name,
+			),
+		)
 	}
 
 	/**

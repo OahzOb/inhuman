@@ -50,6 +50,9 @@ class WorkshopToolsPlanTest {
 		assertTrue(plan.format)
 		assertTrue(plan.validate)
 		assertTrue(plan.createScene)
+		// The proposal's folder source reads a story, so it rides on the same
+		// grant the validator needs.
+		assertTrue(plan.storyFolder)
 		// Rehearsals spend the conversation's budget but add no capability.
 		assertTrue(plan.trial)
 		assertTrue(plan.rehearse)
@@ -77,6 +80,7 @@ class WorkshopToolsPlanTest {
 		assertTrue("rp_format is constant text", writeOnly.format)
 		assertTrue("the proposal only previews data", writeOnly.createScene)
 		assertFalse("rp_validate would be a new read path", writeOnly.validate)
+		assertFalse("the folder source reads a story file too", writeOnly.storyFolder)
 	}
 
 	@Test

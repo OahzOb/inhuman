@@ -555,7 +555,16 @@ authoring helpers, not selectable capabilities:
   truth table.
 - `rp_validate` additionally requires `read_file` or `list_files`: it must not
   become a read path the user did not grant. `rp_format` is constant text and
-  `rp_create_scene` only previews data, so neither needs a capability.
+  `rp_create_scene` only previews data, so neither needs a capability -- **except
+  its `storyPath` source**, which reads `card.json`/`scene.json` out of a story
+  folder and returns the card text. That source is offered only where
+  `read_file` or `list_files` is already selected, and it is absent (not refused)
+  otherwise, the same rule as the validator: a parameter that always errors is a
+  greyed row in text form. `rp_rehearse` does not take a folder at all. Measured
+  motivation: on 2026-12-02 a 3.4 KB card written into a tool call arrived
+  truncated or mis-escaped three times in a row, while `{"storyPath":"rp/x"}` is
+  33 bytes; the folder is also the material `rp_validate` and the scene picker
+  already read, so the proposal and the validator cannot disagree.
 - The validator resolves through `SessionWorkspace` and reports field names,
   lengths, JSON types and unknown-field warnings. It must not quote the file's
   prose; that would be a second read tool with different permission rules. Its
