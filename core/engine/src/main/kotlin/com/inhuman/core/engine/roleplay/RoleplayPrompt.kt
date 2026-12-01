@@ -4,12 +4,13 @@ package com.inhuman.core.engine.roleplay
  * Turns a card and a scene into the text that goes into the system message.
  *
  * The projection order is fixed and the earlier blocks are the stable ones:
- * assistant prompt, character card, scene, role-play rules, then the
- * continuous-session instruction, the rolling brief and finally the workspace
- * instructions. Only the brief changes while the scene is running, so a fold
- * invalidates the cache from the brief onward instead of from the first block.
- * Editing the card or the scene changes a static block and therefore costs one
- * cold request -- the editor says so instead of pretending otherwise.
+ * assistant prompt, character card, scene, the player-input conventions,
+ * role-play rules, then the continuous-session instruction, the rolling brief
+ * and finally the workspace instructions. Only the brief changes while the
+ * scene is running, so a fold invalidates the cache from the brief onward
+ * instead of from the first block. Editing the card or the scene changes a
+ * static block and therefore costs one cold request -- the editor says so
+ * instead of pretending otherwise.
  *
  * Everything here is a pure string function: the same card, scene and name
  * always produce the same text, which is what lets the projection be tested on
@@ -133,6 +134,29 @@ object RoleplayPrompt {
 	""".trimIndent()
 
 	/**
+	 * How to read the player's message.
+	 *
+	 * The composer lets the player mark a selected span as speech, action or a
+	 * director instruction. The marks are ordinary characters (「…」, （…）,
+	 * 【导演：…】) -- there is no syntax, no field and no request of their own --
+	 * so this block is the only place the model is told what they mean. It is
+	 * static, which keeps the cache prefix stable, and it is deliberately about
+	 * the *player's* format: the character's reply is not required to imitate
+	 * it, and the display layer paints whatever conventions the model already
+	 * writes. The scene rehearsal's character side is built from the same
+	 * [systemSections] output, so it states the same contract.
+	 */
+	val PLAYER_INPUT_CONVENTIONS = """
+		[PLAYER INPUT CONVENTIONS]
+		玩家消息的标记约定（这是玩家的输入格式，不是你要模仿的输出格式）：
+		- 「…」或“…”：玩家角色说出的话。角色听得到，可以回应。
+		- （…）或 *…*：玩家角色的动作、神态或身体反应。角色看得到，不能替玩家决定结果。
+		- 【导演：…】：作者对剧情的指示，不是玩家在故事里的动作或台词；角色既听不到也看不到，叙事应朝它发展，回答里不要复述这条指令。
+		- 没有以上标记的文字：普通输入，按正常叙事理解；不要当成出戏指令，也不必逐句分类。
+		[END PLAYER INPUT CONVENTIONS]
+	""".trimIndent()
+
+	/**
 	 * The blocks a scene adds to the system message, in order.
 	 *
 	 * Callers append these after the assistant's own prompt and before the
@@ -151,6 +175,10 @@ object RoleplayPrompt {
 			renderScene(scene, characterName)?.let(sections::add)
 			stateInstruction(scene)?.let(sections::add)
 		}
+		// The player's marks are part of the standing contract, like the rules:
+		// every request a scene sends carries it, including the character side of
+		// a rehearsal. It is not conditioned on a scene having setting text.
+		sections += PLAYER_INPUT_CONVENTIONS
 		sections += renderRules(characterName)
 		return sections
 	}

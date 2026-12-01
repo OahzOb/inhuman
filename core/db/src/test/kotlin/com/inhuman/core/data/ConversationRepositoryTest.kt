@@ -640,6 +640,100 @@ class ConversationRepositoryTest {
 		assertTrue(paths.workspaceDir(conversation.workspaceId).exists())
 	}
 
+	@Test
+	fun `fork copies the active branch with new ids and leaves the source untouched`() = runBlocking {
+		val workspace = repository.createWorkspace("Workshop")
+		val scene = """{"world":"A drowned library","state":{"fields":{}}}"""
+		val persona = """{"systemPrompt":"You are the Archivist.","characterName":"Archivist","card":"{}"}"""
+		val source = repository.create(
+			title = "Archivist",
+			workspaceId = workspace.id,
+			tools = emptyList(),
+			sceneJson = scene,
+			rpSnapshotJson = persona,
+			greeting = "You are late.",
+			providerId = "provider-a",
+			model = "model-a",
+			thinking = true,
+		)
+		val user = message("user-1", source.id, null, "user", "The door opens.", 10L)
+			.copy(rpStateJson = """{"fields":{}}""")
+		val reply = message("reply-1", source.id, user.id, "assistant", "It was never shut.", 11L)
+			.copy(rpStateJson = """{"fields":{"door":"open"}}""", reasoning = "because")
+		repository.appendMessage(user, null)
+		repository.appendMessage(reply, user.id)
+		repository.setWorkspaceInstructions(source.id, "pinned block")
+		val sourceRowsBefore = db.messages().all(source.id)
+
+		val forked = repository.forkConversation(source, "Archivist (fork)")
+
+		assertEquals("Archivist (fork)", forked.title)
+		assertEquals(workspace.id, forked.workspaceId)
+		assertEquals("[]", forked.toolsJson)
+		assertEquals(scene, forked.sceneJson)
+		assertEquals(persona, forked.rpSnapshotJson)
+		assertEquals("provider-a", forked.providerId)
+		assertEquals("model-a", forked.model)
+		assertTrue(forked.thinking)
+		assertEquals("pinned block", repository.conversationEntity(forked.id)?.workspaceInstructions)
+
+		val copied = repository.conversation(forked.id)?.messages.orEmpty()
+		assertEquals(listOf("user", "assistant"), copied.map { it.role })
+		assertEquals(
+			listOf("The door opens.", "It was never shut."),
+			copied.map { it.content },
+		)
+		// New rows, same content: two conversations may not share message ids.
+		assertEquals(copied.size, copied.map { it.id }.distinct().size)
+		assertFalse(copied.any { it.id == user.id || it.id == reply.id })
+		assertNull(copied.first().parentId)
+		assertEquals(copied.first().id, copied.last().parentId)
+		assertEquals("because", copied.last().reasoning)
+		assertEquals("""{"fields":{"door":"open"}}""", copied.last().rpStateJson)
+
+		// The source keeps every row, with its own ids and snapshots.
+		val sourceRowsAfter = db.messages().all(source.id)
+		assertEquals(sourceRowsBefore.map { it.id }, sourceRowsAfter.map { it.id })
+		assertEquals(sourceRowsBefore.map { it.content }, sourceRowsAfter.map { it.content })
+	}
+
+	@Test
+	fun `fork copies only the selected branch`() = runBlocking {
+		val source = repository.create(title = "Branches")
+		val root = message("root", source.id, null, "user", "start", 1L)
+		val first = message("first", source.id, root.id, "assistant", "first answer", 2L)
+		val second = message("second", source.id, root.id, "assistant", "second answer", 3L)
+		repository.appendMessage(root, null)
+		repository.appendMessage(first, root.id)
+		repository.appendMessage(second, root.id)
+		repository.selectBranch(root.id, first.id)
+
+		val forked = repository.forkConversation(source, "Branches (fork)")
+
+		val copied = repository.conversation(forked.id)?.messages.orEmpty()
+		assertEquals(listOf("first answer"), copied.filter { it.role == "assistant" }.map { it.content })
+		// Both siblings still exist in the source; only the chosen one moved.
+		val sourceReplies = db.messages().all(source.id).filter { it.role == "assistant" }
+		assertEquals(setOf("first answer", "second answer"), sourceReplies.map { it.content }.toSet())
+		assertEquals(listOf("root", "first"), repository.conversation(source.id)?.messages?.map { it.id })
+	}
+
+	@Test
+	fun `fork of a temporary-workspace scene gets its own workspace`() = runBlocking {
+		val source = repository.create(
+			title = "Temporary",
+			sceneJson = """{"world":"x"}""",
+			greeting = "hi",
+		)
+
+		val forked = repository.forkConversation(source, "Temporary (fork)")
+
+		assertTrue(forked.workspaceId != source.workspaceId)
+		assertTrue(paths.workspaceDir(forked.workspaceId).isDirectory)
+		// The source is still owned by its own temporary workspace.
+		assertEquals(source.workspaceId, db.conversations().byId(source.id)?.workspaceId)
+	}
+
 	private fun message(
 		id: String,
 		conversationId: String,

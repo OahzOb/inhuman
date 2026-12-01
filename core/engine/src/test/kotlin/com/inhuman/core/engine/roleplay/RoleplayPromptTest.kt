@@ -35,13 +35,31 @@ class RoleplayPromptTest {
 	)
 
 	@Test
-	fun `the system sections are card then scene then rules`() {
+	fun `the system sections are card then scene then conventions then rules`() {
 		val sections = RoleplayPrompt.systemSections(card, scene, "Aster")
 
-		assertEquals(3, sections.size)
+		assertEquals(4, sections.size)
 		assertTrue(sections[0].startsWith("[CHARACTER CARD"))
 		assertTrue(sections[1].startsWith("[SCENE"))
-		assertTrue(sections[2].startsWith("[ROLE-PLAY RULES]"))
+		assertEquals(RoleplayPrompt.PLAYER_INPUT_CONVENTIONS, sections[2])
+		assertTrue(sections[3].startsWith("[ROLE-PLAY RULES]"))
+	}
+
+	@Test
+	fun `the player input conventions appear exactly once and name the director mark`() {
+		val sections = RoleplayPrompt.systemSections(card, scene, "Aster")
+
+		assertEquals(
+			1,
+			sections.count { it == RoleplayPrompt.PLAYER_INPUT_CONVENTIONS },
+		)
+		// The fixed contract must name all three marks the composer can insert;
+		// the director one is the assertion the feature asks for by name.
+		assertTrue(RoleplayPrompt.PLAYER_INPUT_CONVENTIONS.contains("【导演："))
+		assertTrue(RoleplayPrompt.PLAYER_INPUT_CONVENTIONS.contains("「…」"))
+		assertTrue(RoleplayPrompt.PLAYER_INPUT_CONVENTIONS.contains("（…）"))
+		// It is the player's input format, never an output format for the model.
+		assertTrue(RoleplayPrompt.PLAYER_INPUT_CONVENTIONS.contains("不是你要模仿的输出格式"))
 	}
 
 	@Test

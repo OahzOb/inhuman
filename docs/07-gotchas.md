@@ -2472,6 +2472,19 @@ keep it from becoming a second prompt, a second turn loop or a broken page:
   and prints a **Status ›** door) or the chat menu's **状态页** row, and it is a
   reader, not a writer: editing and locking are a later phase. Values are the
   state pass's output; do not add a second painter for the same field kinds.
+- **The page walks the per-row snapshots as a timeline.** `SceneStateTimeline`
+  builds the stops from `messages.rpStateJson`: **Start** from the first
+  turn-root user row (the pre-turn document), one **AfterTurn** stop per
+  completed turn from its reply row (fallback: the next turn's pre-turn row,
+  then the carried-forward document; a turn with no document anywhere is
+  skipped, an unfinished turn is not a stop), and a live **Current** entry merged
+  into the last snapshot when the documents are equal. `changedPaths` are
+  computed on **normalized** documents (`scene.<id>`, `people.<id>.<fieldId>`,
+  `people.<id>.present`, including hidden flips and added/removed people), not
+  raw JSON, so reorder/option-list edits are not "changed". Jumping only sets
+  `ChatScreen`'s `jumpToMessageId`; the page itself writes nothing and issues no
+  request. Do not make the timeline read the live scene for every stop or write
+  a snapshot back.
 
 ### A42. A scene proposal must preview the scene it will create, not a thumbnail of it
 
@@ -2618,3 +2631,51 @@ request, disclosed in the sheet. Rules:
   anything), or a write-back path.
 - **Diagnostics record shape only**: short id, turns, characters, material yes/
   no -- never the transcript, titles or the share list.
+
+### A46. A scene's Rewind is row-and-status only, and forking copies the active branch
+
+Binding every scene to the permanent workshop re-armed the older shared-workspace
+gate: `sharedWorkspace = workspace.isPermanent && workspaceConversationCount > 1`
+had been written to protect **file** rollback, because restoring a checkpoint
+replaces the whole workspace tree. A scene is created with the explicit empty
+tool list (`ToolsColumn.NONE`), so no turn of it can call a mutating tool and no
+checkpoint is ever captured for it; its Rewind is "delete the turn's rows and
+restore the status snapshot". `sceneCannotTouchWorkspace` (scene + decoded empty
+tool list) is subtracted from **both** computations -- `reload()` and
+`refreshTurnMeta()` -- and `rollbackTo` already skips the restore when the turn
+is neither mutated nor checkpointed. Do not drop that predicate: without it every
+scene under the workshop loses Rewind again. A scene the user gave tools keeps
+the conservative refusal. Do not "fix" this by copying the workshop tree per
+scene turn -- the gate exists so a restore cannot clobber another conversation's
+files.
+
+Fork is the other half: `ConversationRepository.forkConversation` copies the
+active path only, with new ids and a rebuilt parent chain, and copies the frozen
+persona, scene/status, model settings, pinned `AGENTS.md` and every message
+content field (reasoning, signatures, provider state, tool calls/results,
+changed-file lists, per-row `rpStateJson`, attachments). It re-reads the source
+row so a pin written from another screen is copied, not the caller's stale copy.
+It does **not** copy abandoned branches, consent flags, trial budget, usage or
+the compaction summary, and it shares a permanent workspace but never copies
+workspace files; a scene whose source still owns a temporary workspace gets a
+new temporary one. Copying message ids or branch pointers would make two
+conversations address the same rows -- new ids and `selectedChildId = null` are
+load-bearing.
+
+### A47. Player input marks are ordinary text, and unmarked input is a stated default
+
+The scene composer stays plain text; selecting a span shows **台词/动作/剧情/清除**
+chips that wrap it in `「…」`/`（…）`/`【导演：…】` (a toggle that unwraps rather
+than double-wraps; edge whitespace stays outside). The row lives **below** the
+field: Android's selection toolbar floats above the selection, and the first
+build put the chips there and both rows overlapped on a device. The marks are characters in
+the stored row -- they are not parsed, not stripped and not a second request
+field, so copy/export/search/rewind see exactly what was typed, and the user can
+delete a wrapper by hand. What makes them mean anything is the static
+`RoleplayPrompt.PLAYER_INPUT_CONVENTIONS` section in `systemSections`: it is
+included in both the real scene request and `rp_rehearse`'s character side, and
+it states the unmarked case too ("ordinary input") so the model does not guess
+that an unmarked message is a director note. Keep it static (a per-turn or
+per-message convention note would move the cache prefix) and keep the composer's
+public contract a `String`: the local `TextFieldValue` exists only to know the
+selection.

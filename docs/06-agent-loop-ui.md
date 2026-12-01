@@ -617,6 +617,26 @@ styled at the end. `RoleplayTypographyTest` pins the conventions, the
 unclosed/streaming cases, the display-only round-trip and the Markdown fallback;
 the result was checked on 1280x800, 360x640 and 360x640 at 1.5x font.
 
+**The player's input is plain text, with optional marks.** In a scene, selecting
+a span inside the composer shows a compact four-chip row -- **Line**, **Action**,
+**Director**, **Clear** -- for as long as the selection exists; no selection means
+no row, no permanent hint line and no mode. It sits **below** the text field on
+purpose: Android's own selection toolbar (`Cut / Copy / Read aloud`) floats above
+the selection, and a row placed above the field was covered by it on a device --
+the first build put it there and the chips could not be tapped reliably. A chip wraps the selected span in
+`「…」`, `（…）` or `【导演：…】`, and **Clear** removes whichever wrapper the
+selection touches; the same chip on an already-wrapped span unwraps it instead of
+nesting, and whitespace at the ends of the selection stays outside the brackets.
+`SceneInputMarks.kt` is the pure `(text, start, end) -> MarkResult` edit, pinned
+by `SceneInputMarksTest`; the composer tracks a `TextFieldValue` internally so
+the selection is known, and an external `value` change (a queued message, voice
+text, a follow-up suggestion) resyncs it with the cursor at the end. The stored,
+sent, copied, exported and searched message is the same characters: no syntax is
+parsed and nothing is rewritten. What teaches the model the marks is the fixed
+`RoleplayPrompt.PLAYER_INPUT_CONVENTIONS` block (one static section after the
+scene; Chinese; the player's input format only, not a reply format); design
+record: [proposals/rp-input-marks.md](proposals/rp-input-marks.md).
+
 ### A scene page: `SceneTheme` and the staged painter
 
 A scene may carry a `stage` (`conversations.sceneJson`; design and decisions in
@@ -641,9 +661,11 @@ premise) is an app-data row above the transcript, and a staged reply drops its
 per-message eyebrow because the one speaker is already named once. The page is
 capped at `ReadableMeasure` (640dp) and centred, and the composer is capped to
 the same column. A scene's composer also speaks the scene's language: its
-placeholder is **写下你的行动或台词…** (*Write your action or line…*), not
-"Message the assistant…", because in a scene the player writes what their
-character does rather than addressing a helper. A stage with `panelValues`
+placeholder is **直接输入即可；选中文字后可标记台词、动作、剧情。** (*Type
+normally; select text to mark line, action or director note.*), not "Message the
+assistant…", because in a scene the player writes what their character does
+rather than addressing a helper, and marking a selection is the optional extra
+the paragraph above describes. A stage with `panelValues`
 paints a status strip between the
 page and the composer (mono labels, values, only filled fields); when the page
 has a strip, the model is told to end a reply with one machine line
@@ -743,6 +765,39 @@ assistant row after the state pass. A rewind restores the target user row's
 snapshot and a branch switch restores the active path's newest one, so the page
 never describes a turn that is no longer on screen. A missing snapshot is "no
 state recorded", not an empty document.
+
+**The status page can walk the story's own history.** The same per-row snapshots
+feed a timeline (`SceneStateTimeline`): the start state before the first turn,
+the state after each completed turn (assistant snapshots; a turn that never ran
+the state pass carries the newest document forward with no changed paths, and
+only a transcript with no decodable document at all has no stop), and a final
+**Current** entry built from the
+live `sceneJson.state` -- deduplicated when the live state equals the last
+snapshot. The page's header then carries**上一个状态 / 下一个状态** plus a
+position label (`第 N 回合 · 共 M`, `开始`, `当前`); switching entries re-renders
+the document from that snapshot and marks the paths that changed since the
+previous entry (a scene field, a person's field, or presence), display-only. A
+**跳到对话** action closes the page and scrolls the transcript to the message
+that owns the snapshot, through the screen's existing `jumpToMessageId` effect.
+After a Rewind or a branch switch the timeline follows the active path; the page
+still writes nothing and makes no request.
+
+**A scene's Rewind is row-and-status only, and a scene can be forked.** Binding
+every scene to the permanent workshop made the ordinary rewind gate refuse --
+`sharedWorkspace = permanent && conversationCount > 1` exists to protect *file*
+rollback, and restoring a checkpoint would replace the workshop tree other
+conversations use. But a scene is created with the explicit empty tool list, so
+no turn of it can touch a file; `sceneCannotTouchWorkspace` (scene + decoded
+empty tool list) is subtracted from both gate computations, and `rollbackTo`
+already skips the workspace restore when there is no mutation and no checkpoint.
+A scene the user later gave tools keeps the conservative refusal. The other half
+of branching is the chat menu's **Fork scene** row: it copies the active branch
+(frozen persona, scene and status document, model settings, pinned AGENTS.md,
+and every message content field) into a new conversation and opens it, leaving
+the original untouched; only the active branch moves, and consent flags, trial
+budget, usage and the compaction summary are not copied. A fork of a scene whose
+source still owns a temporary workspace gets a temporary workspace of its own.
+Design record: [proposals/rp-branching.md](proposals/rp-branching.md).
 
 **The proposal card cannot show what it is offering, so it opens a full preview.**
 `rp_create_scene` returns a `SceneProposal` card whose body is a header and a

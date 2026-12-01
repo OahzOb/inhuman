@@ -2844,7 +2844,9 @@ class ChatViewModel(
 			runCatching { repository.workspaceConversationCount(entity.workspaceId) }
 				.getOrDefault(1)
 		} ?: 1
-		val sharedWorkspace = workspace?.isPermanent == true && workspaceConversations > 1
+		val sceneTranscriptOnly = sceneCannotTouchWorkspace(loaded?.entity)
+		val sharedWorkspace = workspace?.isPermanent == true && workspaceConversations > 1 &&
+			!sceneTranscriptOnly
 
 		// What the last turn can safely undo. A message inserted mid-turn is not
 		// a turn root: the start checkpoint is keyed by the message that began
@@ -4135,6 +4137,23 @@ class ChatViewModel(
 	 * the state and already persisted; only the controls and the checkpoint
 	 * metadata need recomputing.
 	 */
+	/**
+	 * True when this conversation is a role-play scene whose tool set is the
+	 * explicit empty selection, so no turn of it can touch the workspace.
+	 *
+	 * Such a scene is bound to the permanent workshop, which makes the old
+	 * "files are shared with other conversations" test true for it -- but that
+	 * test exists to protect *file* rollback, and a conversation with no tools
+	 * cannot change a file. Rewind for it is a row-and-status operation, exactly
+	 * as it was when a scene owned a temporary workspace. A scene the user later
+	 * gave tools keeps the conservative refusal: restoring its checkpoint would
+	 * replace the workshop tree other conversations use.
+	 */
+	private fun sceneCannotTouchWorkspace(entity: ConversationEntity?): Boolean {
+		if (entity == null || entity.sceneJson.isBlank()) return false
+		return ToolsColumn.decode(entity.toolsJson)?.isEmpty() == true
+	}
+
 	private suspend fun refreshTurnMeta() {
 		// Structural rows only. This runs after every turn and used to read the
 		// whole transcript -- every tool result's payload included -- to decide
@@ -4159,8 +4178,10 @@ class ChatViewModel(
 			bytes = snapshotTurns.sumOf { it.bytes },
 		)
 		val mutated = lastTurn.any { it.mutated } || hasSnapshot
+		val sceneTranscriptOnly = sceneCannotTouchWorkspace(conversation)
 		val sharedWorkspace = _state.value.workspaceIsPermanent &&
-			_state.value.workspaceConversationCount > 1
+			_state.value.workspaceConversationCount > 1 &&
+			!sceneTranscriptOnly
 		val rollbackAvailable = lastUser != null && !irreversible && !sharedWorkspace &&
 			(!mutated || hasSnapshot)
 		val rollbackBlockedReason = when {
@@ -4493,6 +4514,67 @@ class ChatViewModel(
 					)
 				}
 				onResult(null)
+			}
+		}
+	}
+
+	/**
+	 * Fork this role-play scene into a new, independent scene and open it.
+	 *
+	 * The copy holds the active branch exactly as it is on screen, plus the
+	 * frozen persona, the scene (status document included), the model settings
+	 * and the pinned width. The original keeps every row; from here on the two
+	 * stories continue separately. This is the non-destructive counterpart of
+	 * Rewind: "keep this and try another path" rather than "pretend this did not
+	 * happen". Failure leaves the source untouched and reports the reason in the
+	 * usual banner.
+	 *
+	 * [onForked] receives the new id. It is a callback because navigation belongs
+	 * to the host, and a scene has no picker to land on.
+	 */
+	fun forkScene(onForked: (String) -> Unit) {
+		if (_state.value.isStreaming) {
+			_state.update {
+				it.copy(error = context.getString(R.string.chat_error_stop_before_rewind))
+			}
+			return
+		}
+		viewModelScope.launch {
+			val source = conversation ?: runCatching {
+				repository.conversationEntity(conversationId)
+			}.getOrNull()
+			if (source == null || source.sceneJson.isBlank()) {
+				_state.update {
+					it.copy(
+						error = context.getString(
+							R.string.chat_fork_scene_failed,
+							"this conversation is not a scene",
+						),
+					)
+				}
+				return@launch
+			}
+			runCatching {
+				repository.forkConversation(
+					source = source,
+					title = context.getString(R.string.chat_fork_scene_title, source.title),
+				)
+			}.onSuccess { forked ->
+				Diag.i(
+					"fork",
+					"scene forked from ${Diag.shortId(source.id)} to ${Diag.shortId(forked.id)}",
+				)
+				onForked(forked.id)
+			}.onFailure { failure ->
+				Diag.w("fork", "scene fork failed conv=${Diag.shortId(source.id)}", failure)
+				_state.update {
+					it.copy(
+						error = context.getString(
+							R.string.chat_fork_scene_failed,
+							failure.message ?: failure::class.simpleName ?: "unknown error",
+						),
+					)
+				}
 			}
 		}
 	}

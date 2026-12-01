@@ -216,7 +216,10 @@ deleting a turn or switching a branch can put the status page back to the state
 that path ended in. Nullable: an ordinary chat has no status page, and a row
 written before v33 predates the column. Display/context data only -- no request
 reads it and it does not change the transcript; `Rewind` and
-`selectBranch` restore the scene from it.
+`selectBranch` restore the scene from it. The status page's history timeline also
+reads these rows (`SceneStateTimeline`: start, one stop per completed turn, and
+the live state as **Current**), so browsing earlier turns and jumping back to
+one is a read of `messages.rpStateJson` -- no extra table or column.
 
 ### `workspaces.readableConversationsJson` — added in 33→34
 

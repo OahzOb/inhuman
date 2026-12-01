@@ -133,9 +133,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -2446,8 +2448,12 @@ fun ChatScreen(
 		if (statusState != null) {
 			SceneStatusPage(
 				state = statusState,
+				// The rows carry the per-turn snapshots the page's timeline
+				// walks; the live state above is only the "Current" entry.
+				messages = openingMessages,
 				skin = sceneSkin,
 				onDismiss = { showStatusPage = false },
+				onJumpToMessage = { messageId -> jumpToMessageId = messageId },
 			)
 		}
 	}
@@ -2484,6 +2490,10 @@ fun ChatScreen(
 			onOpenStatusPage = {
 				showStatusPage = true
 				showChatMenu = false
+			},
+			onForkScene = {
+				showChatMenu = false
+				viewModel.forkScene { id -> onOpenConversation(id) }
 			},
 			workspaceInstructionsPinned = workspaceInstructionsPinned,
 			workspaceInstructionsChars = workspaceInstructionsChars,
@@ -4677,6 +4687,8 @@ private fun ChatWorkbenchDialog(
 	/** True when the scene has a typed status document to show in detail. */
 	roleplayHasState: Boolean,
 	onOpenStatusPage: () -> Unit,
+	/** Copy the scene's active branch into a new independent scene. */
+	onForkScene: () -> Unit,
 	workspaceInstructionsPinned: Boolean,
 	workspaceInstructionsChars: Int,
 	hasWire: Boolean,
@@ -4884,6 +4896,16 @@ private fun ChatWorkbenchDialog(
 							onClick = onOpenStatusPage,
 						)
 					}
+					// Fork is the non-destructive way to try another path: the
+					// original keeps the story so far and the copy continues on
+					// its own. Disabled mid-turn so the copied branch is the one
+					// on screen.
+					ChatWorkbenchRow(
+						title = stringResource(R.string.chat_fork_scene),
+						detail = stringResource(R.string.chat_fork_scene_detail),
+						enabled = !isStreaming,
+						onClick = onForkScene,
+					)
 				}
 				if (isContinuous) {
 					ChatWorkbenchRow(
@@ -6975,6 +6997,46 @@ private fun Composer(
 	val voiceBusyLabel = stringResource(R.string.chat_voice_busy)
 	val identity = stringResource(R.string.chat_voice_recording)
 
+	// ## The draft, with a selection
+	//
+	// The field's public contract is still a String -- what is sent is exactly
+	// the characters in the field. The local TextFieldValue exists only so the
+	// scene's mark row can see a selection. External changes (a queued message,
+	// voice text, a follow-up suggestion) arrive through `value`, and are taken
+	// with the cursor at the end of the new text rather than dropping the edit.
+	var fieldValue by remember {
+		mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
+	}
+	LaunchedEffect(value) {
+		if (value != fieldValue.text) {
+			fieldValue = TextFieldValue(text = value, selection = TextRange(value.length))
+		}
+	}
+
+	/** 台词/动作/剧情: a format toggle on the selection, not a mode. */
+	fun applyMarkToDraft(kind: MarkKind) {
+		val current = fieldValue
+		val result = applyMark(current.text, current.selection.min, current.selection.max, kind)
+		if (result.text == current.text) return
+		fieldValue = TextFieldValue(
+			text = result.text,
+			selection = TextRange(result.selectionStart, result.selectionEnd),
+		)
+		onValueChange(result.text)
+	}
+
+	/** 清除: removes whichever wrapper the selection touches. */
+	fun clearSelectedMark() {
+		val current = fieldValue
+		val result = clearMark(current.text, current.selection.min, current.selection.max)
+		if (result.text == current.text) return
+		fieldValue = TextFieldValue(
+			text = result.text,
+			selection = TextRange(result.selectionStart, result.selectionEnd),
+		)
+		onValueChange(result.text)
+	}
+
 	fun stopAndTranscribe() {
 		recording = false
 		val wav = recorder.stop()
@@ -7240,8 +7302,14 @@ private fun Composer(
 		) {
 			Column(modifier = Modifier.fillMaxWidth()) {
 				BasicTextField(
-					value = value,
-					onValueChange = onValueChange,
+					value = fieldValue,
+					onValueChange = { newValue ->
+						// Selection and composition travel through the local
+						// value; only the text is the screen's draft, so a
+						// cursor move alone does not write to the view model.
+						fieldValue = newValue
+						if (newValue.text != value) onValueChange(newValue.text)
+					},
 					modifier = Modifier
 						.fillMaxWidth()
 						.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp),
@@ -7256,7 +7324,7 @@ private fun Composer(
 					interactionSource = fieldInteraction,
 					decorationBox = { field ->
 						Box(modifier = Modifier.fillMaxWidth()) {
-							if (value.isEmpty()) {
+							if (fieldValue.text.isEmpty()) {
 								Text(
 									text = when {
 										!enabled -> stringResource(R.string.chat_add_key_hint)
@@ -7272,6 +7340,65 @@ private fun Composer(
 					},
 				)
 
+
+				// A selection is the whole gesture: this row exists only while
+				// text in a scene is selected, so an ordinary message pays no
+				// height and there is no mode to switch. The chips are the only
+				// place the wrappers are inserted; the message stays plain text
+				// and the request builder still sends the characters as typed.
+				if (roleplayHint && inputEnabled && !fieldValue.selection.collapsed) {
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)
+							.horizontalScroll(rememberScrollState()),
+						horizontalArrangement = Arrangement.spacedBy(8.dp),
+					) {
+						for (kind in MarkKind.entries) {
+							val description = stringResource(
+								when (kind) {
+									MarkKind.Line -> R.string.scene_mark_line_desc
+									MarkKind.Action -> R.string.scene_mark_action_desc
+									MarkKind.Director -> R.string.scene_mark_director_desc
+								},
+							)
+							AssistChip(
+								onClick = { applyMarkToDraft(kind) },
+								label = {
+									Text(
+										text = stringResource(
+											when (kind) {
+												MarkKind.Line -> R.string.scene_mark_line
+												MarkKind.Action -> R.string.scene_mark_action
+												MarkKind.Director -> R.string.scene_mark_director
+											},
+										),
+										// The one-word label is what a sighted
+										// user reads; a screen reader gets the
+										// chip's description instead of both.
+										modifier = Modifier.clearAndSetSemantics { },
+									)
+								},
+								modifier = Modifier.semantics {
+									contentDescription = description
+								},
+							)
+						}
+						val clearDescription = stringResource(R.string.scene_mark_clear_desc)
+						AssistChip(
+							onClick = { clearSelectedMark() },
+							label = {
+								Text(
+									text = stringResource(R.string.scene_mark_clear),
+									modifier = Modifier.clearAndSetSemantics { },
+								)
+							},
+							modifier = Modifier.semantics {
+								contentDescription = clearDescription
+							},
+						)
+					}
+				}
 				Row(
 					modifier = Modifier
 						.fillMaxWidth()

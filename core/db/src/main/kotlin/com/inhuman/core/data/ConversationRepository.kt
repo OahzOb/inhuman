@@ -785,6 +785,90 @@ class ConversationRepository(
 		store.append(message, parentId)
 
 	/**
+	 * Fork a conversation into a new one with a copy of its active branch.
+	 *
+	 * Built for role-play scenes, where a fork is the non-destructive version of
+	 * "what if the story went the other way": the original keeps every row, and
+	 * the copy continues independently. The copy carries the frozen persona
+	 * ([ConversationEntity.rpSnapshotJson]), the scene including its current
+	 * status document, the model configuration and the pinned workspace
+	 * instructions; its tool list is copied verbatim, which for a scene means
+	 * the explicit empty selection.
+	 *
+	 * ## What is copied and what is not
+	 *
+	 * Only the **active path** is copied; abandoned branches stay in the source
+	 * as history. Rows get new ids and a fresh parent chain, because two
+	 * conversations' message ids must not collide, but every content field --
+	 * reasoning, signatures, provider state, tool calls/results, changed-file
+	 * lists, per-row status snapshots, attachments -- is copied verbatim so the
+	 * fork's next request is the one the source would have sent.
+	 *
+	 * The workspace is **shared**, not copied: a permanent workspace keeps its
+	 * id, and a temporary one (an old scene's own folder) is not reusable by
+	 * another conversation, so the fork gets a temporary workspace of its own.
+	 * A scene cannot write files through an empty tool set, so sharing the
+	 * workshop tree is safe; a scene the user gave tools still forks, and the
+	 * ordinary shared-workspace rewind rules apply to the copy.
+	 *
+	 * Consent flags, trial budget, usage accounting and compaction summaries
+	 * are deliberately not copied: a new conversation has not answered a
+	 * consent question, has spent nothing, and its transcript is copied whole
+	 * (there is no summary boundary the copy could point at).
+	 */
+	suspend fun forkConversation(
+		source: ConversationEntity,
+		title: String,
+	): ConversationEntity {
+		// Read the row again rather than trusting the caller's copy: the pinned
+		// instructions and the scene can be written from another screen, and a
+		// fork must copy what is on disk now, not what was loaded when the chat
+		// screen opened.
+		val sourceRow = db.conversations().byId(source.id) ?: source
+		val sourceWorkspace = db.workspaces().byId(sourceRow.workspaceId)
+		val fork = create(
+			title = title,
+			// No live agent is read: every setting the wire uses is copied from
+			// the source row below, including the model and the tool list, so a
+			// later edit to the assistant cannot move the fork to another model.
+			agent = null,
+			workspaceId = sourceRow.workspaceId.takeIf { sourceWorkspace?.isPermanent == true },
+			sessionMode = sourceRow.sessionMode,
+			tools = ToolsColumn.decode(sourceRow.toolsJson),
+			sceneJson = sourceRow.sceneJson,
+			rpSnapshotJson = sourceRow.rpSnapshotJson,
+			greeting = null,
+			providerId = sourceRow.providerId,
+			model = sourceRow.model,
+			reasoningEffort = sourceRow.reasoningEffort,
+			thinking = sourceRow.thinking,
+		)
+		// The pinned block describes the transcript being copied, so it moves
+		// with it; re-pinning from the file would let an edit made yesterday
+		// change a conversation forked today.
+		sourceRow.workspaceInstructions?.let { block ->
+			setWorkspaceInstructions(fork.id, block)
+		}
+		val active = store.activePath(db.messages().all(sourceRow.id))
+		var parentId: String? = null
+		for (message in active) {
+			val copy = message.copy(
+				id = UUID.randomUUID().toString(),
+				conversationId = fork.id,
+				parentId = parentId,
+				// The branch pointer is rebuilt by the chain, not copied: the
+				// source's pointers refer to rows that are not here.
+				selectedChildId = null,
+			)
+			appendMessage(copy, parentId)
+			parentId = copy.id
+		}
+		// `create` stamped the row; the copies kept their original times, and
+		// the list should sort the fork by its own creation.
+		return db.conversations().byId(fork.id) ?: fork
+	}
+
+	/**
 	 * Delete a conversation, its messages and, when temporary, its workspace.
 	 *
 	 * A permanent workspace is deliberately left alone: its files belong to the
