@@ -44,6 +44,7 @@ internal data class WorkshopHelpersPlan(
 	val proposePrompt: Boolean,
 	val trial: Boolean,
 	val rehearse: Boolean,
+	val preview: Boolean,
 	val readConversation: Boolean,
 ) {
 	companion object {
@@ -63,6 +64,7 @@ internal data class WorkshopHelpersPlan(
 			proposePrompt = false,
 			trial = false,
 			rehearse = false,
+			preview = false,
 			readConversation = false,
 		)
 	}
@@ -113,6 +115,11 @@ internal fun planWorkshopHelpers(
 		// context; it creates nothing and its only tool stages the scene, so it
 		// needs no file capability either.
 		rehearse = true,
+		// The page preview paints display configuration and asks the vision
+		// model about the screenshot. It writes nothing and needs no file
+		// capability; the host additionally requires a renderer and a
+		// vision-capable model before attaching it.
+		preview = true,
 		// Reading a conversation the user shared is local information: the
 		// helper is attached only while the workshop row names at least one
 		// conversation, and the text comes from the app's own database. No

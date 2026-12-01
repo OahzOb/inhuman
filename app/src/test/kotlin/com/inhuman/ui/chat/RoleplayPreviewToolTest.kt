@@ -1,0 +1,198 @@
+package com.inhuman.ui.chat
+
+import com.inhuman.core.ai.ChatProvider
+import com.inhuman.core.ai.ChatRequest
+import com.inhuman.core.ai.RemoteModel
+import com.inhuman.core.ai.StreamChunk
+import com.inhuman.core.engine.roleplay.SceneFront
+import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageGround
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The page preview short of the device: the renderer and the vision provider are
+ * seams, so everything except "Compose painted pixels" and "the provider saw
+ * them" is testable here.
+ *
+ * The rules worth pinning are the spending and the vocabulary: a failed render
+ * must cost nothing, no budget must refuse before the vision request, and an
+ * unknown stage value must be an error rather than a silent default.
+ */
+class RoleplayPreviewToolTest {
+
+	private class FakeRenderer(
+		private val bytes: ByteArray? = byteArrayOf(1, 2, 3),
+	) : ScenePageRenderer {
+		val requests = mutableListOf<ScenePageRenderRequest>()
+		override suspend fun render(request: ScenePageRenderRequest): ByteArray? {
+			requests += request
+			return bytes
+		}
+	}
+
+	private class FakeProvider(private val answer: String = "The page reads well.") : ChatProvider {
+		val requests = mutableListOf<ChatRequest>()
+		override val id: String = "fake-vision"
+
+		override suspend fun listModels(): List<RemoteModel> = emptyList()
+
+		override fun stream(request: ChatRequest): Flow<StreamChunk> {
+			requests += request
+			return flowOf(StreamChunk.TextDelta(answer))
+		}
+	}
+
+	private fun tool(
+		renderer: ScenePageRenderer,
+		provider: ChatProvider = FakeProvider(),
+		budget: Int? = 5,
+		spent: AtomicInteger = AtomicInteger(),
+	): RoleplayPreviewTool = RoleplayPreviewTool(
+		renderer = renderer,
+		provider = provider,
+		model = "vision-model",
+		userId = "conversation",
+		takeBudget = {
+			spent.incrementAndGet()
+			budget
+		},
+	)
+
+	private fun text(value: String): JsonElement = JsonPrimitive(value)
+
+	private fun json(raw: String): JsonElement = Json.parseToJsonElement(raw)
+
+	private fun args(vararg pairs: Pair<String, JsonElement>): JsonObject = JsonObject(pairs.toMap())
+
+	@Test
+	fun `the page is rendered and the vision answer is returned`() = runBlocking {
+		val renderer = FakeRenderer()
+		val provider = FakeProvider("The header is legible; no clipping.")
+		val spent = AtomicInteger()
+		val result = tool(renderer, provider, spent = spent).execute(
+			args(
+				"body" to text("雨落在檐上。"),
+				"name" to text("沈砚"),
+				"premise" to text("雨夜"),
+			),
+		)
+
+		assertFalse(result.content, result.isError)
+		assertTrue(result.content.contains("The header is legible"))
+		assertTrue(result.content.contains("not a guarantee"))
+		assertEquals(1, renderer.requests.size)
+		assertEquals("沈砚", renderer.requests.single().name)
+		assertEquals(1, spent.get())
+		// The image went to the provider exactly once, as a user message part.
+		val request = provider.requests.single()
+		assertEquals("vision-model", request.model)
+		assertEquals(1, request.messages.flatMap { it.images }.size)
+		assertTrue(
+			request.messages.flatMap { it.images }.single().bytes
+				.contentEquals(byteArrayOf(1, 2, 3)),
+		)
+	}
+
+	@Test
+	fun `body is required and nothing is rendered without it`() = runBlocking {
+		val renderer = FakeRenderer()
+		val result = tool(renderer).execute(args("name" to text("沈砚")))
+
+		assertTrue(result.isError)
+		assertTrue(result.content.contains("body is required"))
+		assertTrue(renderer.requests.isEmpty())
+	}
+
+	@Test
+	fun `an unknown stage value is an error, not the default page`() = runBlocking {
+		val renderer = FakeRenderer()
+		val result = tool(renderer).execute(
+			args(
+				"body" to text("雨。"),
+				"stage" to json("""{"mood":"future-mood"}"""),
+			),
+		)
+
+		assertTrue(result.isError)
+		assertTrue(result.content.contains("stage.mood"))
+		assertTrue(renderer.requests.isEmpty())
+	}
+
+	@Test
+	fun `the stage and front matter reach the renderer normalized`() = runBlocking {
+		val renderer = FakeRenderer()
+		tool(renderer).execute(
+			args(
+				"body" to text("雨。"),
+				"stage" to json(
+					"""{"mood":"night","ground":"room","density":"compact","kicker":" 夜 "}""",
+				),
+				"front" to json("""{"place":" 旧宅门廊 ","epigraph":"雨落在檐上。"}"""),
+			),
+		)
+
+		val request = renderer.requests.single()
+		assertEquals("night", request.stage?.mood)
+		assertEquals(StageGround.Room.id, request.stage?.ground)
+		assertEquals(StageDensity.Compact.id, request.stage?.density)
+		assertEquals("夜", request.stage?.kicker)
+		assertEquals(SceneFront(place = "旧宅门廊", epigraph = "雨落在檐上。"), request.front)
+	}
+
+	@Test
+	fun `a failed render spends nothing and skips the vision request`() = runBlocking {
+		val renderer = FakeRenderer(bytes = null)
+		val provider = FakeProvider()
+		val spent = AtomicInteger()
+		val result = tool(renderer, provider, spent = spent).execute(args("body" to text("雨。")))
+
+		assertTrue(result.isError)
+		assertTrue(result.content.contains("could not be rendered"))
+		assertEquals(0, spent.get())
+		assertTrue(provider.requests.isEmpty())
+	}
+
+	@Test
+	fun `no budget refuses after the render and before the vision call`() = runBlocking {
+		val renderer = FakeRenderer()
+		val provider = FakeProvider()
+		val result = tool(renderer, provider, budget = null).execute(args("body" to text("雨。")))
+
+		assertTrue(result.isError)
+		assertTrue(result.content.contains("budget"))
+		assertEquals(1, renderer.requests.size)
+		assertTrue(provider.requests.isEmpty())
+	}
+
+	@Test
+	fun `an over-limit front matter field is reported`() = runBlocking {
+		val renderer = FakeRenderer()
+		val long = "e".repeat(200)
+		val result = tool(renderer).execute(
+			args("body" to text("雨。"), "front" to json("""{"epigraph":"$long"}""")),
+		)
+
+		assertTrue(result.isError)
+		assertTrue(result.content.contains("front.epigraph"))
+		assertTrue(renderer.requests.isEmpty())
+	}
+
+	@Test
+	fun `an empty stage decodes to the neutral page`() = runBlocking {
+		val renderer = FakeRenderer()
+		tool(renderer).execute(args("body" to text("雨。"), "stage" to json("{}")))
+
+		assertEquals(null, renderer.requests.single().stage)
+	}
+}

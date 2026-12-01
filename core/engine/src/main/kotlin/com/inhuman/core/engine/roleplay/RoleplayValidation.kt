@@ -132,6 +132,7 @@ object RoleplayValidator {
 			issues += Issue(fieldName(error.field), lengthProblem(error))
 		}
 		scene.stage?.let { issues += RoleplayStage.validate(it) }
+		scene.front?.let { issues += RoleplayFront.validate(it) }
 		scene.state?.let { issues += RoleplayState.validate(it) }
 		scene.opening?.let { issues += RoleplayOpening.validate(it, scene.state) }
 		return Result(Kind.Scene, issues, sceneSummary(scene))
@@ -256,6 +257,9 @@ object RoleplayValidator {
 		append(if (set.isEmpty()) "no fields set" else "fields set: ${set.size} (${set.joinToString(", ")})")
 		scene.stage?.let { stage ->
 			append("; ").append(RoleplayStage.describe(stage))
+		}
+		scene.front?.let { front ->
+			append("; ").append(RoleplayFront.describe(front))
 		}
 		scene.state?.let { state ->
 			append("; ").append(RoleplayState.describe(state))

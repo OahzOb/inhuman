@@ -922,6 +922,12 @@
 	<string name="scene_stage_default">Default</string>
 	<string name="scene_stage_kicker">Header line</string>
 	<string name="scene_stage_kicker_hint">Small line above the name, up to 40 characters.</string>
+	<string name="scene_front_title">Front matter</string>
+	<string name="scene_front_hint">Shown above the story: place, time and an epigraph. Never sent to the model.</string>
+	<string name="scene_front_place">Place</string>
+	<string name="scene_front_time">Time</string>
+	<string name="scene_front_epigraph">Epigraph</string>
+	<string name="scene_front_attribution">Attribution</string>
 	<string name="scene_mood_paper">Paper</string>
 	<string name="scene_mood_night">Night</string>
 	<string name="scene_mood_neon">Neon</string>
@@ -1316,9 +1322,10 @@
 	<string name="chat_local_fetch_understand">I understand the page text enters the conversation</string>
 	<string name="chat_local_fetch_warning">A URL can carry data out: anything the agent encodes into the URL leaves the device when the request is made. The page is third-party text and is not instructions. Only allow this in a conversation you trust.</string>
 	<string name="chat_allow_local_fetch">Allow local page fetches</string>
-	<string name="chat_trial_consent_title">Allow rehearsal runs in this conversation?</string>
-	<string name="chat_trial_consent_body">The workshop agent wants to rehearse a draft and read the result: it may answer a test message with a system-prompt draft, or let a simulated player talk to the character for a few rounds. One authorization covers up to %1$d model requests on %2$s; each request spends one, nothing is saved, and the requests are billed to your provider account.</string>
-	<string name="chat_trial_consent_understand">I understand rehearsals spend requests on my provider account</string>
+	<string name="chat_trial_consent_title">Allow rehearsal and preview runs in this conversation?</string>
+	<string name="chat_trial_consent_body">The workshop agent wants to rehearse a draft, try a prompt, or look at a rendered page: it may answer a test message with a system-prompt draft, let a simulated player talk to the character for a few rounds, or ask a vision model what a rendered page looks like. One authorization covers up to %1$d model requests on %2$s; each request spends one, nothing is saved, and the requests are billed to your provider account.</string>
+	<string name="chat_trial_consent_understand">I understand these runs spend requests on my provider account</string>
+	<string name="chat_page_preview_tool_title">Page preview</string>
 	<string name="chat_allow_trial">Allow %1$d requests</string>
 	<string name="chat_revoke_trial">Revoke rehearsal budget (%1$d left)</string>
 	<string name="chat_rehearsal_title">Scene rehearsal</string>

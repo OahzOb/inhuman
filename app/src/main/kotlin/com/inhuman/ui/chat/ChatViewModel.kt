@@ -300,6 +300,15 @@ class ChatViewModel(
 	 */
 	private val workspaceToolsEnabled: () -> Boolean = { true },
 	/**
+	 * Where `rp_preview` paints a scene page, or null when this host has no
+	 * window to compose in.
+	 *
+	 * A renderer needs an attached activity (`ComposeView` composes only in a
+	 * window), so it cannot live in this view model. Null means the tool is
+	 * absent -- the same rule every host-supplied capability follows.
+	 */
+	private val scenePageRenderer: ScenePageRenderer? = null,
+	/**
 	 * Whether the follow-up tool exists at all.
 	 *
 	 * The global gate, read per turn like the SSH switch. Off means the tool is
@@ -6996,15 +7005,23 @@ class ChatViewModel(
 		// It is a spending authorization, not a capability grant (neither tool
 		// adds a tool, file or network path), so it is asked once, persisted,
 		// and revocable from the chat menu.
-		if (tool.name == TRIAL_TOOL_NAME || tool.name == RP_REHEARSE_TOOL_NAME) {
+		if (tool.name == TRIAL_TOOL_NAME || tool.name == RP_REHEARSE_TOOL_NAME ||
+			tool.name == RP_PREVIEW_TOOL_NAME
+		) {
 			val persisted = runCatching { repository.trialBudgetRemaining(conversationId) }
 				.getOrNull() ?: 0
 			trialBudgetRemaining = persisted
 			if (persisted <= 0) {
 				// Show what the authorization actually permits: the assistant's
-				// own model, or the user's rehearsal list it may choose from.
-				val trialModelsConfigured = com.inhuman.core.data.db.TrialModelsColumn
-					.decode(agent?.trialModelsJson.orEmpty())
+				// own model, or the user's rehearsal list it may choose from. A
+				// page preview always uses the turn's model (it must be able to
+				// see), so the list does not apply to it.
+				val trialModelsConfigured = if (tool.name == RP_PREVIEW_TOOL_NAME) {
+					emptyList()
+				} else {
+					com.inhuman.core.data.db.TrialModelsColumn
+						.decode(agent?.trialModelsJson.orEmpty())
+				}
 				val trialModel = if (trialModelsConfigured.isEmpty()) {
 					model ?: agentModelForProvider ?: ""
 				} else {
@@ -8036,6 +8053,27 @@ class ChatViewModel(
 									),
 									takeBudget = ::spendTrialBudget,
 									loadAgents = { agents.all() },
+								),
+							)
+						}
+					}
+					// The page preview: the app paints the page and the vision
+					// model reads it back as text. It spends the same authoring
+					// budget as a trial, writes nothing and needs no file
+					// capability. Absent unless this device can render a page, the
+					// turn's model can see images, and demo mode is off.
+					if (workshopHelpers.preview && !demoEnabled() && _state.value.modelSupportsVision) {
+						val previewRenderer = scenePageRenderer
+						val previewProvider = turnProvider
+						val previewModel = model ?: agentModelForProvider
+						if (previewRenderer != null && previewProvider != null && previewModel != null) {
+							add(
+								RoleplayPreviewTool(
+									renderer = previewRenderer,
+									provider = previewProvider,
+									model = previewModel,
+									userId = conversationId,
+									takeBudget = ::spendTrialBudget,
 								),
 							)
 						}

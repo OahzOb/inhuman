@@ -684,7 +684,8 @@ into a page.
 The stage is display configuration: `RoleplayPrompt.renderScene` never renders
 it, so changing a page cannot change a request or a cache prefix.
 `SceneSettingsDialog` edits the page's vocabulary (mood, layout, ornament,
-accent, typeface, ground, density), the kicker, the status strip's four values and
+accent, typeface, ground, density), the front matter (place, time, epigraph,
+attribution), the kicker, the status strip's four values and
 the window mode; every row has a default, so a scene with no stage keeps none, and
 fields the dialog does not edit are carried over, so saving the story text cannot
 delete a page designed elsewhere. The appearance section renders a live
@@ -696,18 +697,40 @@ page instead of failing the scene. The serif face is a bundled Noto Serif SC
 subset. Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and
 dark; the 2026-12-01 `ground`/`density` axes and the live preview were verified
 on 393x851 (1080x2340 @440), the same phone at 1.5x font, and 1280x800, light
-and dark;
+and dark; the front matter and the offscreen render were verified on 393x851
+(dark) and by `ScenePageRenderHostTest` (a real 393x851dp JPEG);
 `RoleplayStageTest` / `SceneSkinTest` pin the vocabulary, the contrast
 floor and the light/dark selection.
 
+Front matter is page furniture, not story text: `scene.front` is drawn by
+`SceneFrontMatter` between the header and the transcript (a mono place/time line,
+a centred epigraph, a right-aligned attribution, then the stage's ornament), and
+it is never rendered by `renderScene`. A scene with front matter but no stage
+still shows the header, because a furnished page names itself. There is
+deliberately no static cast list: `scene.state.people` owns people and a second
+list would disagree with the HUD.
+
 On the workshop side the page is designed by the agent: `rp_create_scene` takes
-an optional `stage` inside its `scene` argument (the vocabulary is documented in
-the tool schema, the same way `rp_format` documents the file format), the
-proposal card renders a small real preview through `SceneTheme` before the user
-taps **Create**, and the created scene keeps that stage. The page header takes
+an optional `stage` and an optional `front` inside its `scene` argument (the
+vocabulary is documented in the tool schema, the same way `rp_format` documents
+the file format), the proposal card renders a small real preview through
+`SceneTheme` before the user taps **Create**, and the created scene keeps both.
+The page header takes
 the character name from the frozen snapshot (`ChatUiState.roleplayName`), not
 from the scene title or the live assistant: a scene titled "The lamp is lit"
 still shows its character, "The Lamp Keeper".
+
+The agent also gets the page back as **text**, not as a canvas: `rp_preview`
+takes the same `stage`/`front` plus a short sample reply, the host paints
+`ScenePageSurface` offscreen (a one-pixel `ComposeView` added to the activity's
+decor, drawn to a bitmap, removed again), and one JPEG goes to the turn's vision
+model with a prompt that asks it to describe the page and report visible layout
+problems. The result is the model's reading, prefixed as such, with an explicit
+"not a guarantee" line; the image is request payload and is never written into
+the workspace. The tool spends one authoring request from the same budget as
+`trial_run`, and it is absent -- not present-and-failing -- when the user's model
+cannot see images, demo mode is on, or the host has no renderer. Free-form
+drawing is still refused: the agent may look, not paint.
 
 ### The status document, the GM/state passes, and the hidden machinery
 

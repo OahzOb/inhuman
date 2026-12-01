@@ -53,6 +53,9 @@ class WorkshopToolsPlanTest {
 		// Rehearsals spend the conversation's budget but add no capability.
 		assertTrue(plan.trial)
 		assertTrue(plan.rehearse)
+		// The page preview paints display configuration and asks the vision
+		// model about the screenshot; the host gates it further.
+		assertTrue(plan.preview)
 		// The share read is local information gated by the workshop's list.
 		assertTrue(plan.readConversation)
 		// App configuration.
@@ -110,6 +113,8 @@ class WorkshopToolsPlanTest {
 		// message, and the scene rehearsal stages the character itself.
 		assertTrue(plan.trial)
 		assertTrue(plan.rehearse)
+		// A preview only paints the page; it needs no file capability either.
+		assertTrue(plan.preview)
 		// Reading a shared conversation is the app's own database text.
 		assertTrue(plan.readConversation)
 	}

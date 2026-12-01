@@ -590,10 +590,11 @@ host helpers and the context block. No runtime code may see the legacy strings.
 Rules that make the kind safe (each is a bug if undone):
 
 - **The kind gates only capability-free helpers.** In a non-scene conversation in
-  the workshop the host appends fifteen helpers after the allow-list, decided by
+  the workshop the host appends sixteen helpers after the allow-list, decided by
   `planWorkshopHelpers` (`app/.../ui/chat/WorkshopToolsPlan.kt`): role-play's
   `rp_format`, `rp_validate` (only where the conversation already has
-  `read_file`/`list_files`), `rp_create_scene` (A30) and `rp_rehearse` (A44);
+  `read_file`/`list_files`), `rp_create_scene` (A30), `rp_rehearse` (A44) and
+  `rp_preview` (the page preview, absent without a renderer or a vision model);
   the configuration
   side's `app_list_assistants`, `app_read_assistant`, `app_propose_assistant`,
   `app_list_instructions`, `app_read_instruction` and `app_propose_instruction`;
@@ -685,7 +686,7 @@ Rules that make the kind safe (each is a bug if undone):
   string; it is not editable.
 - **The helper set is not a mode.** There is no global switch, no approval row
   and no picker entry; a workspace either has the kind or it does not. Ordinary
-  workspaces lose all fifteen helpers by design — that is the management shape,
+  workspaces lose all sixteen helpers by design — that is the management shape,
   not a removal of a capability (the helpers never were one).
 - **The workshop says where it is.** A non-scene conversation in the workshop
   gets one host-written `Workshop context:` paragraph
@@ -2292,9 +2293,10 @@ order, the permanent-workspace rule and the startup sweep all still apply.
 ### A38. A scene's stage is display configuration, and the page is not the window
 
 `conversations.sceneJson` may carry a `stage` (mood, ground, density, ornament,
-accent, typeface, kicker, panel); `RoleplayStage` owns the vocabulary, the
-palettes and the contrast floor. These rules keep it from becoming a second
-source of truth, and each is a failure the code now prevents:
+accent, typeface, kicker, panel) and `front` (place, time, epigraph,
+attribution); `RoleplayStage` owns the vocabulary, the palettes and the contrast
+floor, `RoleplayFront` owns the front matter's limits. These rules keep it from
+becoming a second source of truth, and each is a failure the code now prevents:
 
 - **It never reaches the model.** `RoleplayPrompt.renderScene` renders the story
   fields only; a page change therefore cannot change a request or its cache
@@ -2318,6 +2320,20 @@ source of truth, and each is a failure the code now prevents:
   renders through `SceneTheme` / `RoleplayText` / `ScenePanelStrip`, and the
   proposal preview page paints the greeting with the same painter. If a preview
   ever grows its own layout, the user is approving a page they will not get.
+- **Front matter is page furniture, not story text.** `scene.front` is rendered
+  by `SceneFrontMatter` between the header and the transcript and is never
+  rendered by `renderScene`; a scene with front matter but no stage still shows
+  the header, because a furnished page names itself. The save carries `front`
+  over like `state`/`opening`. Do not add a static cast list: `scene.state.people`
+  already owns people and a duplicate would disagree with the HUD.
+- **`rp_preview` paints the same surface and saves nothing.** The host renders
+  `ScenePageSurface` offscreen (a one-pixel `ComposeView` in the activity's decor,
+  drawn to a bitmap, then removed), sends one JPEG to the turn's vision model and
+  returns its text. The image is request payload, not a workspace file; the call
+  spends one authoring request (the `trial_run` budget) and is absent -- not
+  present-and-failing -- when the model cannot see images, demo mode is on, or
+  the host has no renderer. Do not give it a second painter: a preview that does
+  not match the conversation is worse than none.
 - **The override is scoped to the transcript and composer.** `SceneTheme` wraps
   those two subtrees only: the app bar, menus and dialogs keep the workbench
   scheme. A staged reply also drops its per-message eyebrow, because the scene
@@ -2345,10 +2361,13 @@ source of truth, and each is a failure the code now prevents:
 Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and dark; the
 2026-12-01 `ground`/`density` axes and the dialog preview were verified on
 393x851 (1080x2340 @440), the same phone at 1.5x font, and 1280x800, light and
-dark.
+dark; the front matter was verified on 393x851 dark; the offscreen render is
+pinned by `ScenePageRenderHostTest` (a real 393x851dp JPEG from a live activity).
 `RoleplayStageTest` pins the vocabulary, the contrast floor and the tolerant
-normalisation; `SceneSkinTest` pins the scheme selection, the accent override,
-the ground/density mapping and the spacing order.
+normalisation; `RoleplayFrontTest` pins the front matter; `SceneSkinTest` pins
+the scheme selection, the accent override, the ground/density mapping and the
+spacing order; `RoleplayPreviewToolTest` pins the preview's render-then-spend
+order and its strict vocabulary.
 
 ### A39. Leaving a conversation is one press, and the home's two authoring rows are doors
 

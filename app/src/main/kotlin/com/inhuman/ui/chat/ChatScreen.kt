@@ -165,8 +165,11 @@ import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayStage
+import com.inhuman.core.engine.roleplay.RoleplayFront
+import com.inhuman.core.engine.roleplay.RoleplayFrontLimits
 import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.RoleplayStageLimits
+import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
@@ -1884,13 +1887,24 @@ fun ChatScreen(
 					),
 				) {
 					// The page's opening block. App data, not a reply: the kicker
-					// and the name cannot be spoofed by a message.
-					if (sceneSkin != null) {
+					// and the name cannot be spoofed by a message. Front matter
+					// is page furniture, so it brings the header even when the
+					// scene has no stage: a furnished page still names itself.
+					val sceneFront = roleplayScene?.front
+					if (sceneSkin != null || sceneFront != null) {
 						item(key = "scene-header") {
 							SceneHeader(
 								name = roleplayName.ifBlank { displayTitle },
 								premise = roleplayScene?.premise.orEmpty(),
 								skin = sceneSkin,
+							)
+						}
+					}
+					if (sceneFront != null) {
+						item(key = "scene-front") {
+							SceneFrontMatter(
+								front = sceneFront,
+								ornament = StageOrnament.from(sceneSkin?.stage?.ornament ?: ""),
 							)
 						}
 					}
@@ -5350,6 +5364,7 @@ private fun toolRowTitle(name: String?): String = when (name) {
 	// rather than showing a raw `rp_create_scene` in the transcript.
 	"rp_create_scene" -> stringResource(R.string.chat_scene_proposal_title)
 	RP_REHEARSE_TOOL_NAME -> stringResource(R.string.chat_rehearsal_title)
+	RP_PREVIEW_TOOL_NAME -> stringResource(R.string.chat_page_preview_tool_title)
 	ReadConversationTool.NAME -> stringResource(R.string.chat_read_conversation_title)
 	ConfigTools.LIST_ASSISTANTS -> stringResource(R.string.chat_config_list_assistants_title)
 	ConfigTools.READ_ASSISTANT -> stringResource(R.string.chat_config_read_assistant_title)
@@ -8327,6 +8342,10 @@ private fun SceneSettingsDialog(
 	var ground by remember(initial) { mutableStateOf(base.stage?.ground.orEmpty()) }
 	var density by remember(initial) { mutableStateOf(base.stage?.density.orEmpty()) }
 	var kicker by remember(initial) { mutableStateOf(base.stage?.kicker.orEmpty()) }
+	var frontPlace by remember(initial) { mutableStateOf(base.front?.place.orEmpty()) }
+	var frontTime by remember(initial) { mutableStateOf(base.front?.time.orEmpty()) }
+	var frontEpigraph by remember(initial) { mutableStateOf(base.front?.epigraph.orEmpty()) }
+	var frontAttribution by remember(initial) { mutableStateOf(base.front?.attribution.orEmpty()) }
 	var immersive by remember(initial) { mutableStateOf(base.stage?.immersive == true) }
 	var panelValues by remember(initial) { mutableStateOf(base.stage?.panelValues.orEmpty()) }
 	// The strip is the fields that have text, in the editor's canonical order.
@@ -8353,6 +8372,14 @@ private fun SceneSettingsDialog(
 			immersive = immersive,
 		),
 	)
+	val draftFront = RoleplayFront.normalize(
+		SceneFront(
+			place = frontPlace,
+			time = frontTime,
+			epigraph = frontEpigraph,
+			attribution = frontAttribution,
+		),
+	)
 	val scene = RoleplayScene(
 		world = world,
 		premise = premise,
@@ -8360,6 +8387,7 @@ private fun SceneSettingsDialog(
 		format = format,
 		notes = notes,
 		stage = draftStage,
+		front = draftFront,
 		// Story text and appearance are edited here; the status document belongs
 		// to the status pass and the status page, so it is carried over untouched.
 		state = base.state,
@@ -8436,6 +8464,7 @@ private fun SceneSettingsDialog(
 		)
 		ScenePreviewCard(
 			stage = draftStage,
+			front = draftFront,
 			name = name.ifBlank { stringResource(R.string.scene_preview_untitled) },
 			premise = premise,
 			body = stringResource(R.string.scene_preview_sample),
@@ -8548,6 +8577,34 @@ private fun SceneSettingsDialog(
 			value = kicker,
 			hint = stringResource(R.string.scene_stage_kicker_hint),
 		) { kicker = it.take(RoleplayStageLimits.KICKER_MAX) }
+		// Page furniture. It sits above the story, so it is edited next to the
+		// header line, not with the status strip.
+		Hairline()
+		Text(
+			text = stringResource(R.string.scene_front_title),
+			style = MaterialTheme.typography.titleMedium,
+		)
+		Text(
+			text = stringResource(R.string.scene_front_hint),
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		SceneLineField(
+			label = stringResource(R.string.scene_front_place),
+			value = frontPlace,
+		) { frontPlace = it.take(RoleplayFrontLimits.PLACE_MAX) }
+		SceneLineField(
+			label = stringResource(R.string.scene_front_time),
+			value = frontTime,
+		) { frontTime = it.take(RoleplayFrontLimits.TIME_MAX) }
+		SceneLineField(
+			label = stringResource(R.string.scene_front_epigraph),
+			value = frontEpigraph,
+		) { frontEpigraph = it.take(RoleplayFrontLimits.EPIGRAPH_MAX) }
+		SceneLineField(
+			label = stringResource(R.string.scene_front_attribution),
+			value = frontAttribution,
+		) { frontAttribution = it.take(RoleplayFrontLimits.ATTRIBUTION_MAX) }
 		// Stage mode hides the app bar and lets the page own the window. It is
 		// still display configuration; the floating back and the chat menu stay
 		// reachable, so the reader cannot get stuck in it.

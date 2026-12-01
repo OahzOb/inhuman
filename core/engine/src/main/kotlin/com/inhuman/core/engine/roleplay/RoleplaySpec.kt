@@ -116,6 +116,12 @@ object RoleplaySpec {
 			shape = "object, optional",
 		),
 		Field(
+			"front",
+			"optional page front matter: place, time, epigraph and attribution " +
+				"(display-only; never sent to the model). See FRONT below",
+			shape = "object, optional",
+		),
+		Field(
 			"state",
 			"optional typed status document (scene fields, people, HUD pins; " +
 				"display/context only, never sent to the model). See STATE below",
@@ -225,6 +231,8 @@ object RoleplaySpec {
 		appendLine("  total scene text: ≤ ${RoleplayLimits.MAX_SCENE_CHARS} characters")
 		appendLine()
 		appendStage()
+		appendLine()
+		appendFront()
 		appendLine()
 		appendState()
 		appendLine()
@@ -337,6 +345,40 @@ object RoleplaySpec {
 		appendLine(
 			"An unknown stage value falls back to the default when an existing scene is " +
 				"opened; rp_validate reports it so the file can be fixed.",
+		)
+	}
+
+	/**
+	 * The FRONT subsection.
+	 *
+	 * Limits come from the engine's constants, so the published text and the
+	 * validator cannot disagree about a ceiling.
+	 */
+	private fun StringBuilder.appendFront() {
+		appendLine(
+			"FRONT — optional \"front\" object inside scene.json " +
+				"(page furniture; display only)",
+		)
+		appendLine(
+			"The front matter is the page's opening: a place line and an epigraph " +
+				"above the transcript. It is never sent to the model and adds no " +
+				"capability. Omit the object for no front matter.",
+		)
+		appendLine(
+			"  - place (string, ≤ ${RoleplayFrontLimits.PLACE_MAX} characters): " +
+				"where the scene opens",
+		)
+		appendLine(
+			"  - time (string, ≤ ${RoleplayFrontLimits.TIME_MAX} characters): " +
+				"when it opens",
+		)
+		appendLine(
+			"  - epigraph (string, ≤ ${RoleplayFrontLimits.EPIGRAPH_MAX} characters): " +
+				"a short quotation shown above the story",
+		)
+		appendLine(
+			"  - attribution (string, ≤ ${RoleplayFrontLimits.ATTRIBUTION_MAX} characters): " +
+				"who the epigraph is from; ignored without one",
 		)
 	}
 

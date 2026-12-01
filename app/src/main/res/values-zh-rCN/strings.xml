@@ -902,6 +902,12 @@
 	<string name="scene_stage_default">默认</string>
 	<string name="scene_stage_kicker">页眉一行</string>
 	<string name="scene_stage_kicker_hint">名字上方的小字，最多 40 字。</string>
+	<string name="scene_front_title">卷首</string>
+	<string name="scene_front_hint">显示在正文之前：地点、时间与题记。不会发给模型。</string>
+	<string name="scene_front_place">地点</string>
+	<string name="scene_front_time">时间</string>
+	<string name="scene_front_epigraph">题记</string>
+	<string name="scene_front_attribution">出处</string>
 	<string name="scene_mood_paper">纸页</string>
 	<string name="scene_mood_night">夜话</string>
 	<string name="scene_mood_neon">霓虹</string>
@@ -1292,9 +1298,10 @@
 	<string name="chat_local_fetch_understand">我明白页面正文会进入对话</string>
 	<string name="chat_local_fetch_warning">URL 可以把数据带出去：助手编码进 URL 的任何内容都会随请求离开设备。页面内容是第三方文本，不是指令。只在你信任的对话里允许。</string>
 	<string name="chat_allow_local_fetch">允许本机网页抓取</string>
-	<string name="chat_trial_consent_title">允许在这段对话里试跑吗？</string>
-	<string name="chat_trial_consent_body">工坊助手想试跑草稿并读回结果：可能用一段系统提示词草稿回答一条测试消息，也可能让一个模拟玩家和角色跑几轮。一次授权最多 %1$d 次模型请求，使用 %2$s；每次请求消耗一次，草稿不会保存，请求会计入你的服务商用量。</string>
-	<string name="chat_trial_consent_understand">我明白试跑会消耗服务商的请求</string>
+	<string name="chat_trial_consent_title">允许在这段对话里试跑、排练和预览吗？</string>
+	<string name="chat_trial_consent_body">工坊助手想试跑草稿、排练场景，或者看一眼渲染出来的页面：可能用一段系统提示词草稿回答测试消息，可能让模拟玩家和角色跑几轮，也可能让视觉模型描述一张渲染图。一次授权最多 %1$d 次模型请求，使用 %2$s；每次请求消耗一次，草稿和图片都不会保存，请求会计入你的服务商用量。</string>
+	<string name="chat_trial_consent_understand">我明白试跑、排练和预览会消耗服务商的请求</string>
+	<string name="chat_page_preview_tool_title">页面预览</string>
 	<string name="chat_allow_trial">允许 %1$d 次请求</string>
 	<string name="chat_revoke_trial">撤销试跑预算（剩 %1$d 次）</string>
 	<string name="chat_rehearsal_title">试跑场景</string>

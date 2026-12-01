@@ -533,14 +533,17 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   change: role-play becomes the workshop; a configuration row becomes an
   ordinary permanent workspace when a role-play row existed (files and
   conversations kept, helpers and context lost), else it becomes the workshop.
-  A non-scene conversation gets fifteen helpers after the allow-list:
+  A non-scene conversation gets sixteen helpers after the allow-list:
   `rp_format`, `rp_validate` (needs `read_file`/`list_files`),
   `rp_create_scene`, `app_list_assistants`, `app_read_assistant`,
   `app_propose_assistant`, `app_list_instructions`, `app_read_instruction`,
   `app_propose_instruction`, `app_list_prompts`, `app_read_prompt`,
   `app_propose_prompt`, `trial_run`, `rp_rehearse` (the one subagent-shaped
   runtime: a bounded player child with only `speak`, see
-  `docs/proposals/rp-rehearsal-subagent.md` and `docs/07-gotchas.md` A44), and
+  `docs/proposals/rp-rehearsal-subagent.md` and `docs/07-gotchas.md` A44),
+  `rp_preview` (paints the page offscreen and asks the vision model about the
+  JPEG; absent without a renderer or a vision-capable model, spends the
+  authoring budget, saves no image), and
   `read_conversation` (only while the workshop row names a shared conversation;
   player/narrator text from the active branch inside the user's turn window,
   plus a scene's frozen material -- see A45). None
@@ -613,7 +616,15 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   gaps only -- never the type scale); `docs/proposals/rp-visual-range.md`
   records why the lever is dimensions, not parameters.
   The optional status strip is scene data (`panel` field order + `panelValues`
-  short text): the app paints it above the composer. When a strip exists, the
+  short text): the app paints it above the composer. Front matter (`scene.front`:
+  place, time, epigraph, attribution) is drawn between the header and the
+  transcript and is display-only too; a scene with front matter but no stage
+  still shows the header, and there is no static cast list because `state.people`
+  owns people. The workshop's `rp_preview` paints the same `ScenePageSurface`
+  offscreen (a one-pixel ComposeView in the activity's decor, drawn to a JPEG and
+  removed), sends it to the turn's vision model and returns its text reading --
+  one authoring request, image never saved, absent without a renderer or a
+  vision-capable model. When a strip exists, the
   model is told to end a reply with one `@@state field=value; ...` line; the app
   hides that line from the story, copy, TTS and export, and applies it to the
   strip after the reply is stored. The stored reply keeps the line so the next

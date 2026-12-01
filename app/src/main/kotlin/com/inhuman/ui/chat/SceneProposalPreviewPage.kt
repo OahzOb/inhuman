@@ -38,7 +38,9 @@ import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayState
+import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneState
+import com.inhuman.core.engine.roleplay.StageOrnament
 
 /**
  * Everything a proposal would create, before it creates anything.
@@ -104,6 +106,7 @@ internal fun SceneProposalPreviewPage(
 						PreviewSection(text = stringResource(R.string.chat_scene_preview_page)) {
 							ScenePagePreview(
 								skin = skin,
+								front = scene?.front,
 								title = proposal.characterName.ifBlank { proposal.title },
 								premise = scene?.premise.orEmpty(),
 								greeting = card?.greeting.orEmpty(),
@@ -224,6 +227,7 @@ private fun PreviewSection(text: String, content: @Composable () -> Unit) {
 @Composable
 private fun ScenePagePreview(
 	skin: SceneSkin?,
+	front: SceneFront?,
 	title: String,
 	premise: String,
 	greeting: String,
@@ -263,6 +267,12 @@ private fun ScenePagePreview(
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)
 			}
+			if (front != null) {
+				SceneFrontMatter(
+					front = front,
+					ornament = StageOrnament.from(skin?.stage?.ornament ?: ""),
+				)
+			}
 			if (greeting.isNotBlank()) {
 				// The same painter the conversation uses, so the preview cannot
 				// promise a layout the created scene would not draw.
@@ -289,6 +299,10 @@ private fun SceneSettingsSummary(scene: RoleplayScene?, card: RoleplayCard?) {
 	Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 		SettingRow(stringResource(R.string.chat_scene_preview_world), scene?.world)
 		SettingRow(stringResource(R.string.chat_scene_preview_premise), scene?.premise)
+		SettingRow(stringResource(R.string.scene_front_place), scene?.front?.place)
+		SettingRow(stringResource(R.string.scene_front_time), scene?.front?.time)
+		SettingRow(stringResource(R.string.scene_front_epigraph), scene?.front?.epigraph)
+		SettingRow(stringResource(R.string.scene_front_attribution), scene?.front?.attribution)
 		SettingRow(stringResource(R.string.chat_scene_preview_persona), scene?.userPersona)
 		SettingRow(stringResource(R.string.chat_scene_preview_format), scene?.format)
 		SettingRow(stringResource(R.string.chat_scene_preview_notes), scene?.notes)

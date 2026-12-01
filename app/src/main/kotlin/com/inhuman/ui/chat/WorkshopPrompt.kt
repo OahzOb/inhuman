@@ -61,7 +61,14 @@ private val WORKSHOP = """
 	status-strip panel, immersive) are a closed vocabulary that rp_format's STAGE
 	section documents and rp_create_scene validates, and the app draws the page
 	from it; never write HTML, CSS or pixel values, and note that the page is
-	display-only -- it never reaches the model. If the user wants the scene to
+	display-only -- it never reaches the model. Page furniture is optional front
+	matter on rp_create_scene (place, time, epigraph, attribution); the app draws
+	it above the story and it is display-only too. To see the page instead of
+	guessing, call rp_preview with the same stage, an optional front and a short
+	sample reply: the app paints the page at phone size and the conversation's
+	vision model describes what it sees. Each preview spends one authoring request,
+	saves no image, and the helper is absent when the model cannot see images --
+	then tell the user you cannot see the page rather than pretending. If the user wants the scene to
 	track status (time or place, people and their fields, HUD pins), give
 	rp_create_scene an optional state: the field ids, labels, kinds and pins are
 	text you can check with rp_validate, the app draws the strip and the status

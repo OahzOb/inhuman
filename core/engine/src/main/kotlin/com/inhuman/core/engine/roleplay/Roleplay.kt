@@ -97,6 +97,14 @@ data class RoleplayScene(
 	 */
 	val stage: SceneStage? = null,
 	/**
+	 * The page's front matter: place, time, epigraph and attribution.
+	 *
+	 * Display configuration like [stage]: [RoleplayPrompt.renderScene] never
+	 * renders it, so a page opening cannot change a request or a cache prefix,
+	 * and it adds no capability. Null means no front matter. See [SceneFront].
+	 */
+	val front: SceneFront? = null,
+	/**
 	 * The typed status document: scene fields, people and HUD pins.
 	 *
 	 * Also display/context data, not story text: the narrator request receives
@@ -127,7 +135,7 @@ data class RoleplayScene(
 
 	/** True when nothing at all is set, i.e. the scene is not worth storing. */
 	val isBlank: Boolean
-		get() = !hasSetting && stage == null && state == null && opening == null
+		get() = !hasSetting && stage == null && front == null && state == null && opening == null
 }
 
 /**
@@ -210,6 +218,7 @@ object RoleplayCodec {
 		// authoring path validates strictly before writing (RoleplayStage.validate).
 		return scene.copy(
 			stage = RoleplayStage.normalize(scene.stage),
+			front = RoleplayFront.normalize(scene.front),
 			state = RoleplayState.normalize(scene.state),
 			opening = RoleplayOpening.normalize(scene.opening),
 		).takeUnless { it.isBlank }
@@ -218,6 +227,7 @@ object RoleplayCodec {
 	fun encodeScene(scene: RoleplayScene): String {
 		val canonical = scene.copy(
 			stage = RoleplayStage.normalize(scene.stage),
+			front = RoleplayFront.normalize(scene.front),
 			state = RoleplayState.normalize(scene.state),
 			opening = RoleplayOpening.normalize(scene.opening),
 		)

@@ -66,6 +66,7 @@ import com.inhuman.ui.backup.BackupReminderUi
 import com.inhuman.ui.chat.AssistantEditRequest
 import com.inhuman.ui.chat.ChatScreen
 import com.inhuman.ui.chat.ChatViewModel
+import com.inhuman.ui.chat.ScenePageRenderHost
 import com.inhuman.ui.chat.InstructionEditRequest
 import com.inhuman.ui.chat.SettingsViewModel
 import com.inhuman.ui.files.FilesScreen
@@ -700,6 +701,11 @@ private fun InhumanRoot(
 						agents = agents,
 						secure = secure,
 						conversationId = id,
+						// `rp_preview` paints a scene page offscreen; Compose
+						// composes only in a window, so the activity owns the
+						// renderer and the tool is absent without it.
+						scenePageRenderer = (context as? ComponentActivity)
+							?.let(::ScenePageRenderHost),
 						// Search and fetch are separate seams with separate
 						// credentials. Both are resolved per turn, so changing a
 						// web backend or key in Settings takes effect without

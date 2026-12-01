@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -44,6 +45,7 @@ import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
 import com.inhuman.core.engine.roleplay.RoleplayStage
 import com.inhuman.core.engine.roleplay.RoleplayState
+import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.SceneState
 import com.inhuman.core.engine.roleplay.StageAccent
@@ -211,19 +213,23 @@ internal fun SceneTheme(skin: SceneSkin, content: @Composable () -> Unit) {
  * The scene's opening block: the kicker line, the character or scene name, and
  * the premise. It is app data, not model output, so it cannot be spoofed by a
  * reply.
+ *
+ * [skin] is nullable because front matter can furnish a page that has no stage:
+ * the header then uses the app's own theme, and the name and premise still
+ * identify the scene.
  */
 @Composable
 internal fun SceneHeader(
     name: String,
     premise: String,
-    skin: SceneSkin,
+    skin: SceneSkin?,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (skin.kicker.isNotBlank()) {
+        if (skin != null && skin.kicker.isNotBlank()) {
             Eyebrow(text = skin.kicker, color = MaterialTheme.colorScheme.primary)
         }
         Text(
@@ -240,6 +246,56 @@ internal fun SceneHeader(
         }
         Spacer(Modifier.height(2.dp))
         Hairline(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/**
+ * The page's front matter: a place line, an epigraph and its attribution.
+ *
+ * The story follows it, so the block ends with the stage's ornament when there
+ * is an epigraph to close. Every string is scene data the author wrote; the
+ * renderer only chooses the type roles, which is the same split as the header.
+ */
+@Composable
+internal fun SceneFrontMatter(
+    front: SceneFront,
+    ornament: StageOrnament,
+    modifier: Modifier = Modifier,
+) {
+    val placeLine = listOf(front.place, front.time)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (placeLine.isNotBlank()) {
+            Eyebrow(text = placeLine, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (front.epigraph.isNotBlank()) {
+            Text(
+                text = front.epigraph,
+                style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            )
+            if (front.attribution.isNotBlank()) {
+                Text(
+                    text = "— ${front.attribution}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            SceneOrnament(
+                ornament = ornament,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
 

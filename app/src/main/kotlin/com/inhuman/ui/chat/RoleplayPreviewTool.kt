@@ -1,0 +1,293 @@
+package com.inhuman.ui.chat
+
+import com.inhuman.core.ai.ChatImage
+import com.inhuman.core.ai.ChatMessage
+import com.inhuman.core.ai.ChatProvider
+import com.inhuman.core.ai.ChatRequest
+import com.inhuman.core.ai.Role
+import com.inhuman.core.ai.StreamChunk
+import com.inhuman.core.ai.Tool
+import com.inhuman.core.ai.ToolResult
+import com.inhuman.core.common.diag.Diag
+import com.inhuman.core.engine.roleplay.RoleplayFront
+import com.inhuman.core.engine.roleplay.RoleplayLimits
+import com.inhuman.core.engine.roleplay.RoleplayStage
+import com.inhuman.core.engine.roleplay.SceneFront
+import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.StagePanelField
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+
+/** The workshop helper's name; also what the host's budget gate keys on. */
+internal const val RP_PREVIEW_TOOL_NAME = "rp_preview"
+
+/**
+ * Look at the page a scene would render, before proposing it.
+ *
+ * ## Why this is the honest version of "give the agent eyes"
+ *
+ * The agent cannot see; the app can. So the app paints the real page with the
+ * conversation's own painter, sends that one image to the current vision model,
+ * and returns the model's **text** reading. The agent gets a feedback channel it
+ * can act on inside its own turn, and never gets a canvas.
+ *
+ * ## What this is not
+ *
+ * - Not a capability: the tool paints display configuration, writes no file,
+ *   creates no scene, and adds no tool, approval or network path. The image is
+ *   request payload and is not saved (the same rule `pdf_vision` follows).
+ * - Not proof: a model describing a screenshot can miss or invent detail. The
+ *   result says so, and the user's eye remains the judge.
+ * - Not free: every call is one extra provider request, so it spends the
+ *   conversation's authoring budget -- the same grant `trial_run` and
+ *   `rp_rehearse` use, asked once by the host and revocable from the chat menu.
+ *
+ * ## Absent rather than failing
+ *
+ * The host builds this tool only where the page can be rendered, the turn's
+ * model can see images, and the conversation is the workshop. A tool that is
+ * present and always fails teaches the model to retry; absent teaches it to say
+ * so.
+ */
+internal class RoleplayPreviewTool(
+    private val renderer: ScenePageRenderer,
+    private val provider: ChatProvider,
+    private val model: String,
+    private val userId: String,
+    private val takeBudget: suspend () -> Int?,
+) : Tool {
+
+    override val name: String = RP_PREVIEW_TOOL_NAME
+
+    override val description: String =
+        "Look at the page this scene's display settings would render. The app paints " +
+            "a full-size phone page (stage, front matter and one sample reply) and the " +
+            "current vision model describes what it sees. Use it before rp_create_scene " +
+            "when the user cares about how the page looks; fix what it reports and call " +
+            "it again. It costs one extra provider request per call (the same authoring " +
+            "budget as trial_run), saves no image and creates no scene. The answer is a " +
+            "model's reading of a screenshot, not a guarantee -- the user's eye is the judge."
+
+    override val parameters: Map<String, Any?> = mapOf(
+        "type" to "object",
+        "properties" to mapOf(
+            "name" to mapOf(
+                "type" to "string",
+                "description" to "The name the page header shows, usually the character's.",
+            ),
+            "premise" to mapOf(
+                "type" to "string",
+                "description" to "The premise line under the name, at most $PREMISE_MAX characters.",
+            ),
+            "body" to mapOf(
+                "type" to "string",
+                "description" to "A sample reply to paint on the page (narration, dialogue, " +
+                    "an action), at most $BODY_MAX characters. Write it in the scene's voice.",
+            ),
+            "stage" to mapOf(
+                "type" to "object",
+                "description" to "The page's appearance, the vocabulary rp_format's STAGE section " +
+                    "documents and rp_create_scene accepts. Omit it for the neutral page.",
+                "properties" to RoleplayToolSchema.stageProperties(),
+                "additionalProperties" to false,
+            ),
+            "front" to mapOf(
+                "type" to "object",
+                "description" to "Optional front matter (place, time, epigraph), the FRONT " +
+                    "section of rp_format.",
+                "properties" to RoleplayToolSchema.frontProperties(),
+                "additionalProperties" to false,
+            ),
+        ),
+        "required" to listOf("body"),
+    )
+
+    override val mutates: Boolean = false
+
+    override suspend fun execute(arguments: JsonObject): ToolResult = try {
+        val body = arguments.string("body").orEmpty().trim()
+        if (body.isEmpty()) {
+            return ToolResult.error("body is required: it is the sample reply the page will show")
+        }
+        if (body.length > BODY_MAX) {
+            return ToolResult.error("body is ${body.length} characters, over the $BODY_MAX-character limit")
+        }
+        val name = arguments.string("name").orEmpty().trim()
+        if (name.length > RoleplayLimits.NAME_MAX) {
+            return ToolResult.error(
+                "name is ${name.length} characters, over the ${RoleplayLimits.NAME_MAX}-character limit",
+            )
+        }
+        val premise = arguments.string("premise").orEmpty().trim()
+        if (premise.length > PREMISE_MAX) {
+            return ToolResult.error(
+                "premise is ${premise.length} characters, over the $PREMISE_MAX-character limit",
+            )
+        }
+        val stage = stageFrom(arguments).getOrElse { failure ->
+            return ToolResult.error(failure.message ?: "invalid stage")
+        }
+        val front = frontFrom(arguments).getOrElse { failure ->
+            return ToolResult.error(failure.message ?: "invalid front matter")
+        }
+        val panels = stage?.let { normalized ->
+            normalized.panel.mapNotNull { id ->
+                val field = StagePanelField.fromOrNull(id) ?: return@mapNotNull null
+                val value = normalized.panelValues[field.id]?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                field to value
+            }
+        }.orEmpty()
+
+        val image = renderer.render(
+            ScenePageRenderRequest(
+                stage = stage,
+                front = front,
+                name = name,
+                premise = premise,
+                body = body,
+                panelEntries = panels,
+            ),
+        ) ?: return ToolResult.error(
+            "The page could not be rendered on this device, so there is nothing to look at. " +
+                "Ask the user to check the page in the scene settings preview instead.",
+        )
+
+        // Spend only after a render exists: a failed render costs nothing.
+        takeBudget() ?: return ToolResult.error(
+            "No page-preview budget is left in this conversation. Ask the user to " +
+                "authorize another authoring budget, then call rp_preview again.",
+        )
+
+        Diag.i(
+            "scene-preview",
+            "render bytes=${image.size} model=${model.take(80)} " +
+                "mood=${stage?.mood ?: "default"} front=${front != null}",
+        )
+        val reading = withTimeoutOrNull(VISION_TIMEOUT_MS) { describe(image) }
+            ?: return ToolResult.error(
+                "The page was rendered, but the vision request timed out. Try once more, " +
+                    "or check the page in the scene settings preview.",
+            )
+        val text = buildString {
+            append("Rendered the page at ${ScenePageRenderRequest.PHONE_WIDTH_DP}x")
+            append("${ScenePageRenderRequest.PHONE_HEIGHT_DP} dp with the conversation's model ")
+            append("(${model.take(80)}); the image was not saved and no scene was created.\n\n")
+            append("What the vision model sees:\n")
+            append(reading.ifBlank { "[the model returned no description]" })
+            append("\n\nA model's description of a screenshot can miss or invent detail; ")
+            append("it is a second pair of eyes, not a guarantee. The user's eye is the judge.")
+        }
+        ToolResult.ok(text)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Diag.w("scene-preview", "failed: ${failure.javaClass.simpleName}")
+        ToolResult.error("could not preview the page: ${failure.message ?: "unknown error"}")
+    }
+
+    private suspend fun describe(jpeg: ByteArray): String {
+        val request = ChatRequest(
+            model = model,
+            messages = listOf(
+                ChatMessage(Role.System, SYSTEM_PROMPT),
+                ChatMessage(
+                    role = Role.User,
+                    content = "Review this rendered page.",
+                    images = listOf(ChatImage("image/jpeg", jpeg)),
+                ),
+            ),
+            tools = emptyList(),
+            // Reading a page, not writing one; thinking only bills for it.
+            thinking = false,
+            maxTokens = 700,
+            userId = userId,
+        )
+        val text = StringBuilder()
+        var failure: String? = null
+        provider.stream(request).collect { chunk ->
+            when (chunk) {
+                is StreamChunk.TextDelta -> text.append(chunk.text)
+                is StreamChunk.Failure -> failure = chunk.message
+                else -> Unit
+            }
+        }
+        failure?.let { error("vision request failed: $it") }
+        return text.toString().trim()
+    }
+
+    /** The authored stage, strict: an unknown enum value is an error, not a fallback. */
+    private fun stageFrom(arguments: JsonObject): Result<SceneStage?> {
+        val element = arguments["stage"] ?: return Result.success(null)
+        if (element !is JsonObject) {
+            return Result.failure(IllegalArgumentException("stage must be a JSON object"))
+        }
+        val stage = runCatching { json.decodeFromJsonElement(SceneStage.serializer(), element) }
+            .getOrElse {
+                return Result.failure(
+                    IllegalArgumentException(
+                        "stage does not match the vocabulary; see rp_format's STAGE section",
+                    ),
+                )
+            }
+        val issues = RoleplayStage.validate(stage).filter { !it.warning }
+        if (issues.isNotEmpty()) {
+            return Result.failure(
+                IllegalArgumentException(issues.joinToString("; ") { "${it.field}: ${it.message}" }),
+            )
+        }
+        return Result.success(RoleplayStage.normalize(stage))
+    }
+
+    /** The authored front matter, strict for the same reason as [stageFrom]. */
+    private fun frontFrom(arguments: JsonObject): Result<SceneFront?> {
+        val element = arguments["front"] ?: return Result.success(null)
+        if (element !is JsonObject) {
+            return Result.failure(IllegalArgumentException("front must be a JSON object"))
+        }
+        val front = runCatching { json.decodeFromJsonElement(SceneFront.serializer(), element) }
+            .getOrElse {
+                return Result.failure(
+                    IllegalArgumentException(
+                        "front does not match the format; see rp_format's FRONT section",
+                    ),
+                )
+            }
+        val issues = RoleplayFront.validate(front).filter { !it.warning }
+        if (issues.isNotEmpty()) {
+            return Result.failure(
+                IllegalArgumentException(issues.joinToString("; ") { "${it.field}: ${it.message}" }),
+            )
+        }
+        return Result.success(RoleplayFront.normalize(front))
+    }
+
+    companion object {
+        /** A sample reply, not a chapter. */
+        const val BODY_MAX = 900
+
+        const val PREMISE_MAX = 300
+
+        private const val VISION_TIMEOUT_MS = 60_000L
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        private const val SYSTEM_PROMPT =
+            "You are reviewing a screenshot of one page rendered by a reading app. " +
+                "Describe only what is visible: do not continue the story, do not rewrite " +
+                "the text, and do not invent anything that is not on the page. Then report " +
+                "visible layout problems -- clipped or overlapping text, unreadable " +
+                "contrast, crowding, broken alignment, a heading that wraps badly, or " +
+                "conspicuous empty space. Never suggest HTML, CSS or pixel values; the app " +
+                "owns those. If the page looks sound, say so plainly."
+    }
+}
+
+private fun JsonObject.string(name: String): String? =
+    (this[name] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }

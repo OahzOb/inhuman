@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.core.engine.roleplay.RoleplayFrontLimits
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayOpeningLimits
 import com.inhuman.core.engine.roleplay.RoleplayStateLimits
@@ -176,6 +177,38 @@ internal object RoleplayToolSchema {
 			),
 			"additionalProperties" to false,
 		),
+		// Page furniture: a place line and an epigraph above the story. Display
+		// only, like the stage; the app draws it and the model never receives it.
+		"front" to mapOf(
+			"type" to "object",
+			"description" to "Optional page front matter: a place line and an epigraph " +
+				"above the transcript. Display only: never sent to the model, adds no " +
+				"capability. Omit it for no front matter.",
+			"properties" to mapOf(
+				"place" to mapOf(
+					"type" to "string",
+					"description" to "Where the scene opens, at most " +
+						"${RoleplayFrontLimits.PLACE_MAX} characters.",
+				),
+				"time" to mapOf(
+					"type" to "string",
+					"description" to "When it opens, at most " +
+						"${RoleplayFrontLimits.TIME_MAX} characters.",
+				),
+				"epigraph" to mapOf(
+					"type" to "string",
+					"description" to "A short quotation shown above the story, at most " +
+						"${RoleplayFrontLimits.EPIGRAPH_MAX} characters.",
+				),
+				"attribution" to mapOf(
+					"type" to "string",
+					"description" to "Who the epigraph is from, at most " +
+						"${RoleplayFrontLimits.ATTRIBUTION_MAX} characters; ignored " +
+						"without an epigraph.",
+				),
+			),
+			"additionalProperties" to false,
+		),
 		// Status data, not story. The app draws the HUD/status page from it and
 		// the app's own state pass maintains the values; the narrator only gets a
 		// compact wire-only note. The agent authors the field vocabulary (ids,
@@ -234,6 +267,25 @@ internal object RoleplayToolSchema {
 			"additionalProperties" to false,
 		),
 	)
+
+	/**
+	 * The `stage` object alone, for a tool that previews a page without
+	 * proposing a scene.
+	 *
+	 * Read out of [sceneProperties] instead of restating the vocabulary: one
+	 * definition means the preview tool cannot advertise a field the scene
+	 * proposal does not accept.
+	 */
+	fun stageProperties(): Map<String, Any?> = nestedProperties("stage")
+
+	/** The `front` object alone, read out of [sceneProperties] for the same reason. */
+	fun frontProperties(): Map<String, Any?> = nestedProperties("front")
+
+	private fun nestedProperties(name: String): Map<String, Any?> {
+		val shape = sceneProperties()[name] as? Map<*, *> ?: return emptyMap()
+		@Suppress("UNCHECKED_CAST")
+		return shape["properties"] as? Map<String, Any?> ?: emptyMap()
+	}
 
 	/** One opening question. */
 	private fun openingFieldSchema(): Map<String, Any?> = mapOf(
