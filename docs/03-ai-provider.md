@@ -213,13 +213,16 @@ sends none and the provider's own defaults apply. Three places set them:
   carries the **conversation's own** reasoning settings (`thinking` and effort,
   through `AuxiliaryReasoning`) and a ceiling that is headroom rather than a
   length: the session brief and compaction pass 16,384 for exactly that reason,
-  and the helpers follow — `rp_preview` 4,000, `read_pdf_vision` 8,000,
+  and the helpers follow — `rp_preview` 16,384, `read_pdf_vision` 8,000,
   `suggest_replies` 1,200, the rehearsal player 1,500. A private
   `thinking = false` is not a setting this app can make on another provider's
   behalf: where the wire format has no such field the model thinks anyway and
-  the ceiling becomes the whole answer (`docs/07-gotchas.md` A50). The two scene
-  passes are the exception, and they are latency-capped (4 s / 20 s) rather than
-  reasoning-capped, so they fail safe into their fallbacks.
+  the ceiling becomes the whole answer (`docs/07-gotchas.md` A50). The page
+  preview sat at 4,000 until a conversation at `effort = max` spent all of it on
+  reasoning and returned no description; a ceiling has to be sized for the
+  settings the request carries. The two scene passes are the exception, and they
+  are latency-capped (4 s / 20 s) rather than reasoning-capped, so they fail safe
+  into their fallbacks.
 - **A role-play turn.** A character card may pin `temperature`, `topP` and the
   reply-token ceiling. They travel `EngineTurn` → `ChatRequest` unchanged, and
   the per-round retry re-sends the same request object, so a retried round cannot

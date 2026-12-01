@@ -1,6 +1,6 @@
 package com.inhuman.ui.chat
 
-import kotlinx.serialization.json.Json
+import com.inhuman.core.ai.ToolCallArguments
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,14 +41,19 @@ internal fun JsonObject.stringArgument(name: String): String? {
  * So the object is decoded from the string once. What the caller receives is
  * the object either way; the type check that remains is the one that matters --
  * the value must be able to become an object at all.
+ *
+ * The decode is `ToolCallArguments.objectIn`, not a copy: it also reads the
+ * **double-encoded** level, which is the same defect one stringification
+ * further (`docs/07-gotchas.md` A48). A second reader here would drift from the
+ * rule the envelope follows.
  */
 internal fun JsonObject.objectArgument(name: String): JsonObject? {
 	val element = this[name] ?: return null
 	if (element is JsonNull) return null
 	if (element is JsonObject) return element
 	if (element is JsonPrimitive && element.isString) {
-		val decoded = runCatching { Json.parseToJsonElement(element.content) }.getOrNull()
-		if (decoded is JsonObject) return decoded
+		val decoded = ToolCallArguments.objectIn(element.content)
+		if (decoded != null) return decoded
 	}
 	throw IllegalArgumentException("`$name` must be a JSON object")
 }

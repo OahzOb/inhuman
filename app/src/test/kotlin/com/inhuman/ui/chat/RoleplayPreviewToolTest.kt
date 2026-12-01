@@ -226,7 +226,13 @@ class RoleplayPreviewToolTest {
 
 		assertTrue(result.content, result.isError)
 		assertTrue(result.content, "reasoning" in result.content)
-		assertTrue(result.content, "4000-token" in result.content)
+		// The number is the constant's business, not the test's: what the sentence
+		// must carry is the ceiling the request actually sent, whichever it is
+		// (4,000 until a max-effort conversation spent all of it on reasoning).
+		assertTrue(
+			result.content,
+			"${RoleplayPreviewTool.PREVIEW_MAX_TOKENS}-token" in result.content,
+		)
 		assertTrue(result.content, "do not call rp_preview again" in result.content)
 	}
 

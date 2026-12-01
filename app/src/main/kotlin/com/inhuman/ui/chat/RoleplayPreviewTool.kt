@@ -329,17 +329,22 @@ internal class RoleplayPreviewTool(
         const val TABLET_HEIGHT_DP = 800
 
         /**
-         * The answer's ceiling, with room for a model that reasons first.
+         * The answer's ceiling, with room for the model the conversation chose.
          *
          * 700 was chosen when the request also claimed `thinking = false`; on a
          * provider that does not carry that field the model thinks anyway and the
          * entire ceiling went to reasoning -- three images, 700 reasoning tokens,
-         * zero characters of description. The reading itself is a few hundred
-         * tokens, so the larger number costs nothing on the providers that obey
-         * the request and is the difference between an answer and silence on the
-         * ones that do not.
+         * zero characters of description. 4,000 replaced it and was still not
+         * enough for a conversation running at `effort = max`: the 2026-12-02 log
+         * records `text=0chars reasoning=16415 finish=Length tokens=2643/4000` at
+         * that setting, which is the shape the summary pass had already fixed by
+         * going to 16,384 (`SUMMARY_MAX_TOKENS`, same reasoning).
+         *
+         * The ceiling is headroom, not a spend: a model that answers in 300
+         * tokens costs 300, and one that thinks for twelve thousand still has
+         * room to say what it saw.
          */
-        const val PREVIEW_MAX_TOKENS = 4_000
+        const val PREVIEW_MAX_TOKENS = 16_384
 
         private const val VISION_TIMEOUT_MS = 60_000L
 

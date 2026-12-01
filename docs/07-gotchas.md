@@ -2767,16 +2767,28 @@ So the reading is one function, in the places that judge a call:
   private copy: a single-key `arguments` string holding a JSON object is
   unwrapped, up to two envelopes. Narrow on purpose -- one key, one string,
   decodes to an object -- so a tool with a real `arguments` parameter is never
-  rewritten by name.
+  rewritten by name. "Decodes to an object" includes the **double-encoded**
+  form: a value that is not JSON as written but is, once the string literal is
+  unescaped one more time. Measured on 2026-12-02 in a 956 KB workshop export:
+  the model lost count while writing a large JSON document inside a string
+  (`{"arguments":"{\\\"path\\\":\\\"rp/x\\\"}"}`) and reused the shape for
+  **nineteen** calls; 18 decoded at that second level and would have been
+  refused for nothing, 1 was internally inconsistent and stays refused.
+  `objectIn` is that one reading, and it never runs a call whose content does not
+  decode at some level -- repairing inconsistent escaping would mean choosing
+  what the model meant.
 - `ToolCallArguments.envelopeProblem` -- read **after** normalising: an envelope
-  that did not decode is refused with "the arguments came wrapped in a string
-  field named `arguments`" by both the gate and the engine. The gate answers
-  first, so the refusal the model reads does not depend on which layer replied.
+  that did not decode at either level is refused with "the arguments came wrapped
+  in a string field named `arguments`" by both the gate and the engine. The gate
+  answers first, so the refusal the model reads does not depend on which layer
+  replied.
 - `objectArgument` (app) decodes a string that holds an object, and still
   refuses a number, boolean or array. A string is not a different value, it is
   the same value one encode deeper; refusing it ended whole authoring turns on
   calls whose content was complete. `rp_create_scene`, `rp_rehearse`, the
-  configuration proposals and `rp_preview`'s `stage`/`front` all read through it.
+  configuration proposals and `rp_preview`'s `stage`/`front` all read through it,
+  and it calls `ToolCallArguments.objectIn` rather than keeping its own copy, so
+  a nested `card` gets the same two-level reading the envelope does.
 
 A repaired call is not silent: the gate logs `arguments normalised` to
 diagnostics (tool name only, never the payload). Do not move the unwrap back
@@ -2785,11 +2797,15 @@ only the `hostname` alias on top of the shared rule, which is what B14's fix
 was for.
 
 Not repaired, deliberately: a truncated call. There is nothing to decode, the
-provider's message is the accurate one, and the model has to resend.
-`ToolCallArgumentsTest` pins the shapes and the narrow rule, two `ChatEngineTest`
-cases pin that a tool with no `normalize` override still gets the unwrap and that
-an undecodable envelope is refused as wrapped without running, and
-`RoleplaySceneProposalToolTest` / `RoleplayPreviewToolTest` pin the stringified
+provider's message is the accurate one, and the model has to resend. The same
+goes for a document whose escaping is inconsistent in the middle (one of the
+nineteen above): it is refused with the envelope sentence, not patched, because
+a patch would be the app inventing the missing level.
+`ToolCallArgumentsTest` pins the shapes, the double-encoded level, the narrow
+rule, and that an undecodable envelope is refused without running, two
+`ChatEngineTest` cases pin that a tool with no `normalize` override still gets the
+unwrap and that an undecodable envelope is refused as wrapped without running,
+and `RoleplaySceneProposalToolTest` / `RoleplayPreviewToolTest` pin the stringified
 object reaching the proposal and the renderer.
 
 ### A49. "Generating" is process memory and "unread" is a row; one rule decides what the list shows
@@ -2866,9 +2882,14 @@ requests):
    ceiling, not the flag, carries a provider that reasons anyway.
 2. **A ceiling is headroom, not a length.** All of them were sized beside the
    false flag: 700 for the page preview, 300 for the suggestion chips, 512 for
-   the rehearsal player. They are now 4,000 / 1,200 / 1,500, and
-   `read_pdf_vision` doubled to 8,000, because a page plus reasoning is not a
-   page.
+   the rehearsal player. They became 4,000 / 1,200 / 1,500, and `read_pdf_vision`
+   doubled to 8,000, because a page plus reasoning is not a page. The page
+   preview's 4,000 then failed the same way one effort level up: the 2026-12-02
+   log records `text=0chars reasoning=16415 finish=Length tokens=2643/4000` on a
+   conversation running at `effort = max`, so it is now **16,384**, the number
+   the summary pass already settled on for a model that thinks first. Size a
+   ceiling for the settings the request actually carries, not for the output it
+   is expected to write.
 3. **A blank answer must say why.** `AuxiliaryAnswer.whyEmpty` names the cause
    ("the model wrote N characters of reasoning and no text before the
    4000-token output ceiling"), and `rp_preview` returns it as an **error** with
