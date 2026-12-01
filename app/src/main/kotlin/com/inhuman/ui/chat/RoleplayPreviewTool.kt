@@ -193,7 +193,10 @@ internal class RoleplayPreviewTool(
         Diag.i(
             "scene-preview",
             "render views=${images.size} bytes=${images.sumOf { it.size }} " +
-                "model=${model.take(80)} mood=${stage?.mood ?: "default"} front=${front != null}",
+                "model=${model.take(80)} mood=${stage?.mood ?: "default"} " +
+                "texture=${stage?.texture ?: "none"} sheet=${stage?.sheet ?: "edge"} " +
+                "title=${stage?.title ?: "quiet"} footer=${stage?.footer ?: "none"} " +
+                "front=${front != null}",
         )
         val reading = withTimeoutOrNull(VISION_TIMEOUT_MS) { describe(images) }
             ?: return ToolResult.error(
@@ -252,10 +255,9 @@ internal class RoleplayPreviewTool(
 
     /** The authored stage, strict: an unknown enum value is an error, not a fallback. */
     private fun stageFrom(arguments: JsonObject): Result<SceneStage?> {
-        val element = arguments["stage"] ?: return Result.success(null)
-        if (element !is JsonObject) {
-            return Result.failure(IllegalArgumentException("stage must be a JSON object"))
-        }
+        val element = runCatching { arguments.objectArgument("stage") }.getOrElse { failure ->
+            return Result.failure(failure)
+        } ?: return Result.success(null)
         val stage = runCatching { json.decodeFromJsonElement(SceneStage.serializer(), element) }
             .getOrElse {
                 return Result.failure(
@@ -275,10 +277,9 @@ internal class RoleplayPreviewTool(
 
     /** The authored front matter, strict for the same reason as [stageFrom]. */
     private fun frontFrom(arguments: JsonObject): Result<SceneFront?> {
-        val element = arguments["front"] ?: return Result.success(null)
-        if (element !is JsonObject) {
-            return Result.failure(IllegalArgumentException("front must be a JSON object"))
-        }
+        val element = runCatching { arguments.objectArgument("front") }.getOrElse { failure ->
+            return Result.failure(failure)
+        } ?: return Result.success(null)
         val front = runCatching { json.decodeFromJsonElement(SceneFront.serializer(), element) }
             .getOrElse {
                 return Result.failure(

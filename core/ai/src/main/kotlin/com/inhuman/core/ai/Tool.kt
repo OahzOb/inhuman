@@ -126,9 +126,15 @@ interface Tool {
 	 * "what the model asked for" one value again: the engine normalises once,
 	 * the gate normalises once, and both pass the result on.
 	 *
-	 * Default: unchanged. Only a tool that has a wrapped shape overrides it.
+	 * **Default: [ToolCallArguments.normalize].** The wrapped shape is not
+	 * specific to SSH -- one 260k-token session produced fourteen calls in it
+	 * across `write_file`, `rp_validate` and `rp_create_scene`, and a per-tool
+	 * fix would have had to be written three times and would still miss the
+	 * next tool. A tool overrides this only for a rewrite of its own (the SSH
+	 * `hostname` field is one), and an override is expected to start from
+	 * [ToolCallArguments.normalize] rather than replace it.
 	 */
-	fun normalize(arguments: JsonObject): JsonObject = arguments
+	fun normalize(arguments: JsonObject): JsonObject = ToolCallArguments.normalize(arguments)
 
 	/**
 	 * Run the call.

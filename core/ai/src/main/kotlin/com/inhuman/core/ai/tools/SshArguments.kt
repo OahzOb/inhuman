@@ -1,5 +1,6 @@
 package com.inhuman.core.ai.tools
 
+import com.inhuman.core.ai.ToolCallArguments
 import com.inhuman.core.ai.ssh.SshAuth
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -47,17 +48,13 @@ object SshArguments {
 
 	/**
 	 * Some models wrap the whole argument object in a string field named
-	 * `arguments` and use `hostname` for `host`. Unwrap one level rather than
-	 * refusing a call whose payload is otherwise complete.
+	 * `arguments` and use `hostname` for `host`. The envelope is unwrapped by
+	 * [ToolCallArguments.normalize] -- the rule every tool's default inherits,
+	 * so this is not SSH's own copy of it -- and only the `hostname` alias is
+	 * added here.
 	 */
 	fun normalize(arguments: JsonObject): JsonObject {
-		val unwrapped = (arguments["arguments"] as? JsonPrimitive)
-			?.takeIf { it.isString }
-			?.content
-			?.let { nested ->
-				runCatching { Json.parseToJsonElement(nested).jsonObject }.getOrNull()
-			}
-			?: arguments
+		val unwrapped = ToolCallArguments.normalize(arguments)
 		if (unwrapped["host"] == null) {
 			val hostname = unwrapped.stringOrNull("hostname")
 			if (hostname != null) {

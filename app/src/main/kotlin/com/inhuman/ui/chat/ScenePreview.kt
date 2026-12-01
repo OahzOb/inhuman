@@ -1,6 +1,5 @@
 package com.inhuman.ui.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.inhuman.core.design.Layout
 import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
@@ -51,24 +51,23 @@ internal fun ScenePageSurface(
      */
     darkOverride: Boolean? = null,
     modifier: Modifier = Modifier,
+    /**
+     * True for the transcript viewport, where the page fills the window; false
+     * for a preview card, which is sized by its content.
+     */
+    fillHeight: Boolean = true,
 ) {
     val skin = rememberSceneSkin(stage, darkOverride)
     val style = StageHeaderStyle.from(stage?.header ?: "")
     val placement = StagePanelPlacement.from(stage?.panelPlacement ?: "")
     val stripAtHeader = placement == StagePanelPlacement.Header
     val page: @Composable () -> Unit = {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .then(
-                    if (skin != null) {
-                        Modifier.sceneGround(skin)
-                    } else {
-                        Modifier.background(MaterialTheme.colorScheme.background)
-                    },
-                ),
+        ScenePageFrame(
+            skin = skin,
+            modifier = modifier.fillMaxWidth(),
+            fillHeight = fillHeight,
         ) {
-            // The page is a reading column even on a tablet: the ground fills
+            // The page is a reading column even on a tablet: the frame fills
             // the window, the text stops at the chat measure and centres.
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -96,6 +95,9 @@ internal fun ScenePageSurface(
                     RoleplayText(text = body, isStreaming = false, stage = stage)
                     if (!stripAtHeader && panelEntries.isNotEmpty()) {
                         ScenePanelStrip(entries = panelEntries)
+                    }
+                    if (skin?.footer == StageFooter.Running) {
+                        SceneFooter(title = name)
                     }
                 }
             }
@@ -143,6 +145,7 @@ internal fun ScenePreviewCard(
             premise = premise,
             body = body,
             panelEntries = panelEntries,
+            fillHeight = false,
         )
     }
 }

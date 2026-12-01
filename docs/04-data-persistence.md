@@ -149,10 +149,14 @@ assistant or starts a scene.
   every scene using it; the editor refuses an over-limit card instead of
   truncating it.
 - **`conversations.sceneJson`** holds the scene: world, premise, user persona,
-  narration format and notes. It belongs to one conversation because the same
+  narration format and notes, plus the display-only `stage` (palette, texture,
+  sheet, title, footer, ornament, typeface, kicker, status-strip fields and
+  immersive), the optional `front` furniture, the typed `state` document and the
+  optional `opening`. It belongs to one conversation because the same
   character can be dropped into unrelated stories. Like the card it is prompt
   content, not capability: no tool, approval, SSH or workspace check reads it,
-  and a malformed value reads as "no scene".
+  and a malformed value reads as "no scene". The `stage` and `front` are never
+  rendered into the prompt.
 - **A scene with every field blank is `{}`, not `""`.** `""` keeps meaning "this
   conversation is not a role-play scene"; storing a blank scene as `""` silently
   turned it back into an ordinary conversation, which renamed it after the first

@@ -7,6 +7,7 @@ import com.inhuman.core.engine.roleplay.RoleplayStateLimits
 import com.inhuman.core.engine.roleplay.RoleplayStageLimits
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
@@ -14,6 +15,9 @@ import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
 import com.inhuman.core.engine.roleplay.StagePresentation
+import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageTexture
+import com.inhuman.core.engine.roleplay.StageTitleStyle
 import com.inhuman.core.engine.roleplay.StageTypeface
 import com.inhuman.core.engine.roleplay.OpeningFieldKind
 import com.inhuman.core.engine.roleplay.StateValueKind
@@ -144,6 +148,20 @@ internal object RoleplayToolSchema {
 					"description" to "Where the page's second tone sits behind the words. " +
 						StageGround.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
 				),
+				"texture" to mapOf(
+					"type" to "string",
+					"enum" to StageTexture.entries.map { it.id },
+					"description" to "The page's material pattern. Drawn from the two page " +
+						"colours only, so it cannot lower contrast. " +
+						StageTexture.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"sheet" to mapOf(
+					"type" to "string",
+					"enum" to StageSheet.entries.map { it.id },
+					"description" to "Whether the page fills the window or sits on it as a " +
+						"sheet or panel. " +
+						StageSheet.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
 				"density" to mapOf(
 					"type" to "string",
 					"enum" to StageDensity.entries.map { it.id },
@@ -156,11 +174,23 @@ internal object RoleplayToolSchema {
 					"description" to "How the opening block is set. " +
 						StageHeaderStyle.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
 				),
+				"title" to mapOf(
+					"type" to "string",
+					"enum" to StageTitleStyle.entries.map { it.id },
+					"description" to "How the title is set. " +
+						StageTitleStyle.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
 				"panelPlacement" to mapOf(
 					"type" to "string",
 					"enum" to StagePanelPlacement.entries.map { it.id },
 					"description" to "Where the status surface sits. " +
 						StagePanelPlacement.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"footer" to mapOf(
+					"type" to "string",
+					"enum" to StageFooter.entries.map { it.id },
+					"description" to "The page foot. " +
+						StageFooter.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
 				),
 				"kicker" to mapOf(
 					"type" to "string",

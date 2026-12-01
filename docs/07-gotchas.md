@@ -1195,13 +1195,16 @@ the consent dialogue read the raw parsed object and rendered "connect to @",
 with a blank first command. It could therefore ask the user to authorize a call
 that the tool would then reject.
 
-`SshArguments.normalize` is now the single normalisation. It is exposed through
-`Tool.normalize`, so the engine, the consent gate, the policy check,
+`SshArguments.normalize` was the single normalisation for SSH. It is exposed
+through `Tool.normalize`, so the engine, the consent gate, the policy check,
 `describeCall` and the tool itself all read the same object. `SshExecTool`'s
 duplicate `normalizeArguments` was removed when SSH turns moved onto the engine.
 A call still missing host/user/command gets an error result and **no** consent
 dialog. Verified on the pad by re-sending after the fix: the dialog showed
 `tester@127.0.0.1` and `uname -a`, then the command ran.
+
+The envelope half of that rule is no longer SSH's: it became the `Tool` default
+in A48, and `SshArguments.normalize` keeps only the `hostname` alias on top.
 
 ### B15. Global SSH off→on inherited a revoked consent — **FIXED**
 `sshAllowed` was mirrored in `ChatViewModel` and only reloaded with the
@@ -2292,8 +2295,9 @@ order, the permanent-workspace rule and the startup sweep all still apply.
 
 ### A38. A scene's stage is display configuration, and the page is not the window
 
-`conversations.sceneJson` may carry a `stage` (mood, ground, density, header,
-panelPlacement, ornament, accent, typeface, kicker, panel) and `front` (place,
+`conversations.sceneJson` may carry a `stage` (mood, ground, texture, sheet,
+density, header, title, panelPlacement, footer, ornament, accent, typeface,
+kicker, panel) and `front` (place,
 time, epigraph, attribution); `RoleplayStage` owns the vocabulary, the palettes
 and the contrast floor, `RoleplayFront` owns the front matter's limits. These
 rules keep it from becoming a second source of truth, and each is a failure the
@@ -2308,17 +2312,32 @@ code now prevents:
   `rp_validate` reports the unknown value for the author. Reading must never make
   a scene unopenable; authoring must never silently accept a typo.
 - **Saving the story must not delete the page.** `SceneSettingsDialog` edits the
-  story text, the whole page vocabulary (mood, ground, density, layout, ornament,
-  accent, typeface, kicker), the status strip's values and the window mode; it
+  story text, the whole page vocabulary (mood, texture, sheet, title, layout,
+  ornament, accent, typeface, ground, density, header, footer), the status
+  strip's values and the window mode; it
   carries every stage field it does not show over. Without that, opening the dialog
   and saving would silently drop a page designed elsewhere.
-- **A ground cannot lower the contrast floor.** `stage.ground` blends only the
-  palette's `background` and `surface` -- the two colours `RoleplayStage.validate`
-  measures text against -- with no alpha, no image and no third colour. A blend
-  between two readable grounds is readable; a scrim or a new colour would break
-  that proof, so do not add one without extending the validation.
+- **A ground or a texture cannot lower the contrast floor.** `stage.ground` and
+  `stage.texture` use only the palette's `background` and `surface` -- the two
+  colours `RoleplayStage.validate` measures text against -- with no alpha over
+  text, no image and no third colour. A blend between two readable grounds is
+  readable; a scrim or a new colour would break that proof, so do not add one
+  without extending the validation. An accent may appear in a texture only in
+  margins or frames no text crosses.
+- **The page frame is not the window.** `sheet` moves the transcript's edge
+  (`edge`/`page`/`panel`); the status surface, composer and app chrome stay
+  outside it. `title` and `footer` change only the header and the running foot,
+  never the body type. All are `sceneJson.stage` display fields and never reach
+  `renderScene`.
+- **The shelf and home spines are views, not a second store.** The scene picker's
+  shelf is the third `ScenePickerLayout` over the same `SceneCard` list; the home
+  Scenes row decodes at most four scene stages from the already-loaded
+  `conversations.sceneJson`. Neither scans the workshop directory, writes a row,
+  adds a tool or changes a grant. A cover with no stage is neutral on purpose: it
+  must not promise a palette the scene does not have.
 - **The dialog previews the page with the painter it will use.** `ScenePreviewCard`
-  renders through `SceneTheme` / `RoleplayText` / `ScenePanelStrip`, and the
+  renders through `SceneTheme` / `ScenePageFrame` / `RoleplayText` /
+  `SceneFooter` / `ScenePanelStrip`, and the
   proposal preview page paints the greeting with the same painter. If a preview
   ever grows its own layout, the user is approving a page they will not get.
 - **Front matter is page furniture, not story text.** `scene.front` is rendered
@@ -2724,3 +2743,51 @@ that an unmarked message is a director note. Keep it static (a per-turn or
 per-message convention note would move the cache prefix) and keep the composer's
 public contract a `String`: the local `TextFieldValue` exists only to know the
 selection.
+
+### A48. Tool arguments are read through one normaliser, and a wrapped call is named as wrapped
+
+A call's arguments are a JSON object the model wrote; three other shapes arrive
+with it. Measured in one 260k-token workshop conversation: **fourteen** calls
+sent `{"arguments":"{…}"}` (`write_file` 9, `rp_create_scene` 3, `rp_validate`
+2), **seven** sent `card` as a JSON string, **two** stopped mid-object. Every one
+of the first group was answered `missing required string argument 'path'` -- a
+field the call did contain, one layer down -- and the agent concluded that an
+app update had stopped reading arguments. It had not:
+`DeepSeekStreamDecoder` passes `function.arguments` fragments through verbatim
+and `ChatEngine` only concatenates them, so the stored row is exactly what the
+provider sent. The same tool with the same two-byte payload succeeded three
+seconds after it failed; a parser defect does not alternate.
+
+So the reading is one function, in the places that judge a call:
+
+- `ToolCallArguments.parse` -- the arguments text to an object, decoding a
+  whole-document-as-a-string once. A truncated document keeps the provider's own
+  parse failure (offset and input included), because that is the useful part.
+- `ToolCallArguments.normalize` -- the **default** `Tool.normalize`, not SSH's
+  private copy: a single-key `arguments` string holding a JSON object is
+  unwrapped, up to two envelopes. Narrow on purpose -- one key, one string,
+  decodes to an object -- so a tool with a real `arguments` parameter is never
+  rewritten by name.
+- `ToolCallArguments.envelopeProblem` -- read **after** normalising: an envelope
+  that did not decode is refused with "the arguments came wrapped in a string
+  field named `arguments`" by both the gate and the engine. The gate answers
+  first, so the refusal the model reads does not depend on which layer replied.
+- `objectArgument` (app) decodes a string that holds an object, and still
+  refuses a number, boolean or array. A string is not a different value, it is
+  the same value one encode deeper; refusing it ended whole authoring turns on
+  calls whose content was complete. `rp_create_scene`, `rp_rehearse`, the
+  configuration proposals and `rp_preview`'s `stage`/`front` all read through it.
+
+A repaired call is not silent: the gate logs `arguments normalised` to
+diagnostics (tool name only, never the payload). Do not move the unwrap back
+into individual tools and do not add a copy for a new one -- `SshArguments` keeps
+only the `hostname` alias on top of the shared rule, which is what B14's fix
+was for.
+
+Not repaired, deliberately: a truncated call. There is nothing to decode, the
+provider's message is the accurate one, and the model has to resend.
+`ToolCallArgumentsTest` pins the shapes and the narrow rule, two `ChatEngineTest`
+cases pin that a tool with no `normalize` override still gets the unwrap and that
+an undecodable envelope is refused as wrapped without running, and
+`RoleplaySceneProposalToolTest` / `RoleplayPreviewToolTest` pin the stringified
+object reaching the proposal and the renderer.

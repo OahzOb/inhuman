@@ -170,6 +170,23 @@ class RoleplayPreviewToolTest {
 	}
 
 	@Test
+	fun `a stage sent as a JSON string is decoded, not refused`() = runBlocking {
+		// The same shape the proposal tools accept: the object, one encode
+		// deeper. It must reach the renderer as the authored stage.
+		val renderer = FakeRenderer()
+		val result = tool(renderer).execute(
+			args(
+				"body" to text("雨。"),
+				"stage" to text("""{"mood":"night","density":"compact"}"""),
+			),
+		)
+
+		assertFalse(result.content, result.isError)
+		assertEquals("night", renderer.requests.first().stage?.mood)
+		assertEquals(StageDensity.Compact.id, renderer.requests.first().stage?.density)
+	}
+
+	@Test
 	fun `a failed render spends nothing and skips the vision request`() = runBlocking {
 		val renderer = FakeRenderer(bytes = null)
 		val provider = FakeProvider()

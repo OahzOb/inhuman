@@ -286,10 +286,16 @@ brief. Scenes do not share memory with each other: a card is reusable, a story's
 memory is not. `/ooc` at the start of a line tells the assistant, out of
 character, rather than the character. External character cards can be imported
 as text (PNG, JSON and CHARX; the parts this app cannot use are reported as not
-imported). A scene's page is styleable independently of the app -- mood palette,
-one of three reply layouts (novel, chat, screenplay), reading face, scene-break
-ornament, a status strip and an immersive window -- without changing what is sent
-to the model. The status strip follows the story: the character ends a reply with
+imported). A scene's page is styleable independently of the app -- a mood palette
+with eleven materials (from paper and ink to graphic, synth, terminal and
+candy), a page texture (grain, halftone, scanlines, ruled, grid), a page edge
+(edge-to-edge, a sheet on the desk, a comic panel), one of three reply layouts
+(novel, chat, screenplay), a title scale, reading face, scene-break ornament, a
+running page foot, a status strip and an immersive window -- without changing
+what is sent to the model. The scene picker's shelf shows each character or
+story as a cover painted from its own stage, and the home Scenes row shows the
+first scenes' palettes as spines. The status strip follows the story: the
+character ends a reply with
 one machine line that the page hides and uses to update the strip. Multi-character scenes and world books are not implemented. Current
 behaviour and its invariants are in
 [06-agent-loop-ui.md](docs/06-agent-loop-ui.md) and

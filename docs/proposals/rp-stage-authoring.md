@@ -197,9 +197,23 @@ HTML/CSS 式的自由恰恰是把知觉层交给无法观察它的主体——�
 | `night` | 夜话 | 深墨蓝、琥珀、烛光、低照度 | 夜谈、悬疑、克制的亲密 |
 | `neon` | 霓虹 | 近黑、青 + 品红、等宽标签、HUD | 赛博、都市、快节奏、冷幽默 |
 | `ink` | 墨 | 宣纸、朱印、大留白、说话人栏位 | 武侠、古风、对峙、多角色 |
+| `graphic` | 分镜 | 硬黑白 + 信号红、无衬线 | 漫画、惊悚、动作 |
+| `synth` | 合成波 | 深紫黑 + 品红、霓虹 | 合成波、赛博都市、霓虹恋爱 |
+| `terminal` | 终端 | 近黑 + 磷光绿、等宽 | 黑客、战术、科幻终端 |
+| `ember` | 余烬 | 沙色 + 焦橙、灰烬 | 沙漠、公路、末世 |
+| `tide` | 潮汐 | 冰蓝 + 深海军蓝 | 海洋、太空、冷静科幻 |
+| `candy` | 糖果 | 胭脂粉 + 糖果品红 | 恋爱、喜剧、校园、可爱 |
+| `moss` | 青苔 | 鼠尾草纸 + 深绿 | 奇幻、森林、冒险 |
 
-P0 只实现这四个；后续加 `dawn`（晨光/日常/校园）、`mono`（高对比/恐怖/实验）等。
-**扩充词表是 App 的工作，不是 agent 的工作。**
+**2026-12-01 扩充到 11 个。** P0 的四个 mood 里有三个是低彩度的暖纸/墨/夜，视觉上
+都落在“文艺”一端；扩维之后组合虽然成倍增加，乘出来的仍然是一页纸。于是补了七个
+高彩度的“材质/世界”：分镜、合成波、终端、余烬、潮汐、糖果、青苔。每个 mood 的
+**亮/暗两套都不同**，亮色页也不再只是白纸加一个 accent，而是带材质的淡色纸。
+早先设想的 `dawn` / `mono` 没有采用：它们描述时间与明暗，色板仍然会是同一类暖纸或
+黑白；改成材质命名后，十一种页面在亮暗两种方案下都互不重复（`RoleplayStageTest`
+有一条 distinctness 断言）。**扩充词表仍然是 App 的工作，不是 agent 的工作。**
+
+P0 的历史：最先只实现上面四个。
 
 ### 3.2 呈现方式（presentation）
 
@@ -213,12 +227,17 @@ P0 先实现 `novel`；`chat` 与 `screenplay` 是第二、第三个版式，现
 
 ### 3.3 点缀（ornament）
 
-`rule`（细发丝线）/ `dots`（居中 `· · ·`）/ `seal`（朱印式页角）/ `frame`（页框）。
+`rule`（细发丝线）/ `dots`（居中 `· · ·`）/ `seal`（朱印式页角）/ `frame`（页框）/
+`asterism`（※）/ `wave`（〜）/ `star`（☆）/ `square`（□）。八个字形，App 画，
+agent 只选；新增四个是 2026-12-01 的扩充，字形取自系统中文字体已有的符号，不打包新字体。
 
 ### 3.4 强调色（accent）
 
 `auto`（跟随 mood）/ `cinnabar` 朱砂 / `amber` 琥珀 / `jade` 青瓷 / `cyan` 冷青 /
-`rose` 暗玫。固定六选一，全部经过对比度校验；**不开放 hex**。
+`rose` 暗玫 / `violet` 紫罗兰 / `magenta` 品红 / `tangerine` 橘 / `lime` 青柠 /
+`azure` 天青。**不开放 hex**；每一对亮/暗值都过所有 mood 的对比度校验
+（`RoleplayStageTest` 穷举 mood × accent × 方案）。原先是六选一，扩到十一选一，
+因为一个暖纸页配紫罗兰或青柠信号，是另一页而不是换个颜色。
 
 ### 3.5 字体对（typeface）
 
@@ -253,6 +272,38 @@ agent 看到 App 画出来的这一页（三视图、一次视觉模型请求，
 自由绘制：agent 写文字、选词表、读描述，App 仍然拥有画笔。见
 [rp-visual-range.md](rp-visual-range.md) §3.2.1–3.6。
 
+### 3.10 材质、装帧、标题、页脚（2026-12-01，v1.2）
+
+| 字段 | 值 | 说明 |
+| --- | --- | --- |
+| `texture` | `none` / `grain` / `halftone` / `scanline` / `ruled` / `grid` | 页面的材质，只用 `background`/`surface` 画 |
+| `sheet` | `edge` / `page` / `panel` | 通栏、桌上的纸页、漫画格 |
+| `title` | `quiet` / `display` / `stamp` | 标题的三种 App 型阶组合 |
+| `footer` | `none` / `running` | 页脚题名；不是页码 |
+
+**纹理的安全证明与 `ground` 相同**：它只使用 `background` 与 `surface`（或两者的混合），
+不引入第三个色值；`validate` 已经分别证明文字对这两个颜色的对比度，而文字亮度不可能
+落在两者之间同时保持 4.5:1，所以任何混合都不会低于两端中较小的那个。`accent` 只允许
+进入页边/页框/装饰这些文字不会覆盖的地方。实现是 `drawWithCache` 的 Canvas：点阵按尺寸
+缓存一次，不是每帧重建。
+
+**装帧只移动页面的边**：`page` 用 `surface` 作桌面、`background` 作纸页，12dp 边距、
+发丝框和极轻阴影；`panel` 用 8dp 边距、2dp accent 方框。正文仍落在已校验的颜色上。
+**标题只改页眉标题**：字号仍由 App 型阶给出（`displaySmall` / `titleMedium` + 2sp 字距
++ 1dp accent 框），不改正文。**页脚是场景标题**（app 数据），在页框下方、状态条上方；
+会话不分页，所以不做假页码。全部是 `sceneJson.stage` 的显示字段，`renderScene` 仍不渲染。
+详见 [rp-visual-range.md](rp-visual-range.md) §3.8。
+
+### 3.11 封面与书架（2026-12-01）
+
+场景选择器的第三种呈现 `shelf` 用同一份 `SceneCard` 列表，把每张卡画成一本封面：
+场景 stage 的 palette、texture、typeface 与名字首字/首字母 monogram；没有 stage 的卡用
+中性封面（不假装场景没有的色板）。首页「场景」行的彩色书脊从**已经加载到首页的**
+`conversations.sceneJson` 取前四个场景的 palette，不扫工坊目录——首页不能为了装饰做
+文件扫描。两者都只读，不新增存储字段、工具或授权；用户通过标题栏的三种视图、场景外观
+和每个场景自己的 stage 调整。见 [rp-visual-range.md](rp-visual-range.md) §3.8 与
+[rp-scene-gallery.md](rp-scene-gallery.md) §2。
+
 ---
 
 ## 4. Stage 模型与存储
@@ -267,8 +318,13 @@ data class SceneStage(
     val ornament: String = "rule",       // §3.3
     val accent: String = "auto",         // §3.4
     val typeface: String = "serif",      // sans | serif
+    val ground: String = "plain",        // §3.7
+    val texture: String = "none",        // §3.10
+    val sheet: String = "edge",          // §3.10
+    val title: String = "quiet",         // §3.10
+    val footer: String = "none",         // §3.10
     val kicker: String = "",             // 页眉文案，≤ 40 字符
-    val panel: List<String> = emptyList(), // P2 的字段 id
+    val panel: List<String> = emptyList(),
 )
 ```
 
@@ -289,7 +345,8 @@ data class SceneStage(
 1. 由 `SceneStage` 推导 `ColorScheme`（亮/暗两套）、`Typography`（serif/sans + 字号
    阶梯不变）、`Shapes`；
 2. 用 `MaterialTheme(...)` 覆盖该子树的主题；
-3. transcript 背景层（纸纹/渐变/图片 + scrim）；composer 跟随主题；
+3. transcript 背景层：`ground` 的渐变 + `texture` 的材质 + `sheet` 的页框；两者都只用
+   `background`/`surface`，composer 跟随主题；
 4. `RoleplayText` v2 做块级排版：场景扉页、角色名、对白块、动作、转场饰线、首行
    缩进、流式光标、OOC 旁注；
 5. app chrome 不动（顶栏、菜单、设置保持原样）；「舞台模式」（隐藏 chrome、全屏
@@ -413,9 +470,10 @@ serif 是「另一个视觉世界」的一半。Android 大多数设备没有中
 
 | 阶段 | 内容 | 验收 |
 | --- | --- | --- |
-| **P0** | `SceneStage` 模型 + 四个 mood 预设 + `SceneTheme` 覆盖 + `RoleplayText` v2（块级）+ 背景层 + 场景编辑器「外观」选择 + 中文 serif 打包。**引擎层、渲染、serif 子集与外观编辑器已完成 2026-11-29（§0.1）；剩余为工坊提案字段。** | 手机/平板真机截图（亮/暗、1.5×）；无请求变化；JVM 测试绿 |
+| **P0** | `SceneStage` 模型 + 四个 mood 预设 + `SceneTheme` 覆盖 + `RoleplayText` v2（块级）+ 背景层 + 场景编辑器「外观」选择 + 中文 serif 打包。**引擎层、渲染、serif 子集与外观编辑器已完成 2026-11-29（§0.1）；剩余为工坊提案字段。mood 在 2026-12-01 扩到 11 个。** | 手机/平板真机截图（亮/暗、1.5×）；无请求变化；JVM 测试绿 |
 | **P1** | `rp_create_scene.stage` + `SceneProposal` 预览卡 + `rp_validate` stage 检查 + 工具 schema 文档 + 工坊提示 | agent 一次提案即可创建；非法值在工具回合内被拒；预览与创建结果一致 |
 | **P2** | `screenplay` 版式 + 面板 + 用户自定义编辑器 + 背景图 + 舞台模式（隐藏 chrome、动效）。**三个版式、面板与沉浸模式已完成 2026-11-30；自定义编辑器即现有外观编辑器（自由皮肤按 §9 拒绝），背景图与更多动效未做。** | 双尺寸截图；对比度校验；减少动画 |
+| **P2.5** | 材质 `texture`、装帧 `sheet`、标题 `title`、页脚 `footer`、四个新转场，以及场景选择器的书架/封面与首页书脊（2026-12-01）。 | 393×851 亮/暗、1.5×、1280×800；对比度不变；三种视图可切换；书架与首页书脊只读 |
 
 文件（P0/P1）：
 
@@ -436,15 +494,18 @@ serif 是「另一个视觉世界」的一半。Android 大多数设备没有中
 - JVM（`core:engine` / `core:ai` 可测的纯逻辑）：stage codec 往返、未知值回退、
   词表映射、对比度校验、`rp_validate` 的 stage 分支、`RoleplaySpecTest` 的格式文本
   pin、`renderScene` 断言 stage 不进 prompt；
-- app 单测：`SceneTheme` 的 token 推导（亮/暗）、`SceneStage` → 预览摘要；
+- app 单测：`SceneTheme` 的 token 推导（亮/暗）、`SceneStage` → 预览摘要；新轴
+  `texture`/`sheet`/`title`/`footer` 的解析与回退由 `SceneSkinTest` 覆盖；
 - 设备：`tools/build-and-shot.ps1` 截图 360×640、360×640@1.5×、1280×800，亮/暗；
-  流式、Source、复制对照（原文不变）。
+  流式、Source、复制对照（原文不变）；2026-12-01 另在 393×851 亮/暗、1.5× 与
+  1280×800 验证了 scanline 纹理、panel 页框、display 标题、running 页脚与书架三视图。
 
 ---
 
 ## 12. 待定
 
-1. 情绪词表最终是 4 个还是 6 个（`dawn`/`mono` 是否 P0 就有）；
+1. 情绪词表最终是 4 个还是 6 个（`dawn`/`mono` 是否 P0 就有）；**已在 2026-12-01 回答：
+   扩到 11 个材质，没有采用 `dawn`/`mono` 这两个名字，见 rp-visual-range §3.7。**
 2. 提案卡预览的保真度（缩略渲染 vs 色板+版式示意），P1 决定；
 3. 面板字段词表（时间/地点/心境/好感/…）与布局，P2 决定；
 4. serif 子集大小与 APK 增量预算（先测再定提交策略）；

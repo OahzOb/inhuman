@@ -58,6 +58,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.size
@@ -173,13 +175,18 @@ import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.core.engine.roleplay.StagePresentation
+import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageTexture
+import com.inhuman.core.engine.roleplay.StageTitleStyle
 import com.inhuman.core.engine.roleplay.StageTypeface
 import com.inhuman.core.files.WorkspaceSelfCheck
 import com.inhuman.core.design.Eyebrow
@@ -1579,12 +1586,27 @@ fun ChatScreen(
 		// A scene page is read, not scanned. Cap it at the prose measure and
 		// centre it in the column, so a tablet line is not the app's 900dp
 		// answer width; on a phone the cap is inert and the gutter wins.
+		//
+		// A sheet adds an outer margin and its own edge, so the reading column
+		// inside it is narrower; the gutter is recomputed from the sheet's inner
+		// width rather than from the window, or the text would drift left.
+		val sceneSheet = sceneSkin?.sheet ?: StageSheet.Edge
+		val sheetMargin = when (sceneSheet) {
+			StageSheet.Page -> 12
+			StageSheet.Panel -> 8
+			StageSheet.Edge -> 0
+		}
 		val pageGutter = if (sceneSkin == null) {
 			comfortableGutter()
 		} else {
-			val column = minOf(currentWindowFrame().widthDp, Layout.ChatMeasure.value.toInt())
+			val column = minOf(currentWindowFrame().widthDp, Layout.ChatMeasure.value.toInt()) -
+				sheetMargin * 2
 			val centred = (column - Layout.ReadableMeasure.value.toInt()) / 2
-			maxOf(comfortableGutter(), centred.dp)
+			if (sceneSheet == StageSheet.Edge) {
+				maxOf(comfortableGutter(), centred.dp)
+			} else {
+				maxOf(12.dp, centred.dp)
+			}
 		}
 		// A scene's replies are painted by `RoleplayText` instead of the
 		// Markdown renderer. The flag is a property of the conversation, so it
@@ -1871,18 +1893,15 @@ fun ChatScreen(
 			// A scene's replies are painted by `RoleplayText` instead of the
 			// Markdown renderer. The flag is a property of the conversation, so
 			// it is read once above rather than per row.
-			Box(
+			// The page is the transcript viewport. The sheet axis decides whether
+			// it fills the window, sits on a desk, or is a comic panel; the frame
+			// draws the page's ground and material from the same checked colours.
+			ScenePageFrame(
+				skin = sceneSkin,
 				modifier = Modifier
 					.weight(1f)
-					.fillMaxWidth()
-					// The page's background belongs to the transcript, not the
-					// window: the app bar above and the dialogs outside keep the
-					// workbench scheme. That split is what makes this a stage
-					// inside the tool rather than a global theme. The ground is a
-					// blend of the two colours the contrast check measures, so it
-					// cannot lower the floor.
-					.then(if (sceneSkin != null) Modifier.sceneGround(sceneSkin) else Modifier),
-				contentAlignment = Alignment.TopCenter,
+					.fillMaxWidth(),
+				fillHeight = true,
 			) {
 				if (messages.isEmpty() && sceneSkin == null) {
 					WorkbenchGrid(Modifier.fillMaxSize())
@@ -2172,6 +2191,25 @@ fun ChatScreen(
 				// The jump overlay is inside the skin too: it floats over the
 				// page, so an app-coloured button there would look pasted on.
 				if (sceneSkin != null) SceneTheme(sceneSkin) { transcript() } else transcript()
+			}
+
+			// The page foot sits at the page's edge, above the status HUD and
+			// the composer; the status stays a control-adjacent surface.
+			if (sceneSkin?.footer == StageFooter.Running) {
+				SceneTheme(sceneSkin) {
+					Box(
+						modifier = Modifier.fillMaxWidth(),
+						contentAlignment = Alignment.TopCenter,
+					) {
+						Box(
+							modifier = Modifier
+								.widthIn(max = Layout.ReadableMeasure)
+								.fillMaxWidth(),
+						) {
+							SceneFooter(title = displayTitle)
+						}
+					}
+				}
 			}
 
 			// The status surface sits between the page and the composer unless
@@ -8353,9 +8391,13 @@ private fun SceneSettingsDialog(
 	var accent by remember(initial) { mutableStateOf(base.stage?.accent.orEmpty()) }
 	var typeface by remember(initial) { mutableStateOf(base.stage?.typeface.orEmpty()) }
 	var ground by remember(initial) { mutableStateOf(base.stage?.ground.orEmpty()) }
+	var texture by remember(initial) { mutableStateOf(base.stage?.texture.orEmpty()) }
+	var sheet by remember(initial) { mutableStateOf(base.stage?.sheet.orEmpty()) }
 	var density by remember(initial) { mutableStateOf(base.stage?.density.orEmpty()) }
 	var header by remember(initial) { mutableStateOf(base.stage?.header.orEmpty()) }
+	var title by remember(initial) { mutableStateOf(base.stage?.title.orEmpty()) }
 	var panelPlacement by remember(initial) { mutableStateOf(base.stage?.panelPlacement.orEmpty()) }
+	var footer by remember(initial) { mutableStateOf(base.stage?.footer.orEmpty()) }
 	var kicker by remember(initial) { mutableStateOf(base.stage?.kicker.orEmpty()) }
 	var frontPlace by remember(initial) { mutableStateOf(base.front?.place.orEmpty()) }
 	var frontTime by remember(initial) { mutableStateOf(base.front?.time.orEmpty()) }
@@ -8380,9 +8422,13 @@ private fun SceneSettingsDialog(
 			accent = accent,
 			typeface = typeface,
 			ground = ground,
+			texture = texture,
+			sheet = sheet,
 			density = density,
 			header = header,
+			title = title,
 			panelPlacement = panelPlacement,
+			footer = footer,
 			kicker = kicker.trim(),
 			panel = panel.map { it.first.id },
 			panelValues = panel.associate { it.first.id to it.second },
@@ -8487,17 +8533,48 @@ private fun SceneSettingsDialog(
 			body = stringResource(R.string.scene_preview_sample),
 			panelEntries = panel,
 		)
-		FlowRowCompat {
+		// The palette row is the first choice, so it is labelled and each chip
+		// carries the page's three tones: a name alone asked the reader to try
+		// eleven pages to see what "synth" or "moss" was.
+		StageChoiceRow(stringResource(R.string.scene_stage_mood)) {
 			FilterChip(
 				selected = mood.isBlank(),
 				onClick = { mood = "" },
 				label = { Text(stringResource(R.string.scene_stage_default)) },
 			)
 			StageMood.entries.forEach { entry ->
-				FilterChip(
+				StageMoodChip(
+					mood = entry,
 					selected = mood == entry.id,
 					onClick = { mood = entry.id },
-					label = { Text(moodName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_texture)) {
+			FilterChip(
+				selected = texture.isBlank(),
+				onClick = { texture = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageTexture.entries.forEach { entry ->
+				FilterChip(
+					selected = texture == entry.id,
+					onClick = { texture = entry.id },
+					label = { Text(textureName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_sheet)) {
+			FilterChip(
+				selected = sheet.isBlank(),
+				onClick = { sheet = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageSheet.entries.forEach { entry ->
+				FilterChip(
+					selected = sheet == entry.id,
+					onClick = { sheet = entry.id },
+					label = { Text(sheetName(entry)) },
 				)
 			}
 		}
@@ -8603,6 +8680,20 @@ private fun SceneSettingsDialog(
 				)
 			}
 		}
+		StageChoiceRow(stringResource(R.string.scene_stage_title_style)) {
+			FilterChip(
+				selected = title.isBlank(),
+				onClick = { title = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageTitleStyle.entries.forEach { entry ->
+				FilterChip(
+					selected = title == entry.id,
+					onClick = { title = entry.id },
+					label = { Text(titleName(entry)) },
+				)
+			}
+		}
 		StageChoiceRow(stringResource(R.string.scene_stage_panel_placement)) {
 			FilterChip(
 				selected = panelPlacement.isBlank(),
@@ -8614,6 +8705,20 @@ private fun SceneSettingsDialog(
 					selected = panelPlacement == entry.id,
 					onClick = { panelPlacement = entry.id },
 					label = { Text(panelPlacementName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_footer)) {
+			FilterChip(
+				selected = footer.isBlank(),
+				onClick = { footer = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageFooter.entries.forEach { entry ->
+				FilterChip(
+					selected = footer == entry.id,
+					onClick = { footer = entry.id },
+					label = { Text(footerName(entry)) },
 				)
 			}
 		}
@@ -8768,6 +8873,13 @@ private fun moodName(mood: StageMood): String = stringResource(
 		StageMood.Night -> R.string.scene_mood_night
 		StageMood.Neon -> R.string.scene_mood_neon
 		StageMood.Ink -> R.string.scene_mood_ink
+		StageMood.Graphic -> R.string.scene_mood_graphic
+		StageMood.Synth -> R.string.scene_mood_synth
+		StageMood.Terminal -> R.string.scene_mood_terminal
+		StageMood.Ember -> R.string.scene_mood_ember
+		StageMood.Tide -> R.string.scene_mood_tide
+		StageMood.Candy -> R.string.scene_mood_candy
+		StageMood.Moss -> R.string.scene_mood_moss
 	},
 )
 
@@ -8800,6 +8912,10 @@ private fun ornamentName(ornament: StageOrnament): String = stringResource(
 		StageOrnament.Dots -> R.string.scene_ornament_dots
 		StageOrnament.Seal -> R.string.scene_ornament_seal
 		StageOrnament.Frame -> R.string.scene_ornament_frame
+		StageOrnament.Asterism -> R.string.scene_ornament_asterism
+		StageOrnament.Wave -> R.string.scene_ornament_wave
+		StageOrnament.Star -> R.string.scene_ornament_star
+		StageOrnament.Square -> R.string.scene_ornament_square
 	},
 )
 
@@ -8813,6 +8929,11 @@ private fun accentName(accent: StageAccent): String = stringResource(
 		StageAccent.Jade -> R.string.scene_accent_jade
 		StageAccent.Cyan -> R.string.scene_accent_cyan
 		StageAccent.Rose -> R.string.scene_accent_rose
+		StageAccent.Violet -> R.string.scene_accent_violet
+		StageAccent.Magenta -> R.string.scene_accent_magenta
+		StageAccent.Tangerine -> R.string.scene_accent_tangerine
+		StageAccent.Lime -> R.string.scene_accent_lime
+		StageAccent.Azure -> R.string.scene_accent_azure
 	},
 )
 
@@ -8864,6 +8985,48 @@ private fun panelPlacementName(placement: StagePanelPlacement): String = stringR
 	},
 )
 
+/** The localized name of a page texture. */
+@Composable
+private fun textureName(texture: StageTexture): String = stringResource(
+	when (texture) {
+		StageTexture.None -> R.string.scene_texture_none
+		StageTexture.Grain -> R.string.scene_texture_grain
+		StageTexture.Halftone -> R.string.scene_texture_halftone
+		StageTexture.Scanline -> R.string.scene_texture_scanline
+		StageTexture.Ruled -> R.string.scene_texture_ruled
+		StageTexture.Grid -> R.string.scene_texture_grid
+	},
+)
+
+/** The localized name of a page sheet. */
+@Composable
+private fun sheetName(sheet: StageSheet): String = stringResource(
+	when (sheet) {
+		StageSheet.Edge -> R.string.scene_sheet_edge
+		StageSheet.Page -> R.string.scene_sheet_page
+		StageSheet.Panel -> R.string.scene_sheet_panel
+	},
+)
+
+/** The localized name of a title composition. */
+@Composable
+private fun titleName(style: StageTitleStyle): String = stringResource(
+	when (style) {
+		StageTitleStyle.Quiet -> R.string.scene_title_quiet
+		StageTitleStyle.Display -> R.string.scene_title_display
+		StageTitleStyle.Stamp -> R.string.scene_title_stamp
+	},
+)
+
+/** The localized name of a page-foot choice. */
+@Composable
+private fun footerName(footer: StageFooter): String = stringResource(
+	when (footer) {
+		StageFooter.None -> R.string.scene_footer_none
+		StageFooter.Running -> R.string.scene_footer_running
+	},
+)
+
 /** A labelled row of stage chips. */
 @Composable
 private fun StageChoiceRow(label: String, content: @Composable () -> Unit) {
@@ -8874,6 +9037,44 @@ private fun StageChoiceRow(label: String, content: @Composable () -> Unit) {
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 		FlowRowCompat(content = content)
+	}
+}
+
+/**
+ * One palette chip: the mood's name plus the page's own three tones.
+ *
+ * The swatch is resolved from the engine's palette for the scheme the page
+ * would actually open in, so the chip cannot advertise colours the page does
+ * not paint. Eleven names alone made the reader open eleven pages to see what
+ * "synth" or "moss" meant; the strip answers that before the tap.
+ */
+@Composable
+private fun StageMoodChip(mood: StageMood, selected: Boolean, onClick: () -> Unit) {
+	val dark = isSystemInDarkTheme()
+	val palette = remember(mood, dark) {
+		RoleplayStage.palette(mood, StageAccent.Auto, dark)
+	}
+	FilterChip(
+		selected = selected,
+		onClick = onClick,
+		leadingIcon = { StageMoodSwatch(palette) },
+		label = { Text(moodName(mood)) },
+	)
+}
+
+/** Three vertical bands: page background, second tone and accent. */
+@Composable
+private fun StageMoodSwatch(palette: StagePalette) {
+	val shape = RoundedCornerShape(3.dp)
+	Row(
+		modifier = Modifier
+			.size(width = 18.dp, height = 14.dp)
+			.clip(shape)
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+	) {
+		Box(Modifier.weight(1f).fillMaxHeight().background(Color(palette.background)))
+		Box(Modifier.weight(1f).fillMaxHeight().background(Color(palette.surface)))
+		Box(Modifier.weight(1f).fillMaxHeight().background(Color(palette.accent)))
 	}
 }
 
@@ -9706,4 +9907,3 @@ private fun VideoDialog(
 		},
 	)
 }
-

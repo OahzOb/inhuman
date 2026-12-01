@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,10 +75,14 @@ import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimitError
 import com.inhuman.core.engine.roleplay.RoleplayState
+import com.inhuman.core.engine.roleplay.StageFooter
+import com.inhuman.ui.chat.SceneFooter
 import com.inhuman.ui.chat.SceneHeader
+import com.inhuman.ui.chat.ScenePageFrame
 import com.inhuman.ui.chat.SceneStateHud
 import com.inhuman.ui.chat.SceneTheme
 import com.inhuman.ui.chat.rememberSceneSkin
+import com.inhuman.ui.chat.scenePageBackground
 import kotlinx.coroutines.launch
 
 /**
@@ -277,22 +285,30 @@ private fun PickerHeader(
 			modifier = Modifier.weight(1f),
 		)
 		if (layout != null) {
-			val toStack = layout == ScenePickerLayout.Wall
-			IconButton(
-				onClick = {
-					onLayout(if (toStack) ScenePickerLayout.Stack else ScenePickerLayout.Wall)
-				},
-				enabled = !busy,
-			) {
-				Icon(
-					imageVector = if (toStack) {
-						Icons.Filled.ViewCarousel
-					} else {
-						Icons.Filled.GridView
-					},
-					contentDescription = stringResource(
-						if (toStack) R.string.scene_picker_switch_stack else R.string.scene_picker_switch_wall,
-					),
+			// Three presentations, three explicit controls. A single cycling
+			// button was fine for two; with a shelf it would hide one of the
+			// three behind an extra tap and an unstated order.
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				LayoutButton(
+					selected = layout == ScenePickerLayout.Wall,
+					icon = Icons.Filled.GridView,
+					label = stringResource(R.string.scene_picker_switch_wall),
+					enabled = !busy,
+					onClick = { onLayout(ScenePickerLayout.Wall) },
+				)
+				LayoutButton(
+					selected = layout == ScenePickerLayout.Stack,
+					icon = Icons.Filled.ViewCarousel,
+					label = stringResource(R.string.scene_picker_switch_stack),
+					enabled = !busy,
+					onClick = { onLayout(ScenePickerLayout.Stack) },
+				)
+				LayoutButton(
+					selected = layout == ScenePickerLayout.Shelf,
+					icon = Icons.Outlined.AutoStories,
+					label = stringResource(R.string.scene_picker_switch_shelf),
+					enabled = !busy,
+					onClick = { onLayout(ScenePickerLayout.Shelf) },
 				)
 			}
 		}
@@ -302,6 +318,28 @@ private fun PickerHeader(
 				contentDescription = stringResource(R.string.chat_close),
 			)
 		}
+	}
+}
+
+/** One of the three presentation choices: explicit, selected, and named for TalkBack. */
+@Composable
+private fun LayoutButton(
+	selected: Boolean,
+	icon: ImageVector,
+	label: String,
+	enabled: Boolean,
+	onClick: () -> Unit,
+) {
+	IconButton(onClick = onClick, enabled = enabled) {
+		Icon(
+			imageVector = icon,
+			contentDescription = label,
+			tint = if (selected) {
+				MaterialTheme.colorScheme.primary
+			} else {
+				MaterialTheme.colorScheme.onSurfaceVariant
+			},
+		)
 	}
 }
 
@@ -334,6 +372,13 @@ private fun SceneListPane(
 			onSelect = onSelect,
 			onOpenImporter = onOpenImporter,
 			onStackPage = onStackPage,
+			modifier = modifier,
+		)
+
+		ScenePickerLayout.Shelf -> SceneCardShelf(
+			state = state,
+			onSelect = onSelect,
+			onOpenImporter = onOpenImporter,
 			modifier = modifier,
 		)
 	}
@@ -469,6 +514,191 @@ private fun SceneCardWall(
 			}
 		}
 	}
+}
+
+/**
+ * The shelf: one row of covers per source, with a shelf line under each row.
+ *
+ * It is the same list and the same selection as the wall and the stack. The
+ * difference is what it shows: a cover is made from the character's own scene
+ * palette, typeface and ornament, so a shelf of scenes reads as a shelf of
+ * worlds rather than a list of names. A broken story stays on the shelf with an
+ * error border; absence would make a file the user wrote a mystery.
+ */
+@Composable
+private fun SceneCardShelf(
+	state: ScenePickerState,
+	onSelect: (String) -> Unit,
+	onOpenImporter: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	if (state.loading) {
+		Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+			PickerLoading()
+		}
+		return
+	}
+	LazyColumn(
+		modifier = modifier,
+		contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+		verticalArrangement = Arrangement.spacedBy(18.dp),
+	) {
+		item { PickerLead(onOpenImporter) }
+		item { PickerFeedback(state) }
+		if (state.cards.isEmpty()) {
+			item { PickerEmpty() }
+			return@LazyColumn
+		}
+		if (state.assistantCards.isNotEmpty()) {
+			item {
+				WallSectionHeading(
+					text = stringResource(R.string.scene_picker_characters, state.assistantCards.size),
+				)
+			}
+			item(key = "shelf:assistants") {
+				ShelfRow(
+					cards = state.assistantCards,
+					selectedKey = state.selectedKey,
+					onSelect = onSelect,
+				)
+			}
+		}
+		if (state.storyCards.isNotEmpty()) {
+			item {
+				WallSectionHeading(
+					text = stringResource(R.string.scene_picker_stories, state.storyCards.size),
+				)
+			}
+			item(key = "shelf:stories") {
+				ShelfRow(
+					cards = state.storyCards,
+					selectedKey = state.selectedKey,
+					onSelect = onSelect,
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun ShelfRow(
+	cards: List<SceneCard>,
+	selectedKey: String?,
+	onSelect: (String) -> Unit,
+) {
+	Column {
+		LazyRow(
+			horizontalArrangement = Arrangement.spacedBy(12.dp),
+			contentPadding = PaddingValues(vertical = 2.dp),
+		) {
+			items(cards, key = { it.key }) { card ->
+				SceneCoverBook(
+					card = card,
+					selected = card.key == selectedKey,
+					onClick = { onSelect(card.key) },
+				)
+			}
+		}
+		Spacer(Modifier.height(8.dp))
+		Hairline()
+	}
+}
+
+/**
+ * One book on the shelf: the scene's palette as a cover, its first letter as a
+ * monogram, its name at the foot and its source at the head.
+ */
+@Composable
+private fun SceneCoverBook(card: SceneCard, selected: Boolean, onClick: () -> Unit) {
+	val skin = rememberSceneSkin(card.stage)
+	val name = card.name.ifBlank { stringResource(R.string.home_unnamed) }
+	val cover: @Composable () -> Unit = {
+		val shape = RoundedCornerShape(6.dp)
+		Box(
+			modifier = Modifier
+				.width(132.dp)
+				.height(196.dp)
+				.clip(shape)
+				.then(
+					if (skin != null) {
+						Modifier.scenePageBackground(skin)
+					} else {
+						Modifier.background(MaterialTheme.colorScheme.surface)
+					},
+				)
+				.border(
+					width = if (selected) 2.dp else 1.dp,
+					color = when {
+						card.problem -> MaterialTheme.colorScheme.error
+						selected -> MaterialTheme.colorScheme.primary
+						else -> MaterialTheme.colorScheme.outlineVariant
+					},
+					shape = shape,
+				)
+				.clickable(onClick = onClick)
+				.padding(12.dp),
+		) {
+			Column(modifier = Modifier.fillMaxSize()) {
+				Text(
+					text = sceneCardSourceLabel(card),
+					style = MaterialTheme.typography.labelSmall,
+					color = if (card.problem) {
+						MaterialTheme.colorScheme.error
+					} else {
+						MaterialTheme.colorScheme.onSurfaceVariant
+					},
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+				)
+				Spacer(Modifier.weight(1f))
+				Text(
+					text = if (card.problem) "!" else monogramOf(name),
+					style = MaterialTheme.typography.displayMedium,
+					color = if (card.problem) {
+						MaterialTheme.colorScheme.error
+					} else {
+						MaterialTheme.colorScheme.primary
+					},
+					maxLines = 1,
+					overflow = TextOverflow.Clip,
+				)
+				Spacer(Modifier.weight(1f))
+				Box(
+					modifier = Modifier
+						.width(18.dp)
+						.height(2.dp)
+						.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+				)
+				Spacer(Modifier.height(6.dp))
+				Text(
+					text = name,
+					style = MaterialTheme.typography.titleSmall,
+					color = MaterialTheme.colorScheme.onSurface,
+					maxLines = 2,
+					overflow = TextOverflow.Ellipsis,
+				)
+			}
+		}
+	}
+	if (skin != null) SceneTheme(skin) { cover() } else cover()
+}
+
+/**
+ * A first letter or two for a cover.
+ *
+ * A Latin name with words gets its initials (up to two); a CJK name gets its
+ * first meaningful character. Punctuation-only names fall back to the first
+ * character rather than an empty cover.
+ */
+private fun monogramOf(name: String): String {
+	val trimmed = name.trim()
+	if (trimmed.isEmpty()) return "?"
+	val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+	if (words.size >= 2 && words.take(2).all { word -> word.any { it.code in 32..127 } }) {
+		val initials = words.take(2).mapNotNull { word -> word.firstOrNull { it.isLetterOrDigit() } }
+		if (initials.isNotEmpty()) return initials.joinToString("").uppercase()
+	}
+	return trimmed.firstOrNull { it.isLetterOrDigit() }?.toString() ?: trimmed.first().toString()
 }
 
 /**
@@ -1140,48 +1370,61 @@ private fun ScenePagePreview(
 	val premise = sceneText.premise
 	val state = (card as? SceneCard.Story)?.story?.scene?.state
 	val page: @Composable () -> Unit = {
-		Column(
+		Box(
 			modifier = Modifier
 				.fillMaxWidth()
 				.clip(RoundedCornerShape(10.dp))
-				.background(MaterialTheme.colorScheme.background)
-				.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
-				.padding(horizontal = 16.dp, vertical = 14.dp),
-			verticalArrangement = Arrangement.spacedBy(6.dp),
+				.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
 		) {
-			if (skin != null) {
-				SceneHeader(name = name, premise = premise, skin = skin)
-			} else {
-				Text(
-					text = name,
-					style = MaterialTheme.typography.headlineSmall,
-					color = MaterialTheme.colorScheme.onSurface,
-				)
-				if (premise.isNotBlank()) {
-					Text(
-						text = premise,
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
+			ScenePageFrame(
+				skin = skin,
+				modifier = Modifier.fillMaxWidth(),
+				fillHeight = false,
+			) {
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(horizontal = 16.dp, vertical = 14.dp),
+					verticalArrangement = Arrangement.spacedBy(6.dp),
+				) {
+					if (skin != null) {
+						SceneHeader(name = name, premise = premise, skin = skin)
+					} else {
+						Text(
+							text = name,
+							style = MaterialTheme.typography.headlineSmall,
+							color = MaterialTheme.colorScheme.onSurface,
+						)
+						if (premise.isNotBlank()) {
+							Text(
+								text = premise,
+								style = MaterialTheme.typography.bodyMedium,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+							)
+						}
+						Hairline()
+					}
+					if (state != null) {
+						val hud = remember(state) { RoleplayState.hud(state) }
+						if (!hud.isEmpty) SceneStateHud(state = state)
+					}
+					if (greeting.isNotBlank()) {
+						Text(
+							text = greeting,
+							style = MaterialTheme.typography.bodyLarge,
+							color = MaterialTheme.colorScheme.onSurface,
+						)
+					} else {
+						Text(
+							text = stringResource(R.string.scene_picker_no_greeting),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					if (skin?.footer == StageFooter.Running) {
+						SceneFooter(title = name)
+					}
 				}
-				Hairline()
-			}
-			if (state != null) {
-				val hud = remember(state) { RoleplayState.hud(state) }
-				if (!hud.isEmpty) SceneStateHud(state = state)
-			}
-			if (greeting.isNotBlank()) {
-				Text(
-					text = greeting,
-					style = MaterialTheme.typography.bodyLarge,
-					color = MaterialTheme.colorScheme.onSurface,
-				)
-			} else {
-				Text(
-					text = stringResource(R.string.scene_picker_no_greeting),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
 			}
 		}
 	}

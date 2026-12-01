@@ -1,8 +1,8 @@
 package com.inhuman.ui.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +40,7 @@ import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneState
+import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
@@ -239,47 +240,54 @@ private fun ScenePagePreview(
 	val hudAtHeader = StagePanelPlacement.from(skin?.stage?.panelPlacement ?: "") ==
 		StagePanelPlacement.Header
 	val page: @Composable () -> Unit = {
-		Column(
+		Box(
 			modifier = Modifier
 				.fillMaxWidth()
 				.clip(RoundedCornerShape(8.dp))
-				.then(
-					if (skin != null) {
-						Modifier.sceneGround(skin)
-					} else {
-						Modifier.background(MaterialTheme.colorScheme.background)
-					},
-				)
-				.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-				.padding(horizontal = 16.dp, vertical = 14.dp),
-			verticalArrangement = Arrangement.spacedBy(6.dp),
+				.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
 		) {
-			// The same header the conversation paints, so a proposed scene cannot
-			// advertise a header composition or kicker it would not draw.
-			SceneHeader(
-				name = title,
-				premise = premise,
+			ScenePageFrame(
 				skin = skin,
-				style = StageHeaderStyle.from(skin?.stage?.header ?: ""),
-			)
-			if (front != null) {
-				SceneFrontMatter(
-					front = front,
-					ornament = StageOrnament.from(skin?.stage?.ornament ?: ""),
-				)
-			}
-			if (hudAtHeader && state != null && !hud.isEmpty) {
-				SceneStateHud(state = state)
-			}
-			if (greeting.isNotBlank()) {
-				// The same painter the conversation uses, so the preview cannot
-				// promise a layout the created scene would not draw.
-				RoleplayText(text = greeting, isStreaming = false, stage = skin?.stage)
-			}
-			if (!hudAtHeader && state != null && !hud.isEmpty) {
-				// The same HUD the conversation page paints, so a proposed scene
-				// cannot advertise pins the created one would not show.
-				SceneStateHud(state = state)
+				modifier = Modifier.fillMaxWidth(),
+				fillHeight = false,
+			) {
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(horizontal = 16.dp, vertical = 14.dp),
+					verticalArrangement = Arrangement.spacedBy(6.dp),
+				) {
+					// The same header the conversation paints, so a proposed scene
+					// cannot advertise a header composition or kicker it would not draw.
+					SceneHeader(
+						name = title,
+						premise = premise,
+						skin = skin,
+						style = StageHeaderStyle.from(skin?.stage?.header ?: ""),
+					)
+					if (front != null) {
+						SceneFrontMatter(
+							front = front,
+							ornament = StageOrnament.from(skin?.stage?.ornament ?: ""),
+						)
+					}
+					if (hudAtHeader && state != null && !hud.isEmpty) {
+						SceneStateHud(state = state)
+					}
+					if (greeting.isNotBlank()) {
+						// The same painter the conversation uses, so the preview cannot
+						// promise a layout the created scene would not draw.
+						RoleplayText(text = greeting, isStreaming = false, stage = skin?.stage)
+					}
+					if (!hudAtHeader && state != null && !hud.isEmpty) {
+						// The same HUD the conversation page paints, so a proposed scene
+						// cannot advertise pins the created one would not show.
+						SceneStateHud(state = state)
+					}
+					if (skin?.footer == StageFooter.Running) {
+						SceneFooter(title = title)
+					}
+				}
 			}
 		}
 	}

@@ -123,10 +123,15 @@ The engine's events are rendered and persisted here:
 Before every call the engine asks the host. `gateEngineCall` runs, in order:
 
 1. Parse the arguments; a parse failure is a refused result, not an exception.
-   `tool.normalize` unwraps provider envelopes — SSH's `{"arguments":"..."}`
-   string and the `hostname` alias — so the gate, the consent dialogue and the
-   tool all read the same object. That hook replaced `SshExecTool`'s duplicate
-   normaliser and the legacy loop's separate call.
+   `ToolCallArguments.parse` reads the text (one whole-document-as-a-string is
+   decoded), and `tool.normalize` unwraps provider envelopes — by default the
+   `{"arguments":"..."}` string for **every** tool, plus SSH's `hostname` alias
+   — so the gate, the consent dialogue and the tool all read the same object.
+   That hook replaced `SshExecTool`'s duplicate normaliser and the legacy loop's
+   separate call. An envelope that still does not decode after normalising is
+   refused here as an envelope (`envelopeProblem`), because "missing required
+   argument 'path'" describes a field the call did send — `docs/07-gotchas.md`
+   A48.
 2. For a remote tool: the tool's required fields are checked **before** the
    dialogue (`SshArguments.missingRequired`). The consent dialogue is the
    strongest warning in the app and must not describe a call that cannot happen;
@@ -687,24 +692,36 @@ into a page.
 
 The stage is display configuration: `RoleplayPrompt.renderScene` never renders
 it, so changing a page cannot change a request or a cache prefix.
-`SceneSettingsDialog` edits the page's vocabulary (mood, layout, ornament,
-accent, typeface, ground, density), the front matter (place, time, epigraph,
+`SceneSettingsDialog` edits the page's vocabulary (mood, texture, sheet, title,
+layout, ornament, accent, typeface, ground, density, header, footer, status
+placement), the front matter (place, time, epigraph,
 attribution), the kicker, the status strip's four values and
 the window mode; every row has a default, so a scene with no stage keeps none, and
 fields the dialog does not edit are carried over, so saving the story text cannot
-delete a page designed elsewhere. The appearance section renders a live
+delete a page designed elsewhere. The palette row is labelled and every chip
+carries a three-band swatch (background, surface, accent) resolved for the
+active scheme, so the eleven page materials are visible before a tap. The
+appearance section renders a live
 `ScenePreviewCard` through the same `SceneTheme` / `RoleplayText` painter the
 conversation uses, so a chip change is visible before saving and the preview
 cannot promise a page the scene would not draw. Colours are contrast-checked in the engine
 (`RoleplayStage.validate`), and an unknown stored value falls back to the default
 page instead of failing the scene. The serif face is a bundled Noto Serif SC
-subset. Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and
+subset. The page itself is drawn by `ScenePageFrame`: `texture` is a Canvas
+pattern built only from `background`/`surface` (the two colours the contrast
+check measures), `sheet` chooses edge-to-edge, a sheet on the surface, or a
+comic panel, and `title`/`footer` change only the opening block and the running
+foot. The scene picker's shelf is the third presentation of the same card list,
+drawing each card as a cover from its own stage; the home Scenes row shows the
+first four scenes' palettes as spines from `conversation.sceneJson` (no file
+scan). Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and
 dark; the 2026-12-01 `ground`/`density` axes and the live preview were verified
 on 393x851 (1080x2340 @440), the same phone at 1.5x font, and 1280x800, light
 and dark; the front matter, the `plate` header and the header-placed status
 surface were verified on 393x851 (dark); the offscreen render is pinned by
 `ScenePageRenderHostTest` (light and dark pages from a live activity, capped at
-1600px);
+1600px); the v1.2 texture/sheet/title/footer and the shelf were verified on the
+same phone in both schemes, at 1.5x font, and on 1280x800;
 `RoleplayStageTest` / `SceneSkinTest` pin the vocabulary, the contrast
 floor and the light/dark selection.
 
@@ -1648,12 +1665,15 @@ trailing **New** opens the new-scene card wall (`NewSceneGallery` in
 `SceneGallery.kt`) in one tap, and tapping the row filters the conversation list
 to scenes (the row states the count and the filter can be cleared inline). Scene
 rows carry a scene badge. The picker is **cards → detail → start**, and the card
-list has two presentations switched from a header icon: the **wall** of tiles
-described below, and a **card stack** — one large card at a time, swiped
+list has three presentations switched from three header icons: the **wall** of
+tiles, a **card stack** — one large card at a time, swiped
 left/right with a `HorizontalPager` and tapped for the detail, with two still
 hairline cards behind it as the stack's depth and a `3 / 5 · source` counter
-plus previous/next arrows below. The big card adds the story's premise and the
-character's greeting so a character can be read before the detail opens. Both
+plus previous/next arrows below — and a **shelf**, where each card is a cover
+painted from its own stage (palette, texture, typeface and a first-character
+monogram) in two rows with a shelf line. The big card adds the story's premise
+and the character's greeting so a character can be read before the detail opens;
+a cover with no stage is neutral rather than inventing a palette. All three
 share the same list, selection, loading/empty states and import door; the choice
 is remembered for the session in the view model (`ScenePickerLayout`), and the
 stack position lives in `ScenePickerState.stackIndex` so returning from a detail

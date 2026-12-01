@@ -28,6 +28,7 @@ import com.inhuman.core.ai.RemoteModel
 import com.inhuman.core.ai.Role
 import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.ai.Tool
+import com.inhuman.core.ai.ToolCallArguments
 import com.inhuman.core.ai.ToolSpec
 import com.inhuman.core.ai.policy.PolicySet
 import com.inhuman.core.ai.policy.PolicySource
@@ -6740,7 +6741,7 @@ class ChatViewModel(
 	): EngineDecision {
 		val id = messageId ?: return EngineDecision.Deny("engine turn has no message", stopTurn = true)
 		val raw = try {
-			Json.parseToJsonElement(call.argumentsJson.ifBlank { "{}" }).jsonObject
+			ToolCallArguments.parse(call.argumentsJson)
 		} catch (e: Exception) {
 			return EngineDecision.Deny("invalid tool arguments: ${e.message}", stopTurn = false)
 		}
@@ -6751,6 +6752,15 @@ class ChatViewModel(
 				stopTurn = false,
 			)
 		}
+		// A wrapped call is named as such. The engine refuses it too; this gate
+		// runs first, so without the same check the refusal the model reads would
+		// depend on which layer answered -- and the message here is the one that
+		// travels into the transcript (docs/07-gotchas.md A48).
+		ToolCallArguments.envelopeProblem(parsed)?.let { problem ->
+			Diag.w("tool", "wrapped arguments name=${tool.name}")
+			return EngineDecision.Deny("invalid tool arguments: $problem", stopTurn = false)
+		}
+		if (parsed != raw) Diag.i("tool", "arguments normalised name=${tool.name}")
 
 		val remote = ToolCatalog.all.firstOrNull { it.name == tool.name }?.remote == true
 		val download = ToolCatalog.all.firstOrNull { it.name == tool.name }?.gatedByDownload == true

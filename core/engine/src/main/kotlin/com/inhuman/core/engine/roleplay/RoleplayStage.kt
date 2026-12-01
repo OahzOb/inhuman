@@ -63,12 +63,32 @@ data class SceneStage(
      * readability risk.
      */
     val ground: String = "",
+    /**
+     * One of [StageTexture] ids; empty means the default.
+     *
+     * A pattern drawn from the same two contrast-checked page colours that
+     * [ground] blends, so it cannot lower the text floor. A material (paper,
+     * halftone, scanline) rather than a free-form image.
+     */
+    val texture: String = "",
+    /**
+     * One of [StageSheet] ids; empty means the default.
+     *
+     * Whether the page fills the window or sits on it as a sheet or a comic
+     * panel. It only moves the page's edge; the text still sits on
+     * `background`/`surface`.
+     */
+    val sheet: String = "",
     /** One of [StageDensity] ids; empty means the default. */
     val density: String = "",
     /** One of [StageHeaderStyle] ids; empty means the default. */
     val header: String = "",
+    /** One of [StageTitleStyle] ids; empty means the default. */
+    val title: String = "",
     /** One of [StagePanelPlacement] ids; empty means the default. */
     val panelPlacement: String = "",
+    /** One of [StageFooter] ids; empty means the default. */
+    val footer: String = "",
     /** The small line above the title, e.g. "第三场 · 内景 · 旧宅门廊 · 黄昏". */
     val kicker: String = "",
     /** One or more [StagePanelField] ids, in display order. */
@@ -89,7 +109,16 @@ data class SceneStage(
     val immersive: Boolean = false,
 )
 
-/** What the page is for: one palette pair, named by a mood. */
+/**
+ * What the page is for: one palette pair, named by a mood.
+ *
+ * The set deliberately spans two kinds of page. [Paper], [Night], [Neon] and
+ * [Ink] are low-chroma materials -- warm paper, lamplight, a dark room, rice
+ * paper -- and they are the literary end. The later entries are saturated
+ * genre palettes (comic, synthwave, terminal, desert, ocean, candy, forest), so
+ * a scene does not have to look like a novel. A mood is a *material*, not a
+ * genre test: any story may pick any page.
+ */
 enum class StageMood(
     val id: String,
     /** One line of guidance for the author, published in `rp_format`. */
@@ -127,6 +156,62 @@ enum class StageMood(
         "wuxia, historical settings, confrontations; rice paper and a red seal",
         StagePalette(0xFFF6F1E6.toInt(), 0xFFECE4D3.toInt(), 0xFF1D1914.toInt(), 0xFF5E5446.toInt(), 0xFFA63B2C.toInt()),
         StagePalette(0xFF12100D.toInt(), 0xFF1C1814.toInt(), 0xFFEFE6D6.toInt(), 0xFFB0A28C.toInt(), 0xFFD97A63.toInt()),
+    ),
+
+    /** Hard black, white and one signal red; comics, thrillers, action. */
+    Graphic(
+        "graphic",
+        "comic pages, thrillers, action; hard black, white and signal red",
+        StagePalette(0xFFF7F7F5.toInt(), 0xFFE9E9E6.toInt(), 0xFF0C0C0C.toInt(), 0xFF55555A.toInt(), 0xFFD7261E.toInt()),
+        StagePalette(0xFF0A0A0B.toInt(), 0xFF161618.toInt(), 0xFFF7F7F4.toInt(), 0xFFA6A6AC.toInt(), 0xFFFF4438.toInt()),
+    ),
+
+    /** Deep violet with hot magenta; synthwave, cyber-city, neon romance. */
+    Synth(
+        "synth",
+        "synthwave, cyber-city, neon romance; deep violet and hot magenta",
+        StagePalette(0xFFF0E3FB.toInt(), 0xFFE4D2F5.toInt(), 0xFF241333.toInt(), 0xFF6B5580.toInt(), 0xFFB01E7A.toInt()),
+        StagePalette(0xFF100819.toInt(), 0xFF1C0F2B.toInt(), 0xFFF7ECFF.toInt(), 0xFFB49BCB.toInt(), 0xFFFF5FC8.toInt()),
+    ),
+
+    /** Near-black and phosphor green; hacking, tactical, science-fiction console. */
+    Terminal(
+        "terminal",
+        "hacking, tactical, science-fiction console; near-black and phosphor green",
+        StagePalette(0xFFE5EFDF.toInt(), 0xFFD7E5D0.toInt(), 0xFF0D1A10.toInt(), 0xFF4B5E4F.toInt(), 0xFF137A3C.toInt()),
+        StagePalette(0xFF050A06.toInt(), 0xFF0B130D.toInt(), 0xFFD9F7DF.toInt(), 0xFF83A78C.toInt(), 0xFF4BE38A.toInt()),
+    ),
+
+    /** Sand, burnt orange and ash; desert, road trip, post-apocalypse. */
+    Ember(
+        "ember",
+        "desert, road trip, post-apocalypse; sand, burnt orange and ash",
+        StagePalette(0xFFFFE6C8.toInt(), 0xFFFFD7AE.toInt(), 0xFF2A1508.toInt(), 0xFF7C4A2A.toInt(), 0xFFC2410C.toInt()),
+        StagePalette(0xFF190C06.toInt(), 0xFF29150B.toInt(), 0xFFFFEADB.toInt(), 0xFFC99B7E.toInt(), 0xFFFF8A3D.toInt()),
+    ),
+
+    /** Ice blue and deep navy; ocean, space, calm science fiction. */
+    Tide(
+        "tide",
+        "ocean, space, calm science fiction; ice blue and deep navy",
+        StagePalette(0xFFE1EFF9.toInt(), 0xFFCDE5F2.toInt(), 0xFF0A2333.toInt(), 0xFF46697D.toInt(), 0xFF0B6E99.toInt()),
+        StagePalette(0xFF05121B.toInt(), 0xFF0B1F2C.toInt(), 0xFFE6F4FB.toInt(), 0xFF8FB0C2.toInt(), 0xFF45C6F0.toInt()),
+    ),
+
+    /** Blush pink and candy magenta; romance, comedy, school, cute stories. */
+    Candy(
+        "candy",
+        "romance, comedy, school, cute stories; blush pink and candy magenta",
+        StagePalette(0xFFFFE5F0.toInt(), 0xFFFFD3E6.toInt(), 0xFF3A1426.toInt(), 0xFF8A4E66.toInt(), 0xFFD81B7A.toInt()),
+        StagePalette(0xFF1A0A12.toInt(), 0xFF2A1120.toInt(), 0xFFFFE6F2.toInt(), 0xFFC98FAD.toInt(), 0xFFFF6EC0.toInt()),
+    ),
+
+    /** Sage paper and deep green; fantasy, forest, adventure. */
+    Moss(
+        "moss",
+        "fantasy, forest, adventure; sage paper and deep green",
+        StagePalette(0xFFEAF0D5.toInt(), 0xFFDEE7C1.toInt(), 0xFF1B2410.toInt(), 0xFF55663F.toInt(), 0xFF4C7A1F.toInt()),
+        StagePalette(0xFF0A1207.toInt(), 0xFF14200E.toInt(), 0xFFEAF2DC.toInt(), 0xFF9CB18A.toInt(), 0xFFA8D45A.toInt()),
     ),
     ;
 
@@ -185,6 +270,18 @@ enum class StageOrnament(val id: String) {
     Dots("dots"),
     Seal("seal"),
     Frame("frame"),
+
+    /** A reference mark: a break that is a printed sign rather than a line. */
+    Asterism("asterism"),
+
+    /** A wave line: a softer break, like a tide or a hand-drawn rule. */
+    Wave("wave"),
+
+    /** A single star: a chapter mark with an accent. */
+    Star("star"),
+
+    /** A hollow square: a quiet, graphic break. */
+    Square("square"),
     ;
 
     companion object {
@@ -202,7 +299,10 @@ enum class StageOrnament(val id: String) {
  *
  * [Auto] follows the mood. The explicit values are curated pairs -- one for the
  * light scheme, one for the dark one -- because the same hue cannot pass
- * contrast against both a paper background and a near-black one.
+ * contrast against both a paper background and a near-black one. The hues span
+ * the wheel on purpose: the mood palettes carry the page's material, the accent
+ * carries its signal, and a warm mood with a violet or lime signal is a
+ * different page rather than a recolour.
  */
 enum class StageAccent(val id: String, val light: Int?, val dark: Int?) {
     Auto("auto", null, null),
@@ -211,6 +311,11 @@ enum class StageAccent(val id: String, val light: Int?, val dark: Int?) {
     Jade("jade", 0xFF1F6B56.toInt(), 0xFF63C7AA.toInt()),
     Cyan("cyan", 0xFF0B6E66.toInt(), 0xFF56E8D5.toInt()),
     Rose("rose", 0xFF8E3B5A.toInt(), 0xFFE08CAB.toInt()),
+    Violet("violet", 0xFF6B3FB8.toInt(), 0xFFB79AFF.toInt()),
+    Magenta("magenta", 0xFFB01E73.toInt(), 0xFFFF6EC7.toInt()),
+    Tangerine("tangerine", 0xFFB94A0C.toInt(), 0xFFFF9550.toInt()),
+    Lime("lime", 0xFF4F7A0E.toInt(), 0xFFB6E85C.toInt()),
+    Azure("azure", 0xFF1F5E9E.toInt(), 0xFF7CC4FF.toInt()),
     ;
 
     companion object {
@@ -276,6 +381,72 @@ enum class StageGround(val id: String, val bestFor: String) {
 }
 
 /**
+ * The page's material: a pattern drawn from the palette's two page colours.
+ *
+ * A texture is not an image, a colour or an alpha overlay. It draws `surface`
+ * (or a blend of `surface` and `background`) over `background`; both are
+ * contrast-checked against the text, so the pattern cannot lower the floor. The
+ * author only picks a named material, exactly as with [StageGround].
+ */
+enum class StageTexture(val id: String, val bestFor: String) {
+    /** A flat page; the material comes from colour alone. */
+    None("none", "a flat page; the material comes only from colour"),
+
+    /** Paper fibre, cloth or film grain: a physical page. */
+    Grain("grain", "paper fibre, cloth or film grain; a physical page"),
+
+    /** A printed dot screen: comics, posters, a loud page. */
+    Halftone("halftone", "a printed dot screen; comics, posters, a loud page"),
+
+    /** Thin horizontal lines: a terminal, a monitor, a recording. */
+    Scanline("scanline", "thin horizontal lines; a terminal, a monitor, a recording"),
+
+    /** Faint ruled lines: a journal, a school page, a letter. */
+    Ruled("ruled", "faint ruled lines; a journal, a school page, a letter"),
+
+    /** A technical grid: a map, a deck, a synth page. */
+    Grid("grid", "a technical grid; a map, a deck, a synth page"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageTexture? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageTexture = fromOrNull(raw) ?: None
+    }
+}
+
+/**
+ * Whether the page fills the window or sits on it as an object.
+ *
+ * It moves the page's edge only: the text still sits on `background` and
+ * `surface`, both already measured. [Page] and [Panel] are drawn by the app,
+ * never supplied by the author as a size or a border width.
+ */
+enum class StageSheet(val id: String, val bestFor: String) {
+    /** The page fills the window; the default. */
+    Edge("edge", "the page fills the window; the default"),
+
+    /** A sheet on the desk: margins, a hairline and a soft edge. */
+    Page("page", "a sheet on the desk; margins, a hairline and a soft edge"),
+
+    /** A comic panel: square corners and an accent border. */
+    Panel("panel", "a comic panel; square corners and an accent border"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageSheet? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageSheet = fromOrNull(raw) ?: Edge
+    }
+}
+
+/**
  * The page's reading rhythm.
  *
  * Only the gaps between blocks and between messages change; the type scale is
@@ -332,6 +503,34 @@ enum class StageHeaderStyle(val id: String, val bestFor: String) {
 }
 
 /**
+ * How the title is set: the page's first line, not its body.
+ *
+ * The type scale is the app's. These are named compositions of the same
+ * headline roles; a scene chooses one and the app guarantees it fits the
+ * reading column, the window matrix and the user's font scale.
+ */
+enum class StageTitleStyle(val id: String, val bestFor: String) {
+    /** The title at reading size; the page stays quiet. */
+    Quiet("quiet", "the title at reading size; the page stays quiet"),
+
+    /** A large opening title; a cover page. */
+    Display("display", "a large opening title; a cover page"),
+
+    /** A small stamped title; a dossier or a terminal label. */
+    Stamp("stamp", "a small stamped title; a dossier or a terminal label"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageTitleStyle? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageTitleStyle = fromOrNull(raw) ?: Quiet
+    }
+}
+
+/**
  * Where the status surface sits: above the composer (the default) or under the
  * page header.
  *
@@ -353,6 +552,32 @@ enum class StagePanelPlacement(val id: String, val bestFor: String) {
         }
 
         fun from(raw: String?): StagePanelPlacement = fromOrNull(raw) ?: Footer
+    }
+}
+
+/**
+ * What sits at the page's foot.
+ *
+ * A running foot is the scene title, app data, in the muted metadata voice; it
+ * is deliberately not a page number, because a conversation is not paginated and
+ * a number would be a lie. The content is decided by the app; the author only
+ * chooses whether the page has one.
+ */
+enum class StageFooter(val id: String, val bestFor: String) {
+    /** No page foot. */
+    None("none", "no page foot"),
+
+    /** A running foot with the scene title; a printed page. */
+    Running("running", "a running foot with the scene title; a printed page"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageFooter? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageFooter = fromOrNull(raw) ?: None
     }
 }
 
@@ -422,8 +647,10 @@ object RoleplayStage {
         return stage.mood.isNotBlank() || stage.presentation.isNotBlank() ||
             stage.ornament.isNotBlank() || stage.accent.isNotBlank() ||
             stage.typeface.isNotBlank() || stage.ground.isNotBlank() ||
+            stage.texture.isNotBlank() || stage.sheet.isNotBlank() ||
             stage.density.isNotBlank() || stage.header.isNotBlank() ||
-            stage.panelPlacement.isNotBlank() || stage.kicker.isNotBlank() ||
+            stage.title.isNotBlank() || stage.panelPlacement.isNotBlank() ||
+            stage.footer.isNotBlank() || stage.kicker.isNotBlank() ||
             stage.panel.any { it.isNotBlank() } ||
             stage.panelValues.values.any { it.isNotBlank() } || stage.immersive
     }
@@ -459,9 +686,13 @@ object RoleplayStage {
             accent = StageAccent.from(raw.accent).id,
             typeface = StageTypeface.from(raw.typeface).id,
             ground = StageGround.from(raw.ground).id,
+            texture = StageTexture.from(raw.texture).id,
+            sheet = StageSheet.from(raw.sheet).id,
             density = StageDensity.from(raw.density).id,
             header = StageHeaderStyle.from(raw.header).id,
+            title = StageTitleStyle.from(raw.title).id,
             panelPlacement = StagePanelPlacement.from(raw.panelPlacement).id,
+            footer = StageFooter.from(raw.footer).id,
             kicker = raw.kicker.trim(),
             panel = knownPanel,
             panelValues = knownValues.filterKeys { it in knownPanel },
@@ -525,6 +756,19 @@ object RoleplayStage {
                 "unknown ground; allowed: ${StageGround.entries.joinToString(", ") { it.id }}",
             )
         }
+        if (raw.texture.isNotBlank() && StageTexture.fromOrNull(raw.texture) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.texture",
+                "unknown texture; allowed: " +
+                    StageTexture.entries.joinToString(", ") { it.id },
+            )
+        }
+        if (raw.sheet.isNotBlank() && StageSheet.fromOrNull(raw.sheet) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.sheet",
+                "unknown sheet; allowed: " + StageSheet.entries.joinToString(", ") { it.id },
+            )
+        }
         if (raw.density.isNotBlank() && StageDensity.fromOrNull(raw.density) == null) {
             issues += RoleplayValidator.Issue(
                 "stage.density",
@@ -538,6 +782,13 @@ object RoleplayStage {
                     StageHeaderStyle.entries.joinToString(", ") { it.id },
             )
         }
+        if (raw.title.isNotBlank() && StageTitleStyle.fromOrNull(raw.title) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.title",
+                "unknown title style; allowed: " +
+                    StageTitleStyle.entries.joinToString(", ") { it.id },
+            )
+        }
         if (
             raw.panelPlacement.isNotBlank() &&
             StagePanelPlacement.fromOrNull(raw.panelPlacement) == null
@@ -546,6 +797,12 @@ object RoleplayStage {
                 "stage.panelPlacement",
                 "unknown panel placement; allowed: " +
                     StagePanelPlacement.entries.joinToString(", ") { it.id },
+            )
+        }
+        if (raw.footer.isNotBlank() && StageFooter.fromOrNull(raw.footer) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.footer",
+                "unknown footer; allowed: " + StageFooter.entries.joinToString(", ") { it.id },
             )
         }
         val kicker = raw.kicker.trim()
@@ -607,8 +864,8 @@ object RoleplayStage {
      * The text an author gets back instead of a yes/no.
      *
      * It is how an agent checks a page it cannot see: which mood, which layout,
-     * which ground and density, and the measured contrast of the palette's text
-     * roles in both schemes.
+     * which ground, texture, sheet, title and footer, and the measured contrast
+     * of the palette's text roles in both schemes.
      */
     fun describe(raw: SceneStage?): String {
         val stage = normalize(raw) ?: return "stage: default (no stage set)"
@@ -623,9 +880,13 @@ object RoleplayStage {
             append("; ornament ").append(stage.ornament)
             append("; accent ").append(stage.accent)
             append("; ground ").append(stage.ground)
+            append("; texture ").append(stage.texture)
+            append("; sheet ").append(stage.sheet)
             append("; density ").append(stage.density)
             append("; header ").append(stage.header)
+            append("; title ").append(stage.title)
             append("; placement ").append(stage.panelPlacement)
+            append("; footer ").append(stage.footer)
             append("; kicker ").append(stage.kicker.length).append('/')
             append(RoleplayStageLimits.KICKER_MAX)
             append("; panel ")

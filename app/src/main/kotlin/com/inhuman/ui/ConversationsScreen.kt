@@ -13,8 +13,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +71,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -96,6 +100,11 @@ import com.inhuman.core.design.WorkbenchSwitch
 import com.inhuman.core.design.Wordmark
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.prefersFabForPrimaryAction
+import com.inhuman.core.engine.roleplay.RoleplayCodec
+import com.inhuman.core.engine.roleplay.RoleplayStage
+import com.inhuman.core.engine.roleplay.StageAccent
+import com.inhuman.core.engine.roleplay.StageMood
+import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.ui.backup.BackupReminderUi
 import com.inhuman.ui.common.highlightSnippet
 import kotlinx.coroutines.delay
@@ -231,6 +240,27 @@ fun ConversationsScreen(
 	// toggles this filter and starts a new one; the list itself stays one list.
 	var scenesOnly by rememberSaveable { mutableStateOf(false) }
 	val sceneCount = state.conversations.count { it.isRoleplayScene() }
+	// The home Scenes row is a shelf, not a generic icon: the first few scenes'
+	// own palettes become spines. Read from the conversation rows already in the
+	// list, not from the workshop files -- the home must not scan a directory to
+	// draw a decoration, and the rows are the same record the list shows.
+	val darkSceneSpines = isSystemInDarkTheme()
+	val sceneSpines = remember(state.conversations, darkSceneSpines) {
+		state.conversations.asSequence()
+			.filter { it.isRoleplayScene() }
+			.mapNotNull { conversation ->
+				RoleplayCodec.decodeScene(conversation.sceneJson)?.stage
+			}
+			.take(4)
+			.map { stage ->
+				RoleplayStage.palette(
+					StageMood.from(stage.mood),
+					StageAccent.from(stage.accent),
+					darkSceneSpines,
+				)
+			}
+			.toList()
+	}
 	val visibleConversations = if (scenesOnly) {
 		state.conversations.filter { it.isRoleplayScene() }
 	} else {
@@ -323,6 +353,7 @@ fun ConversationsScreen(
 							showStartButton = true,
 							scenesOnly = scenesOnly,
 							sceneCount = sceneCount,
+							sceneSpines = sceneSpines,
 							onSceneFilterChange = { scenesOnly = it },
 							onNewScene = { viewModel.openScenePicker(workshopDisplayName) },
 							onNewWorkshopConversation = onNewWorkshopConversation,
@@ -367,6 +398,7 @@ fun ConversationsScreen(
 					showStartButton = false,
 					scenesOnly = scenesOnly,
 					sceneCount = sceneCount,
+					sceneSpines = sceneSpines,
 					onSceneFilterChange = { scenesOnly = it },
 					onNewScene = { viewModel.openScenePicker(workshopDisplayName) },
 					onNewWorkshopConversation = onNewWorkshopConversation,
@@ -1273,6 +1305,7 @@ private fun ConversationPanel(
 	/** Whether the list is showing scenes only. */
 	scenesOnly: Boolean = false,
 	sceneCount: Int = 0,
+	sceneSpines: List<StagePalette> = emptyList(),
 	onSceneFilterChange: (Boolean) -> Unit = {},
 	onNewScene: () -> Unit = {},
 	compactLayout: Boolean,
@@ -1374,6 +1407,7 @@ private fun ConversationPanel(
 				// primary action, so neither is buried behind the Create sheet.
 				SceneEntryRow(
 					sceneCount = sceneCount,
+					spines = sceneSpines,
 					scenesOnly = scenesOnly,
 					onToggleScenes = { onSceneFilterChange(!scenesOnly) },
 					onNewScene = onNewScene,
@@ -1534,6 +1568,7 @@ private fun ConversationEntity.isRoleplayScene(): Boolean =
 @Composable
 private fun SceneEntryRow(
 	sceneCount: Int,
+	spines: List<StagePalette>,
 	scenesOnly: Boolean,
 	onToggleScenes: () -> Unit,
 	onNewScene: () -> Unit,
@@ -1545,12 +1580,20 @@ private fun SceneEntryRow(
 			.padding(vertical = 12.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
-		Icon(
-			Icons.Outlined.AutoStories,
-			contentDescription = null,
-			modifier = Modifier.size(18.dp),
-			tint = MaterialTheme.colorScheme.primary,
-		)
+		if (spines.isNotEmpty()) {
+			// The scene's own palette as a row of spines: the home entry looks
+			// like the shelf it opens, and it follows the stage the user chose.
+			Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+				spines.forEach { palette -> SceneSpine(palette) }
+			}
+		} else {
+			Icon(
+				Icons.Outlined.AutoStories,
+				contentDescription = null,
+				modifier = Modifier.size(18.dp),
+				tint = MaterialTheme.colorScheme.primary,
+			)
+		}
 		Spacer(Modifier.width(12.dp))
 		Column(modifier = Modifier.weight(1f)) {
 			Text(
@@ -1585,6 +1628,35 @@ private fun SceneEntryRow(
 		TextButton(onClick = onNewScene) {
 			Text(stringResource(R.string.home_scene_new))
 		}
+	}
+}
+
+/**
+ * One book spine on the home Scenes row: the scene's accent over its page
+ * colour. It is decoration made from data the user chose, not a second icon.
+ */
+@Composable
+private fun SceneSpine(palette: StagePalette) {
+	val shape = RoundedCornerShape(1.dp)
+	Column(
+		modifier = Modifier
+			.width(5.dp)
+			.height(20.dp)
+			.clip(shape)
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape),
+	) {
+		Box(
+			modifier = Modifier
+				.fillMaxWidth()
+				.weight(0.72f)
+				.background(Color(palette.accent)),
+		)
+		Box(
+			modifier = Modifier
+				.fillMaxWidth()
+				.weight(0.28f)
+				.background(Color(palette.background)),
+		)
 	}
 }
 

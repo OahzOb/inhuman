@@ -8,6 +8,7 @@ import com.inhuman.core.ai.Role
 import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolCall
+import com.inhuman.core.ai.ToolCallArguments
 import com.inhuman.core.ai.ToolSpec
 import com.inhuman.core.ai.ToolResult
 import kotlinx.coroutines.CancellationException
@@ -17,8 +18,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 
 /**
@@ -346,20 +345,41 @@ class ChatEngine(
 		}
 
 		val arguments = try {
-			Json.parseToJsonElement(call.argumentsJson.ifBlank { "{}" }).jsonObject
+			ToolCallArguments.parse(call.argumentsJson)
 		} catch (e: Exception) {
 			return Execution(
 				ToolResult("invalid tool arguments: ${e.message}", isError = true),
 				stopTurn = false,
 			)
 		}
+		// Normalised by the tool, before it runs. Some providers wrap the whole
+		// argument object in a string field; the default normaliser unwraps it,
+		// and the same value is what the approval gate saw.
+		val normalized = try {
+			tool.normalize(arguments)
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			// A normaliser that throws is a refused call, not a broken tool: the
+			// model gets the reason and can send the shape the schema describes.
+			return Execution(
+				ToolResult("invalid tool arguments: ${e.message}", isError = true),
+				stopTurn = false,
+			)
+		}
+		// An envelope that could not be unwrapped is named here rather than
+		// left to the tool: "missing required argument 'path'" describes a field
+		// the model did send, one layer down, and sends it hunting for a
+		// parameter that was never wrong.
+		ToolCallArguments.envelopeProblem(normalized)?.let { problem ->
+			return Execution(
+				ToolResult("invalid tool arguments: $problem", isError = true),
+				stopTurn = false,
+			)
+		}
 		return try {
-			// Normalised by the tool, before it runs. Some providers wrap the
-			// whole argument object in a string field; a tool that accepts that
-			// shape declares it in `normalize`, and the same value is what the
-			// approval gate saw.
 			Execution(
-				withContext(toolDispatcher) { tool.execute(tool.normalize(arguments)) },
+				withContext(toolDispatcher) { tool.execute(normalized) },
 				stopTurn = false,
 			)
 		} catch (e: CancellationException) {

@@ -2,14 +2,18 @@ package com.inhuman.ui.chat
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,9 +31,17 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -39,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.inhuman.R
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
@@ -50,6 +63,7 @@ import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.SceneState
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
@@ -57,6 +71,9 @@ import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageTexture
+import com.inhuman.core.engine.roleplay.StageTitleStyle
 import com.inhuman.core.engine.roleplay.StageTypeface
 import com.inhuman.core.engine.roleplay.StateField
 import com.inhuman.core.engine.roleplay.StateHudEntry
@@ -80,9 +97,13 @@ internal data class SceneSkin(
     val palette: StagePalette,
     val serif: Boolean,
     val ground: StageGround,
+    val texture: StageTexture,
+    val sheet: StageSheet,
     val density: StageDensity,
     val header: StageHeaderStyle,
+    val titleStyle: StageTitleStyle,
     val panelPlacement: StagePanelPlacement,
+    val footer: StageFooter,
     val ornament: StageOrnament,
     val kicker: String,
     val panel: List<StagePanelField>,
@@ -135,9 +156,13 @@ internal fun sceneSkin(stage: SceneStage?, dark: Boolean): SceneSkin? {
         palette = RoleplayStage.palette(mood, accent, dark),
         serif = StageTypeface.from(normalized.typeface) == StageTypeface.Serif,
         ground = StageGround.from(normalized.ground),
+        texture = StageTexture.from(normalized.texture),
+        sheet = StageSheet.from(normalized.sheet),
         density = StageDensity.from(normalized.density),
         header = StageHeaderStyle.from(normalized.header),
+        titleStyle = StageTitleStyle.from(normalized.title),
         panelPlacement = StagePanelPlacement.from(normalized.panelPlacement),
+        footer = StageFooter.from(normalized.footer),
         ornament = StageOrnament.from(normalized.ornament),
         kicker = normalized.kicker,
         panel = normalized.panel.mapNotNull(StagePanelField::fromOrNull),
@@ -153,26 +178,194 @@ internal fun rememberSceneSkin(stage: SceneStage?, darkOverride: Boolean? = null
 }
 
 /**
- * Paints the page's ground behind the transcript or a preview.
+ * Paints the page's ground and material behind the transcript or a preview.
  *
  * A ground only ever blends `background` into `surface`, the two colours
- * `RoleplayStage.validate` measures text against. A blend between two readable
- * grounds is still readable, so this axis cannot lower the contrast floor -- and
- * it introduces no new colour, alpha or image.
+ * `RoleplayStage.validate` measures text against. A texture draws `surface` (or
+ * a blend of `surface` and `background`) over the same two colours. Neither
+ * introduces a third colour, an image or an arbitrary alpha: both are blends
+ * of the checked page colours, so they cannot lower the text floor.
+ *
+ * The pattern is drawn here rather than as a bitmap because it has to follow
+ * the page's own palette and size; the shapes are simple and the point arrays
+ * are built once per size, not per frame.
  */
-internal fun Modifier.sceneGround(skin: SceneSkin): Modifier = when (skin.ground) {
-    StageGround.Plain -> background(skin.background)
-    StageGround.Canopy -> background(
-        Brush.verticalGradient(0f to skin.surface, 0.55f to skin.background),
-    )
-    StageGround.Room -> background(
-        Brush.verticalGradient(
+internal fun Modifier.scenePageBackground(skin: SceneSkin): Modifier = drawWithCache {
+    val ground = when (skin.ground) {
+        StageGround.Plain -> null
+        StageGround.Canopy -> Brush.verticalGradient(0f to skin.surface, 0.55f to skin.background)
+        StageGround.Room -> Brush.verticalGradient(
             0f to skin.surface,
             0.14f to skin.background,
             0.86f to skin.background,
             1f to skin.surface,
-        ),
-    )
+        )
+    }
+    val texture = skin.texture
+    val grain = if (texture == StageTexture.Grain) {
+        grainPoints(size, cell = 18.dp.toPx())
+    } else {
+        null
+    }
+    val halftone = if (texture == StageTexture.Halftone) {
+        halftonePoints(size, step = 18.dp.toPx())
+    } else {
+        null
+    }
+    val surface = skin.surface
+    val background = skin.background
+    val oneDp = 1.dp.toPx()
+    onDrawBehind {
+        if (ground == null) drawRect(background) else drawRect(ground)
+        when (texture) {
+            StageTexture.None -> Unit
+            StageTexture.Grain -> grain?.let {
+                drawPoints(
+                    points = it,
+                    pointMode = PointMode.Points,
+                    color = surface.copy(alpha = 0.55f),
+                    strokeWidth = 1.4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            StageTexture.Halftone -> halftone?.let {
+                drawPoints(
+                    points = it,
+                    pointMode = PointMode.Points,
+                    color = surface.copy(alpha = 0.7f),
+                    strokeWidth = 3.2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            StageTexture.Scanline -> {
+                var y = 0f
+                while (y < size.height) {
+                    drawLine(surface.copy(alpha = 0.55f), Offset(0f, y), Offset(size.width, y), oneDp)
+                    y += 4.dp.toPx()
+                }
+            }
+            StageTexture.Ruled -> {
+                var y = 24.dp.toPx()
+                while (y < size.height) {
+                    drawLine(surface.copy(alpha = 0.5f), Offset(0f, y), Offset(size.width, y), oneDp)
+                    y += 28.dp.toPx()
+                }
+            }
+            StageTexture.Grid -> {
+                val step = 32.dp.toPx()
+                var x = 0f
+                while (x < size.width) {
+                    drawLine(
+                        surface.copy(alpha = 0.45f),
+                        Offset(x, 0f),
+                        Offset(x, size.height),
+                        0.8.dp.toPx(),
+                    )
+                    x += step
+                }
+                var y = 0f
+                while (y < size.height) {
+                    drawLine(
+                        surface.copy(alpha = 0.45f),
+                        Offset(0f, y),
+                        Offset(size.width, y),
+                        0.8.dp.toPx(),
+                    )
+                    y += step
+                }
+            }
+        }
+    }
+}
+
+/** Deterministic paper-grain points: the same page looks the same every frame. */
+private fun grainPoints(size: Size, cell: Float): List<Offset> {
+    val count = ((size.width * size.height) / (cell * cell)).toInt().coerceIn(120, 2_200)
+    val points = ArrayList<Offset>(count)
+    var seed = 0x2F6E2B1
+    fun next(): Float {
+        seed = seed * 1_664_525 + 1_013_904_223
+        return ((seed ushr 8) and 0xFFFF) / 65_535f
+    }
+    repeat(count) {
+        points += Offset(next() * size.width, next() * size.height)
+    }
+    return points
+}
+
+/** A staggered dot screen; one `drawPoints` call, not one draw per dot. */
+private fun halftonePoints(size: Size, step: Float): List<Offset> {
+    val rows = (size.height / (step * 0.866f)).toInt() + 2
+    val columns = (size.width / step).toInt() + 2
+    val points = ArrayList<Offset>(rows * columns)
+    for (row in 0 until rows) {
+        val y = row * step * 0.866f
+        val offset = if (row % 2 == 0) 0f else step / 2f
+        for (column in 0 until columns) {
+            points += Offset(offset + column * step, y)
+        }
+    }
+    return points
+}
+
+/**
+ * The page as an object: edge-to-edge, a sheet on the desk, or a comic panel.
+ *
+ * The frame only changes the page's edge. The content still draws on the
+ * checked page colours through [scenePageBackground]; the outer surface is the
+ * desk, and the border is ornament (non-text), so no new contrast question is
+ * introduced.
+ *
+ * [fillHeight] is true for the transcript viewport, where the content must
+ * scroll inside the sheet, and false for a preview card, which is sized by its
+ * content.
+ */
+@Composable
+internal fun ScenePageFrame(
+    skin: SceneSkin?,
+    modifier: Modifier = Modifier,
+    fillHeight: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (skin == null) {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.TopCenter,
+            content = content,
+        )
+        return
+    }
+    if (skin.sheet == StageSheet.Edge) {
+        Box(
+            modifier = modifier.scenePageBackground(skin),
+            contentAlignment = Alignment.TopCenter,
+            content = content,
+        )
+        return
+    }
+    val page = skin.sheet == StageSheet.Page
+    val margin = if (page) 12.dp else 8.dp
+    val shape = if (page) RoundedCornerShape(6.dp) else RectangleShape
+    val border = if (page) {
+        BorderStroke(1.dp, skin.muted.copy(alpha = 0.4f))
+    } else {
+        BorderStroke(2.dp, skin.accent)
+    }
+    Box(modifier.background(skin.surface), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = Layout.ChatMeasure)
+                .fillMaxWidth()
+                .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(margin)
+                .then(if (page) Modifier.shadow(2.dp, shape) else Modifier)
+                .clip(shape)
+                .scenePageBackground(skin)
+                .border(border, shape),
+            contentAlignment = Alignment.TopCenter,
+            content = content,
+        )
+    }
 }
 
 /** One reply's inner rhythm; the painter reads this instead of its own constant. */
@@ -236,14 +429,53 @@ internal fun SceneHeader(
     val kicker = skin?.kicker.orEmpty()
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val titleStyle = skin?.titleStyle ?: StageTitleStyle.Quiet
+    val stamp = titleStyle == StageTitleStyle.Stamp
+    val titleText = if (stamp) name.uppercase() else name
+    val titleTypography = when (titleStyle) {
+        StageTitleStyle.Quiet -> MaterialTheme.typography.headlineMedium
+        StageTitleStyle.Display -> MaterialTheme.typography.displaySmall
+        StageTitleStyle.Stamp -> MaterialTheme.typography.titleMedium.copy(letterSpacing = 2.sp)
+    }
+    val titleAlign = if (style == StageHeaderStyle.Plate) TextAlign.Center else null
     val title = @Composable {
-        Text(
-            text = name,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = if (style == StageHeaderStyle.Plate) TextAlign.Center else null,
-            modifier = if (style == StageHeaderStyle.Plate) Modifier.fillMaxWidth() else Modifier,
-        )
+        if (stamp) {
+            // A stamp is a label, not a headline: small type in a thin accent
+            // rule. The box is the app's; the title is still the scene's name.
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = if (style == StageHeaderStyle.Plate) {
+                    Alignment.Center
+                } else {
+                    Alignment.CenterStart
+                },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .border(1.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(2.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = titleText,
+                        style = titleTypography,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = titleAlign,
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = titleText,
+                style = titleTypography,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = titleAlign,
+                modifier = if (style == StageHeaderStyle.Plate) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                },
+            )
+        }
     }
     val premiseLine = @Composable {
         if (premise.isNotBlank()) {
@@ -300,6 +532,45 @@ internal fun SceneHeader(
                 Spacer(Modifier.height(2.dp))
                 Hairline(color = MaterialTheme.colorScheme.outlineVariant)
             }
+        }
+    }
+}
+
+/**
+ * The page's running foot: the scene title in the muted metadata voice.
+ *
+ * It is app data, not model text, and it is deliberately not a page number: a
+ * conversation is not paginated, so a number would be a lie. Blank titles draw
+ * nothing -- a hairline with no line above it is a row the reader has to ignore.
+ */
+@Composable
+internal fun SceneFooter(title: String, modifier: Modifier = Modifier) {
+    if (title.isBlank()) return
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier = modifier.fillMaxWidth()) {
+        Hairline(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .width(14.dp)
+                    .height(1.dp)
+                    .background(accent.copy(alpha = 0.8f)),
+            )
         }
     }
 }
@@ -380,6 +651,34 @@ internal fun SceneOrnament(ornament: StageOrnament, modifier: Modifier = Modifie
             Spacer(Modifier.height(3.dp))
             Hairline(color = MaterialTheme.colorScheme.outlineVariant)
         }
+        StageOrnament.Asterism -> Text(
+            text = "※",
+            modifier = modifier.fillMaxWidth(),
+            color = accent.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        StageOrnament.Wave -> Text(
+            text = "〜",
+            modifier = modifier.fillMaxWidth(),
+            color = muted,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        StageOrnament.Star -> Text(
+            text = "☆",
+            modifier = modifier.fillMaxWidth(),
+            color = accent.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        StageOrnament.Square -> Text(
+            text = "□",
+            modifier = modifier.fillMaxWidth(),
+            color = muted,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

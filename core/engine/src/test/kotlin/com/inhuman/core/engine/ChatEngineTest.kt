@@ -270,6 +270,76 @@ class ChatEngineTest {
 	}
 
 	@Test
+	fun `a tool that overrides nothing still gets the envelope unwrapped`() = runBlocking {
+		// The rule is the Tool default now, not SSH's own copy of it: a tool
+		// written without a normalise hook has to survive the same model.
+		val tool = PlainTool()
+		ChatEngine(
+			AnswersAfterOneCall(
+				"call-1",
+				tool.name,
+				"""{"arguments":"{\"path\":\"a.txt\"}"}""",
+			),
+		).run(
+			EngineTurn(
+				model = "scripted",
+				messages = listOf(ChatMessage(Role.User, "probe")),
+				tools = listOf(tool),
+			),
+		).toList()
+
+		assertEquals("a.txt", tool.seen?.get("path")?.jsonPrimitive?.content)
+		assertNull(tool.seen?.get("arguments"))
+	}
+
+	@Test
+	fun `a wrapped write_file call writes the file`() = runBlocking {
+		// The exact shape that failed repeatedly in the field: the whole
+		// argument object inside an `arguments` string, refused there as
+		// "missing required string argument 'path'".
+		val dir = tmp.newFolder("wrapped-ws")
+		val tools = FileTools.all(SessionWorkspace.open(dir))
+		val events = ChatEngine(
+			AnswersAfterOneCall(
+				"call-1",
+				"write_file",
+				"""{"arguments":"{\"path\":\"notes.txt\",\"content\":\"ok\"}"}""",
+			),
+		).run(
+			EngineTurn(
+				model = "scripted",
+				messages = listOf(ChatMessage(Role.User, "write it")),
+				tools = tools,
+			),
+		).toList()
+
+		val result = events.filterIsInstance<EngineEvent.ToolCallResult>().single().result
+		assertFalse(result.content, result.isError)
+		assertEquals("ok", File(dir, "notes.txt").readText())
+	}
+
+	@Test
+	fun `a wrapped call that cannot be decoded is refused as wrapped, and not run`() = runBlocking {
+		// "missing required argument 'path'" describes a field the call did send;
+		// naming the envelope is what lets the model fix the next call.
+		val tool = PlainTool()
+		val events = ChatEngine(
+			AnswersAfterOneCall("call-1", tool.name, """{"arguments":"path=a.txt"}"""),
+		).run(
+			EngineTurn(
+				model = "scripted",
+				messages = listOf(ChatMessage(Role.User, "probe")),
+				tools = listOf(tool),
+			),
+		).toList()
+
+		val result = events.filterIsInstance<EngineEvent.ToolCallResult>().single().result
+		assertTrue(result.isError)
+		assertTrue(result.content, result.content.contains("wrapped in a string field named `arguments`"))
+		assertNull(tool.seen)
+	}
+
+	@Test
 	fun `an in-turn message is added only before a later round's request`() = runBlocking {
 		val tool = RecordingTool()
 		val calls = mutableListOf<Int>()
@@ -707,6 +777,19 @@ class ChatEngineTest {
 
 		override suspend fun execute(arguments: JsonObject): ToolResult {
 			executions++
+			seen = arguments
+			return ToolResult.ok("ok")
+		}
+	}
+
+	/** A tool with no `normalize` override at all, so the [Tool] default runs. */
+	private class PlainTool(override val name: String = "probe") : Tool {
+		override val description = "probe"
+		override val parameters: Map<String, Any?> = mapOf("type" to "object")
+		override val mutates = false
+		var seen: JsonObject? = null
+
+		override suspend fun execute(arguments: JsonObject): ToolResult {
 			seen = arguments
 			return ToolResult.ok("ok")
 		}

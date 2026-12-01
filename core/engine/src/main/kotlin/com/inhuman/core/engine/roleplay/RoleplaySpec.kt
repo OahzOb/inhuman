@@ -319,6 +319,20 @@ object RoleplaySpec {
 				"where the page's second tone sits behind the words; plain is an even page",
 		)
 		appendLine(
+			"  - texture (one of ${StageTexture.entries.joinToString(" | ") { it.id }}): " +
+				"the page's material, drawn from the two page colours only; none is flat",
+		)
+		StageTexture.entries.forEach { texture ->
+			appendLine("      ${texture.id}: ${texture.bestFor}")
+		}
+		appendLine(
+			"  - sheet (one of ${StageSheet.entries.joinToString(" | ") { it.id }}): " +
+				"whether the page fills the window or sits on it as a sheet or panel",
+		)
+		StageSheet.entries.forEach { sheet ->
+			appendLine("      ${sheet.id}: ${sheet.bestFor}")
+		}
+		appendLine(
 			"  - density (one of ${StageDensity.entries.joinToString(" | ") { it.id }}): " +
 				"the page's reading rhythm; compact tightens the gaps, airy opens them",
 		)
@@ -328,11 +342,27 @@ object RoleplaySpec {
 				"over a short rule, bare shows the name only",
 		)
 		appendLine(
+			"  - title (one of ${StageTitleStyle.entries.joinToString(" | ") { it.id }}): " +
+				"how the title is set; quiet is reading size, display is a large opening, " +
+				"stamp is a small bordered label",
+		)
+		StageTitleStyle.entries.forEach { title ->
+			appendLine("      ${title.id}: ${title.bestFor}")
+		}
+		appendLine(
 			"  - panelPlacement (one of " +
 				"${StagePanelPlacement.entries.joinToString(" | ") { it.id }}): where the " +
 				"status surface sits; footer is above the composer, header puts it under " +
 				"the page header",
 		)
+		appendLine(
+			"  - footer (one of ${StageFooter.entries.joinToString(" | ") { it.id }}): " +
+				"the page foot; running prints the scene title in the muted voice, and is " +
+				"never a page number",
+		)
+		StageFooter.entries.forEach { footer ->
+			appendLine("      ${footer.id}: ${footer.bestFor}")
+		}
 		appendLine(
 			"  - kicker (string, ≤ ${RoleplayStageLimits.KICKER_MAX} characters): the small " +
 				"line above the title, e.g. the scene and place",

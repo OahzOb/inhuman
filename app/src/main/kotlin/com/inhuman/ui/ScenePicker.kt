@@ -96,12 +96,13 @@ data class SceneImportCandidate(
 /**
  * How the card list is presented.
  *
- * Both are the same list and the same selection: the wall is for scanning a
- * shelf at once, the stack is for looking at one character at a time and
- * swiping between them. The last choice is kept for the session, because a
- * preference expressed twice is a preference.
+ * All three are the same list and the same selection: the wall is for scanning
+ * a shelf of text at once, the stack is for looking at one character at a time
+ * and swiping between them, and the shelf shows the characters as covers /
+ * books derived from their own scene palettes. The last choice is kept for the
+ * session, because a preference expressed twice is a preference.
  */
-enum class ScenePickerLayout { Wall, Stack }
+enum class ScenePickerLayout { Wall, Stack, Shelf }
 
 /**
  * Which page a card stack opens on.

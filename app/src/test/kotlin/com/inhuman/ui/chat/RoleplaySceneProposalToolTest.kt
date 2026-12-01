@@ -112,6 +112,26 @@ class RoleplaySceneProposalToolTest {
 	}
 
 	@Test
+	fun `a card sent as a JSON string is decoded, not refused`() {
+		// The shape one real session kept sending and could not diagnose from the
+		// answer: the same object, one encode deeper. Refusing it ended whole
+		// authoring turns on a call whose content was complete.
+		val result = execute(
+			tool(),
+			buildJsonObject {
+				put(
+					"card",
+					"""{ "name":"The Archivist", "description":"Archivist of a flooded library.", "greeting":"You are late." }""",
+				)
+			},
+		)
+
+		val proposal = decodeProposal(result)
+		assertEquals(SceneProposal.Source.Card, proposal.source)
+		assertEquals("The Archivist", proposal.characterName)
+	}
+
+	@Test
 	fun `a rejected card is an error, not a throw`() {
 		val result = execute(
 			tool(),
@@ -209,7 +229,10 @@ class RoleplaySceneProposalToolTest {
 
 	@Test
 	fun `malformed argument types are errors`() {
-		val cardAsString = execute(tool(aria()), buildJsonObject { put("card", "not an object") })
+		// A string is the one exception (it is the same object one encode
+		// deeper, and it is decoded); every other wrong type is still a misread
+		// call and nothing is stringified into shape.
+		val cardAsNumber = execute(tool(aria()), buildJsonObject { put("card", 7) })
 		val characterAsObject = execute(
 			tool(aria()),
 			buildJsonObject { put("character", buildJsonObject {}) },
@@ -229,8 +252,8 @@ class RoleplaySceneProposalToolTest {
 			},
 		)
 
-		assertTrue(cardAsString.isError)
-		assertTrue(cardAsString.content, cardAsString.content.contains("card"))
+		assertTrue(cardAsNumber.isError)
+		assertTrue(cardAsNumber.content, cardAsNumber.content.contains("card"))
 		assertTrue(characterAsObject.isError)
 		assertTrue(characterAsObject.content, characterAsObject.content.contains("character"))
 		assertTrue(sceneAsArray.isError)

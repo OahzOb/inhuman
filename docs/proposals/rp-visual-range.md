@@ -1,8 +1,10 @@
 # RP 页面：扩维，不放开画笔
 
-> **状态：提议 + v1 已实现（2026-12-01）。** 第 4 步（场景设定的实时预览）、
-> 四个轴（`ground`、`density`、`header`、`panelPlacement`）、第 3 步的校验说明、
-> 页面家具（`front`）与「眼睛」（`rp_preview`，三视图）已落地；自由绘制仍然拒绝。
+> **状态：提议 + v1 已实现（2026-12-01）；v1.1 色板扩充与 v1.2 材质/装帧/字级/页脚/书架同日落地。**
+> 第 4 步（场景设定的实时预览）、四个轴（`ground`、`density`、`header`、`panelPlacement`）、
+> 第 3 步的校验说明、页面家具（`front`）与「眼睛」（`rp_preview`，三视图）已落地；自由绘制仍然拒绝。
+> v1.1 把四个 mood 扩到十一个、六个 accent 扩到十一个，并让配色行带三色小样（见 §3.7）；
+> v1.2 增加材质、装帧、标题与页脚，并把场景入口扩成三视图书架（见 §3.8）。
 > 前作与设计前提见 [rp-stage-authoring.md](rp-stage-authoring.md)。
 >
 > 本文回答一个问题：RP 的页面外观现在是「App 内置几套 + agent 从里面选」，
@@ -42,7 +44,8 @@
 - 回复只有三套固定的 block 骨架（`RoleplayText` 的 novel / chat / screenplay），
   场景分隔符只有四个字形。**同一个 presentation 下换 mood 只换颜色。**
 
-于是组合数虽然有一千多（4 mood × 3 版式 × 4 装饰 × 6 强调色 × 2 字体 …），
+于是组合数虽然有一千多（4 mood × 3 版式 × 4 装饰 × 6 强调色 × 2 字体 …；
+v1.1 起是 11 mood，见 §3.7），
 感知上是「4 个世界 × 3 种排版」。第 5 个 mood 的成本并不低：一对色板要过两套
 WCAG、两条语言的字符串、一个穷举 `when`、双尺寸真机验证 —— 而收益只是同一页
 换个配色。
@@ -186,6 +189,88 @@ front，也照样显示页眉（有家具的页面要报名）。编辑器里是
 
 ---
 
+### 3.7 色板扩充：从四种纸到十一种材质（v1.1，2026-12-01）
+
+v1 的诊断是「轴太粗，不在数量太少」。这句话只对了一半：`mood` 轴本身确实粗，
+但四个 mood 里有三个是低彩度的暖纸/墨/夜，乘出来的仍然是同一页纸。给一页纸加
+再多的 ground、density、header，也不会变成合成波或漫画。所以 v1.1 补的是词表
+的另一端，而不是继续加轴。
+
+| id | 名字 | 材质 | 适合 |
+| --- | --- | --- | --- |
+| `graphic` | 分镜 | 硬黑白 + 信号红 | 漫画、惊悚、动作 |
+| `synth` | 合成波 | 深紫黑 + 品红 | 合成波、赛博都市、霓虹恋爱 |
+| `terminal` | 终端 | 近黑 + 磷光绿 | 黑客、战术、科幻终端 |
+| `ember` | 余烬 | 沙色 + 焦橙 | 沙漠、公路、末世 |
+| `tide` | 潮汐 | 冰蓝 + 深海军蓝 | 海洋、太空、冷静科幻 |
+| `candy` | 糖果 | 胭脂粉 + 糖果品红 | 恋爱、喜剧、校园、可爱 |
+| `moss` | 青苔 | 鼠尾草纸 + 深绿 | 奇幻、森林、冒险 |
+
+连同原有的 `paper`/`night`/`neon`/`ink`，现在是十一种材质，每一种的亮/暗两套
+都不同；亮色页也带材质（淡紫、淡沙、淡蓝、淡粉、淡绿），不再只是白纸加一个
+accent。`StageMood` 的注释写明它们是**材质，不是题材判断**：任何故事都可以选
+任何一页。`RoleplayStageTest` 有一条 distinctness 断言，防止下一次「加一个
+mood」变成同一页的第五个名字。
+
+**强调色**从六个扩到十一个（`violet`/`magenta`/`tangerine`/`lime`/`azure`）。
+暖纸页配紫罗兰或青柠信号是另一页，不是换个颜色；每一对亮/暗值仍然要对**所有**
+mood 的两种方案过 3:1（`RoleplayStageTest` 穷举），所以新增一个 accent 的代价
+是重新测完所有页面，而不是加一个色值。
+
+**选择器也要能看见颜色。** 场景设定的配色行现在有标题（`scene_stage_mood`），
+每个 chip 带一枚三色条（页面背景 / 第二底色 / accent），按当前亮暗方案解析。
+十一个名字本身不说明任何事；让用户在点开每一页之前就看到它是什么颜色，是这次
+扩充的一半。
+
+**边界没变**：还是同一批 `StagePalette` 字段、同一套 WCAG 校验、同一条
+`normalize` 回退；没有 hex、没有新轴、没有把画笔交给 agent。这不是「更多样式」
+的胜利，是「更宽的材料」的胜利——仍然由 App 设计、由校验兜底、由用户选择。
+
+---
+
+### 3.8 材质、装帧、字级、页脚与书架（v1.2，2026-12-01）
+
+v1.1 把色板从 4 扩到 11，但页面仍然是「一块纯色 + 文字」。v1.2 补的是页面作为
+**物件**的另外四层，仍然全部是 App 预设、封闭词表、场景设定里可选：
+
+| 轴 | 值 | 感知 |
+| --- | --- | --- |
+| `texture` | `none` / `grain` / `halftone` / `scanline` / `ruled` / `grid` | 纸纹、网点、扫描线、横线本、网格 |
+| `sheet` | `edge` / `page` / `panel` | 通栏、桌上的纸页、漫画格 |
+| `title` | `quiet` / `display` / `stamp` | 阅读大小、大字开场、印章标签 |
+| `footer` | `none` / `running` | 无、页脚题名 |
+| `ornament` | + `asterism` / `wave` / `star` / `square` | 转场从 4 到 8 |
+
+**纹理为什么不需要重新证明对比度。** 纹理只使用 `background` 和 `surface`（`ground`
+的两个端点），或者它们的混合，不引入第三种颜色。`RoleplayStage.validate` 已经分别
+测过 text-on-background 与 text-on-surface；文字亮度不可能落在两个背景亮度之间而同时
+保持 4.5:1，因此任何 bg↔surface 的混合都不会低于两端中较小的那个。`accent` 只允许
+出现在页边、页框和装饰这些文字不会覆盖的区域。实现是 `drawWithCache` 的 Canvas：
+grain 是确定性点阵，halftone 是交错点阵，scanline / ruled / grid 是线；点数组按尺寸
+缓存一次，不是每帧重建。
+
+**装帧是 `ScenePageFrame`。** `page` 用 `surface` 作桌面、`background` 作纸页，
+12dp 边距、发丝框和极轻阴影；`panel` 用 8dp 边距、2dp accent 方框，像漫画格。
+它只移动页面的边，文字仍然落在 bg/surface 上。平板上帧宽度封顶 `ChatMeasure`，正文
+仍按 `ReadableMeasure` 居中；页脚 `running` 是场景标题，在会话页的页框下方、状态条
+上方（预览卡内它在页面底部），**不是假页码**（会话不分页，数字会是谎言）。`title`
+只改页眉标题，字号由 App 的型阶
+给出：`display` 用 `displaySmall`，`stamp` 用 `titleMedium` + 2sp 字距 + 1dp accent 框。
+这些都在 393×851 亮/暗、同机 1.5× 和 1280×800 上验证过。
+
+**封面与书架不改存储。** 场景选择器的第三种呈现 `shelf` 用同一份 `SceneCard` 列表，
+把每张卡画成一本封面：场景自己的 palette、texture、typeface 和名字首字/首字母
+monogram；没有 stage 的卡用中性封面，不假装一个场景没有的色板。首页「场景」行的彩色
+书脊从**已经加载到首页的** `conversations.sceneJson` 取前四个场景的 palette，不扫工坊
+目录——首页不能为了装饰做文件扫描。两者都只读；书架只是同一列表的第三种排版，
+选中/开始仍是原路径。
+
+**没有新能力。** texture/sheet/title/footer 仍是 `sceneJson.stage` 的显示字段，
+`renderScene` 不渲染它们；书架与书脊只读，`ScenePickerLayout` 只影响呈现；没有 hex、
+px、图片、WebView、每场景强制亮/暗。
+
+---
+
 ## 4. 存储、兼容与边界
 
 - 四个字段都在 `SceneStage` 里（`ground`/`density`/`header`/`panelPlacement`），默认
@@ -222,8 +307,8 @@ front，也照样显示页眉（有家具的页面要报名）。编辑器里是
 
 1. **页面家具的下一层**：章节分隔、题记的多段排版——前提是不引入一个静态的第二份
    角色/状态数据。
-2. **再往下扩维**：页脚（版本行/页码）、标题字级（大标题 vs 小标题）。同样由 App 预设、
-   由校验兜底；只有确认它们能在文本里被验证时才加。
+2. **页脚与标题字级已做（v1.2）**：`footer` 的 running 题名与 `title` 的 quiet/display/
+   stamp；页码仍不做，因为会话不分页，数字会是谎言。
 3. **多语言的版面**：同一套词表在英文/中文下的换行与题记长度是否要分别校验（现在共用
    字符数上限）。
 
@@ -231,15 +316,18 @@ front，也照样显示页眉（有家具的页面要报名）。编辑器里是
 
 ## 7. 验收
 
-- 引擎：`RoleplayStageTest` 覆盖四个词表的 normalize / validate / describe、
-  未知值回退、`rp_format` 文本；`RoleplayFrontTest` 覆盖卷首的归一化、上限、不回声、
-  不进 prompt 与 codec 往返；对比度测试不变（ground 不引入新色值）。
-- App：`SceneSkinTest` 覆盖 ground/density/header/placement 的解析、未知值回退与间距
-  顺序；`RoleplayPreviewToolTest` 覆盖三个视图的尺寸与方案、渲染顺序、预算顺序、词表
-  严格性与图片进入请求；`ScenePageRenderHostTest`（instrumentation）用真实 activity
-  渲染亮/暗两页，断言封顶尺寸、非空白且两套方案确实不同，并写出样本。
+- 引擎：`RoleplayStageTest` 覆盖每个词表的 normalize / validate / describe、未知值回退、
+  `rp_format` 文本，以及色板的 distinctness；`RoleplayFrontTest` 覆盖卷首的归一化、上限、
+  不回声、不进 prompt 与 codec 往返；对比度测试穷举 mood × accent × 方案，ground /
+  texture / sheet 不引入新的文字颜色。
+- App：`SceneSkinTest` 覆盖 ground/density/header/placement、texture/sheet/title/footer
+  的解析与回退、间距顺序；`RoleplayPreviewToolTest` 覆盖三个视图的尺寸与方案、渲染顺序、
+  预算顺序、词表严格性与图片进入请求；`ScenePageRenderHostTest`（instrumentation）用真实
+  activity 渲染亮/暗两页，断言封顶尺寸、非空白且两套方案确实不同，并写出样本。
 - 设备：393×851（1080×2340 @440）、同机 1.5× 字体、1280×800，亮/暗；场景设定
   对话框的预览随 chip 变化；卷首、题版页头和页头状态条在会话页与预览里位置一致；
-  提案预览页与创建后的页面一致。
-- 文案：`scene_stage_ground` / `scene_stage_density` / `scene_stage_header` /
-  `scene_stage_panel_placement` / `scene_front_*` / 预览示例均在两条语言里。
+  提案预览页与创建后的页面一致；v1.1 抽查了墨、合成波、分镜的预览与配色行；
+  v1.2 验证了 scanline 纹理、panel 页框、display 标题与 running 页脚在手机亮/暗、
+  1.5× 与 1280×800 下的排布，以及书架三视图和首页彩色书脊。
+- 文案：`scene_stage_*` 的每个新轴、十一个 mood、十一个 accent、四个新转场、
+  三种书架视图、纹理/装帧/标题/页脚的名字 / 预览示例均在两条语言里。

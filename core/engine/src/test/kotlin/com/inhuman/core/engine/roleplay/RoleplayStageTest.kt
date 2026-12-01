@@ -54,6 +54,16 @@ class RoleplayStageTest {
 	}
 
 	@Test
+	fun `every mood is a distinct page material`() {
+		// A duplicated palette would be a fifth name for the fourth world --
+		// the exact failure the range work exists to remove. Plenty of moods
+		// share a *role* (paper is warm, candy is warm) but no two pages may be
+		// the same five colours in the same scheme.
+		val pages = StageMood.entries.flatMap { listOf(it.light, it.dark) }
+		assertEquals(pages.size, pages.toSet().size)
+	}
+
+	@Test
 	fun `contrast ratio matches the WCAG anchors`() {
 		assertEquals(21.0, RoleplayStage.contrastRatio(0xFF000000.toInt(), 0xFFFFFFFF.toInt()), 0.01)
 		assertEquals(1.0, RoleplayStage.contrastRatio(0xFF123456.toInt(), 0xFF123456.toInt()), 0.0)
@@ -84,9 +94,13 @@ class RoleplayStageTest {
 		assertEquals("auto", stage.accent)
 		assertEquals("serif", stage.typeface)
 		assertEquals("plain", stage.ground)
+		assertEquals("none", stage.texture)
+		assertEquals("edge", stage.sheet)
 		assertEquals("balanced", stage.density)
 		assertEquals("editorial", stage.header)
+		assertEquals("quiet", stage.title)
 		assertEquals("footer", stage.panelPlacement)
+		assertEquals("none", stage.footer)
 		assertEquals("The hall", stage.kicker)
 		assertEquals(listOf("time"), stage.panel)
 	}
@@ -111,9 +125,13 @@ class RoleplayStageTest {
 			SceneStage(
 				mood = "secret-mood",
 				ground = "secret-ground",
+				texture = "secret-texture",
+				sheet = "secret-sheet",
 				density = "secret-density",
 				header = "secret-header",
+				title = "secret-title",
 				panelPlacement = "secret-placement",
+				footer = "secret-footer",
 			),
 		)
 
@@ -121,9 +139,13 @@ class RoleplayStageTest {
 		assertFalse(issue.warning)
 		assertTrue(issue.message.contains("paper"))
 		assertTrue(issues.any { it.field == "stage.ground" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.texture" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.sheet" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.density" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.header" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.title" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.panelPlacement" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.footer" && !it.warning })
 		assertFalse(
 			"the validator must not quote the authored value",
 			issues.joinToString { it.render() }.contains("secret-"),
@@ -162,11 +184,20 @@ class RoleplayStageTest {
 		for (ground in StageGround.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(ground = ground.id)).none { !it.warning })
 		}
+		for (texture in StageTexture.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(texture = texture.id)).none { !it.warning })
+		}
+		for (sheet in StageSheet.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(sheet = sheet.id)).none { !it.warning })
+		}
 		for (density in StageDensity.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(density = density.id)).none { !it.warning })
 		}
 		for (style in StageHeaderStyle.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(header = style.id)).none { !it.warning })
+		}
+		for (title in StageTitleStyle.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(title = title.id)).none { !it.warning })
 		}
 		for (placement in StagePanelPlacement.entries) {
 			assertTrue(
@@ -174,6 +205,9 @@ class RoleplayStageTest {
 					!it.warning
 				},
 			)
+		}
+		for (footer in StageFooter.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(footer = footer.id)).none { !it.warning })
 		}
 		for (field in StagePanelField.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(panel = listOf(field.id))).none { !it.warning })
@@ -251,9 +285,13 @@ class RoleplayStageTest {
 			SceneStage(
 				mood = "ink",
 				ground = "canopy",
+				texture = "grain",
+				sheet = "page",
 				density = "compact",
 				header = "plate",
+				title = "display",
 				panelPlacement = "header",
+				footer = "running",
 				kicker = "黄昏",
 				panel = listOf("time", "place"),
 				panelValues = mapOf("time" to "黄昏", "place" to "旧宅门廊"),
@@ -263,9 +301,13 @@ class RoleplayStageTest {
 
 		assertTrue(text.contains("ink / novel"))
 		assertTrue(text.contains("ground canopy"))
+		assertTrue(text.contains("texture grain"))
+		assertTrue(text.contains("sheet page"))
 		assertTrue(text.contains("density compact"))
 		assertTrue(text.contains("header plate"))
+		assertTrue(text.contains("title display"))
 		assertTrue(text.contains("placement header"))
+		assertTrue(text.contains("footer running"))
 		assertTrue(text.contains("kicker 2/${RoleplayStageLimits.KICKER_MAX}"))
 		assertTrue(text.contains("panel time=黄昏, place=旧宅门廊"))
 		assertTrue(text.contains("immersive yes"))
@@ -327,9 +369,13 @@ class RoleplayStageTest {
 			addAll(StageAccent.entries.map { it.id })
 			addAll(StageTypeface.entries.map { it.id })
 			addAll(StageGround.entries.map { it.id })
+			addAll(StageTexture.entries.map { it.id })
+			addAll(StageSheet.entries.map { it.id })
 			addAll(StageDensity.entries.map { it.id })
 			addAll(StageHeaderStyle.entries.map { it.id })
+			addAll(StageTitleStyle.entries.map { it.id })
 			addAll(StagePanelPlacement.entries.map { it.id })
+			addAll(StageFooter.entries.map { it.id })
 			addAll(StagePanelField.entries.map { it.id })
 		}
 

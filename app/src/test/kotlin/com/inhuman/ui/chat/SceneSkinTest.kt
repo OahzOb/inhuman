@@ -4,12 +4,16 @@ import com.inhuman.core.engine.roleplay.RoleplayStage
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
+import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageTexture
+import com.inhuman.core.engine.roleplay.StageTitleStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -138,6 +142,44 @@ class SceneSkinTest {
 		assertEquals(StagePanelPlacement.Footer, fallback.panelPlacement)
 		assertEquals("editorial", fallback.stage.header)
 		assertEquals("footer", fallback.stage.panelPlacement)
+	}
+
+	@Test
+	fun `texture sheet title and footer are resolved and fall back`() {
+		val skin = sceneSkin(
+			SceneStage(
+				mood = "terminal",
+				texture = "scanline",
+				sheet = "panel",
+				title = "stamp",
+				footer = "running",
+			),
+			dark = true,
+		)!!
+
+		assertEquals(StageTexture.Scanline, skin.texture)
+		assertEquals(StageSheet.Panel, skin.sheet)
+		assertEquals(StageTitleStyle.Stamp, skin.titleStyle)
+		assertEquals(StageFooter.Running, skin.footer)
+
+		val fallback = sceneSkin(
+			SceneStage(
+				mood = "paper",
+				texture = "future-texture",
+				sheet = "future-sheet",
+				title = "future-title",
+				footer = "future-footer",
+			),
+			dark = false,
+		)!!
+		assertEquals(StageTexture.None, fallback.texture)
+		assertEquals(StageSheet.Edge, fallback.sheet)
+		assertEquals(StageTitleStyle.Quiet, fallback.titleStyle)
+		assertEquals(StageFooter.None, fallback.footer)
+		assertEquals("none", fallback.stage.texture)
+		assertEquals("edge", fallback.stage.sheet)
+		assertEquals("quiet", fallback.stage.title)
+		assertEquals("none", fallback.stage.footer)
 	}
 
 	@Test
