@@ -2292,11 +2292,12 @@ order, the permanent-workspace rule and the startup sweep all still apply.
 
 ### A38. A scene's stage is display configuration, and the page is not the window
 
-`conversations.sceneJson` may carry a `stage` (mood, ground, density, ornament,
-accent, typeface, kicker, panel) and `front` (place, time, epigraph,
-attribution); `RoleplayStage` owns the vocabulary, the palettes and the contrast
-floor, `RoleplayFront` owns the front matter's limits. These rules keep it from
-becoming a second source of truth, and each is a failure the code now prevents:
+`conversations.sceneJson` may carry a `stage` (mood, ground, density, header,
+panelPlacement, ornament, accent, typeface, kicker, panel) and `front` (place,
+time, epigraph, attribution); `RoleplayStage` owns the vocabulary, the palettes
+and the contrast floor, `RoleplayFront` owns the front matter's limits. These
+rules keep it from becoming a second source of truth, and each is a failure the
+code now prevents:
 
 - **It never reaches the model.** `RoleplayPrompt.renderScene` renders the story
   fields only; a page change therefore cannot change a request or its cache
@@ -2327,13 +2328,23 @@ becoming a second source of truth, and each is a failure the code now prevents:
   over like `state`/`opening`. Do not add a static cast list: `scene.state.people`
   already owns people and a duplicate would disagree with the HUD.
 - **`rp_preview` paints the same surface and saves nothing.** The host renders
-  `ScenePageSurface` offscreen (a one-pixel `ComposeView` in the activity's decor,
-  drawn to a bitmap, then removed), sends one JPEG to the turn's vision model and
-  returns its text. The image is request payload, not a workspace file; the call
-  spends one authoring request (the `trial_run` budget) and is absent -- not
+  `ScenePageSurface` offscreen three times (phone light, phone dark, tablet
+  1280x800 in the device scheme; a one-pixel `ComposeView` in the activity's
+  decor, drawn to a bitmap, then removed; longest side capped at 1600px), sends
+  the three JPEGs in one message to the turn's vision model and returns its text.
+  The images are request payload, not workspace files; the call spends one
+  authoring request (the `trial_run` budget) and is absent -- not
   present-and-failing -- when the model cannot see images, demo mode is on, or
   the host has no renderer. Do not give it a second painter: a preview that does
   not match the conversation is worse than none.
+- **The header and the status placement move real surfaces, not pictures.**
+  `stage.header` changes what `SceneHeader` draws (editorial shows kicker/name/
+  premise, plate centres them over a short accent rule, bare draws the name and
+  a rule); `stage.panelPlacement` moves whatever status surface the scene shows
+  (`SceneStateHud` or `ScenePanelStrip`) into the transcript under the header or
+  keeps it above the composer -- never both. The proposal preview page uses the
+  same `SceneHeader`, so a proposal cannot advertise a header the scene would not
+  draw (`docs/07-gotchas.md` A42).
 - **The override is scoped to the transcript and composer.** `SceneTheme` wraps
   those two subtrees only: the app bar, menus and dialogs keep the workbench
   scheme. A staged reply also drops its per-message eyebrow, because the scene
@@ -2361,8 +2372,10 @@ becoming a second source of truth, and each is a failure the code now prevents:
 Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and dark; the
 2026-12-01 `ground`/`density` axes and the dialog preview were verified on
 393x851 (1080x2340 @440), the same phone at 1.5x font, and 1280x800, light and
-dark; the front matter was verified on 393x851 dark; the offscreen render is
-pinned by `ScenePageRenderHostTest` (a real 393x851dp JPEG from a live activity).
+dark; the front matter, the `plate` header and the header-placed status surface
+were verified on 393x851 dark; the offscreen render is pinned by
+`ScenePageRenderHostTest` (light and dark pages from a live activity, capped at
+1600px).
 `RoleplayStageTest` pins the vocabulary, the contrast floor and the tolerant
 normalisation; `RoleplayFrontTest` pins the front matter; `SceneSkinTest` pins
 the scheme selection, the accent override, the ground/density mapping and the

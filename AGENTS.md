@@ -541,9 +541,9 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `app_propose_prompt`, `trial_run`, `rp_rehearse` (the one subagent-shaped
   runtime: a bounded player child with only `speak`, see
   `docs/proposals/rp-rehearsal-subagent.md` and `docs/07-gotchas.md` A44),
-  `rp_preview` (paints the page offscreen and asks the vision model about the
-  JPEG; absent without a renderer or a vision-capable model, spends the
-  authoring budget, saves no image), and
+  `rp_preview` (paints three views -- phone light, phone dark, tablet -- and asks
+  the vision model about them; absent without a renderer or a vision-capable
+  model, spends the authoring budget, saves no image), and
   `read_conversation` (only while the workshop row names a shared conversation;
   player/narrator text from the active branch inside the user's turn window,
   plus a scene's frozen material -- see A45). None
@@ -614,17 +614,22 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   gradient between the palette's background and surface, so it cannot lower the
   contrast floor) and `density` (`compact`/`balanced`/`airy`, block and message
   gaps only -- never the type scale); `docs/proposals/rp-visual-range.md`
-  records why the lever is dimensions, not parameters.
+  records why the lever is dimensions, not parameters. Two structural axes sit
+  beside them: `header` (`editorial`/`plate`/`bare`: what the opening block
+  draws) and `panelPlacement` (`footer`/`header`: which of the two places the
+  status surface -- HUD or strip -- occupies, never both).
   The optional status strip is scene data (`panel` field order + `panelValues`
-  short text): the app paints it above the composer. Front matter (`scene.front`:
+  short text): the app paints it, and `panelPlacement` chooses above the composer
+  or under the header. Front matter (`scene.front`:
   place, time, epigraph, attribution) is drawn between the header and the
   transcript and is display-only too; a scene with front matter but no stage
   still shows the header, and there is no static cast list because `state.people`
   owns people. The workshop's `rp_preview` paints the same `ScenePageSurface`
-  offscreen (a one-pixel ComposeView in the activity's decor, drawn to a JPEG and
-  removed), sends it to the turn's vision model and returns its text reading --
-  one authoring request, image never saved, absent without a renderer or a
-  vision-capable model. When a strip exists, the
+  offscreen three times (phone light, phone dark, tablet 1280x800; a one-pixel
+  ComposeView in the activity's decor, drawn to JPEGs with the longest side
+  capped at 1600px and removed), sends them in one message to the turn's vision
+  model and returns its text reading -- one authoring request, images never
+  saved, absent without a renderer or a vision-capable model. When a strip exists, the
   model is told to end a reply with one `@@state field=value; ...` line; the app
   hides that line from the story, copy, TTS and export, and applies it to the
   strip after the reply is stored. The stored reply keeps the line so the next

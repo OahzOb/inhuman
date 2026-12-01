@@ -247,9 +247,11 @@ P0 先实现 `novel`；`chat` 与 `screenplay` 是第二、第三个版式，现
 ### 3.9 页面家具与眼睛（2026-12-01）
 
 `scene.front`（`place`/`time`/`epigraph`/`attribution`）是页眉与正文之间的卷首，
-同样 display-only；`rp_preview` 让工坊 agent 看到 App 画出来的这一页（一次视觉模型
-请求，图不落盘）。两者都不自由绘制：agent 写文字、选词表、读描述，App 仍然拥有
-画笔。见 [rp-visual-range.md](rp-visual-range.md) §3.5–3.6。
+同样 display-only；`stage.header`（editorial/plate/bare）与 `stage.panelPlacement`
+（footer/header）让页头排法与状态表面位置成为词表里的选择；`rp_preview` 让工坊
+agent 看到 App 画出来的这一页（三视图、一次视觉模型请求，图不落盘）。这些都不
+自由绘制：agent 写文字、选词表、读描述，App 仍然拥有画笔。见
+[rp-visual-range.md](rp-visual-range.md) §3.2.1–3.6。
 
 ---
 

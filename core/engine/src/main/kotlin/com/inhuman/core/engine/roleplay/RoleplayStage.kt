@@ -65,6 +65,10 @@ data class SceneStage(
     val ground: String = "",
     /** One of [StageDensity] ids; empty means the default. */
     val density: String = "",
+    /** One of [StageHeaderStyle] ids; empty means the default. */
+    val header: String = "",
+    /** One of [StagePanelPlacement] ids; empty means the default. */
+    val panelPlacement: String = "",
     /** The small line above the title, e.g. "第三场 · 内景 · 旧宅门廊 · 黄昏". */
     val kicker: String = "",
     /** One or more [StagePanelField] ids, in display order. */
@@ -300,6 +304,59 @@ enum class StageDensity(val id: String, val bestFor: String) {
 }
 
 /**
+ * How the page's opening block is set.
+ *
+ * All three are implemented by the same header composable; the values change
+ * alignment and what is shown, never the type scale. They are named compositions
+ * rather than alignment values because a page should be judged as a whole.
+ */
+enum class StageHeaderStyle(val id: String, val bestFor: String) {
+    /** Left-aligned kicker, name and premise; the default page. */
+    Editorial("editorial", "a field note or a novel's opening; kicker, name and premise"),
+
+    /** Centred name over a short accent rule; a title page. */
+    Plate("plate", "a title page or a formal scene; the name centred over a short rule"),
+
+    /** The name and a rule only; the title carries the scene. */
+    Bare("bare", "the title carries the scene; no kicker or premise on the page"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageHeaderStyle? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageHeaderStyle = fromOrNull(raw) ?: Editorial
+    }
+}
+
+/**
+ * Where the status surface sits: above the composer (the default) or under the
+ * page header.
+ *
+ * It moves whatever the scene shows -- the typed status HUD or the four-field
+ * strip -- so a scene never has two status surfaces at once.
+ */
+enum class StagePanelPlacement(val id: String, val bestFor: String) {
+    /** Above the composer, near the player's hands. */
+    Footer("footer", "the status stays near the composer; the default"),
+
+    /** Under the header, like a game HUD. */
+    Header("header", "a HUD under the header; the story reads below the status"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StagePanelPlacement? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StagePanelPlacement = fromOrNull(raw) ?: Footer
+    }
+}
+
+/**
  * One field of the optional status strip.
  *
  * The field ids are fixed; the labels and values are content the author may
@@ -365,7 +422,8 @@ object RoleplayStage {
         return stage.mood.isNotBlank() || stage.presentation.isNotBlank() ||
             stage.ornament.isNotBlank() || stage.accent.isNotBlank() ||
             stage.typeface.isNotBlank() || stage.ground.isNotBlank() ||
-            stage.density.isNotBlank() || stage.kicker.isNotBlank() ||
+            stage.density.isNotBlank() || stage.header.isNotBlank() ||
+            stage.panelPlacement.isNotBlank() || stage.kicker.isNotBlank() ||
             stage.panel.any { it.isNotBlank() } ||
             stage.panelValues.values.any { it.isNotBlank() } || stage.immersive
     }
@@ -402,6 +460,8 @@ object RoleplayStage {
             typeface = StageTypeface.from(raw.typeface).id,
             ground = StageGround.from(raw.ground).id,
             density = StageDensity.from(raw.density).id,
+            header = StageHeaderStyle.from(raw.header).id,
+            panelPlacement = StagePanelPlacement.from(raw.panelPlacement).id,
             kicker = raw.kicker.trim(),
             panel = knownPanel,
             panelValues = knownValues.filterKeys { it in knownPanel },
@@ -469,6 +529,23 @@ object RoleplayStage {
             issues += RoleplayValidator.Issue(
                 "stage.density",
                 "unknown density; allowed: ${StageDensity.entries.joinToString(", ") { it.id }}",
+            )
+        }
+        if (raw.header.isNotBlank() && StageHeaderStyle.fromOrNull(raw.header) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.header",
+                "unknown header; allowed: " +
+                    StageHeaderStyle.entries.joinToString(", ") { it.id },
+            )
+        }
+        if (
+            raw.panelPlacement.isNotBlank() &&
+            StagePanelPlacement.fromOrNull(raw.panelPlacement) == null
+        ) {
+            issues += RoleplayValidator.Issue(
+                "stage.panelPlacement",
+                "unknown panel placement; allowed: " +
+                    StagePanelPlacement.entries.joinToString(", ") { it.id },
             )
         }
         val kicker = raw.kicker.trim()
@@ -547,6 +624,8 @@ object RoleplayStage {
             append("; accent ").append(stage.accent)
             append("; ground ").append(stage.ground)
             append("; density ").append(stage.density)
+            append("; header ").append(stage.header)
+            append("; placement ").append(stage.panelPlacement)
             append("; kicker ").append(stage.kicker.length).append('/')
             append(RoleplayStageLimits.KICKER_MAX)
             append("; panel ")

@@ -40,7 +40,9 @@ import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneState
+import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageOrnament
+import com.inhuman.core.engine.roleplay.StagePanelPlacement
 
 /**
  * Everything a proposal would create, before it creates anything.
@@ -234,6 +236,8 @@ private fun ScenePagePreview(
 	state: SceneState?,
 ) {
 	val hud = remember(state) { RoleplayState.hud(state) }
+	val hudAtHeader = StagePanelPlacement.from(skin?.stage?.panelPlacement ?: "") ==
+		StagePanelPlacement.Header
 	val page: @Composable () -> Unit = {
 		Column(
 			modifier = Modifier
@@ -250,35 +254,29 @@ private fun ScenePagePreview(
 				.padding(horizontal = 16.dp, vertical = 14.dp),
 			verticalArrangement = Arrangement.spacedBy(6.dp),
 		) {
-			if (skin?.kicker?.isNotBlank() == true) {
-				Eyebrow(text = skin.kicker, color = MaterialTheme.colorScheme.primary)
-			}
-			Text(
-				text = title,
-				style = MaterialTheme.typography.headlineSmall,
-				color = MaterialTheme.colorScheme.onSurface,
-				maxLines = 2,
-				overflow = TextOverflow.Ellipsis,
+			// The same header the conversation paints, so a proposed scene cannot
+			// advertise a header composition or kicker it would not draw.
+			SceneHeader(
+				name = title,
+				premise = premise,
+				skin = skin,
+				style = StageHeaderStyle.from(skin?.stage?.header ?: ""),
 			)
-			if (premise.isNotBlank()) {
-				Text(
-					text = premise,
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
-			}
 			if (front != null) {
 				SceneFrontMatter(
 					front = front,
 					ornament = StageOrnament.from(skin?.stage?.ornament ?: ""),
 				)
 			}
+			if (hudAtHeader && state != null && !hud.isEmpty) {
+				SceneStateHud(state = state)
+			}
 			if (greeting.isNotBlank()) {
 				// The same painter the conversation uses, so the preview cannot
 				// promise a layout the created scene would not draw.
 				RoleplayText(text = greeting, isStreaming = false, stage = skin?.stage)
 			}
-			if (state != null && !hud.isEmpty) {
+			if (!hudAtHeader && state != null && !hud.isEmpty) {
 				// The same HUD the conversation page paints, so a proposed scene
 				// cannot advertise pins the created one would not show.
 				SceneStateHud(state = state)

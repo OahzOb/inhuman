@@ -7,8 +7,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.inhuman.core.common.diag.Diag
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
@@ -45,9 +48,13 @@ internal class ScenePageRenderHost(
 
     override suspend fun render(request: ScenePageRenderRequest): ByteArray? =
         withContext(Dispatchers.Main) {
-            val density = activity.resources.displayMetrics.density
-            val width = (request.widthDp * density).roundToInt()
-            val height = (request.heightDp * density).roundToInt()
+            val deviceDensity = activity.resources.displayMetrics.density
+            val longestDp = maxOf(request.widthDp, request.heightDp)
+            // Cap the pixel size: a 1280dp tablet page at 2.75x would be a
+            // 31 MP bitmap that only makes the JPEG bigger, not clearer.
+            val scale = minOf(deviceDensity, MAX_LONGEST_PX / longestDp)
+            val width = (request.widthDp * scale).roundToInt()
+            val height = (request.heightDp * scale).roundToInt()
             if (width <= 0 || height <= 0) return@withContext null
             val decor = activity.window?.decorView as? ViewGroup ?: return@withContext null
             if (!decor.isAttachedToWindow) return@withContext null
@@ -55,15 +62,20 @@ internal class ScenePageRenderHost(
             val host = FrameLayout(activity).apply { alpha = 0f }
             val view = ComposeView(activity).apply {
                 setContent {
-                    ScenePageSurface(
-                        stage = request.stage,
-                        front = request.front,
-                        name = request.name,
-                        premise = request.premise,
-                        body = request.body,
-                        panelEntries = request.panelEntries,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = scale, fontScale = 1f),
+                    ) {
+                        ScenePageSurface(
+                            stage = request.stage,
+                            front = request.front,
+                            name = request.name,
+                            premise = request.premise,
+                            body = request.body,
+                            panelEntries = request.panelEntries,
+                            darkOverride = request.dark,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
             host.addView(view, FrameLayout.LayoutParams(width, height))
@@ -108,5 +120,8 @@ internal class ScenePageRenderHost(
         const val SETTLE_MS = 150L
 
         const val JPEG_QUALITY = 88
+
+        /** Longest image side, in pixels; a vision model downsizes beyond this. */
+        const val MAX_LONGEST_PX = 1_600f
     }
 }

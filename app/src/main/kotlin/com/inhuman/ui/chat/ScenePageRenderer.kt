@@ -31,9 +31,10 @@ fun interface ScenePageRenderer {
 /**
  * One page to render.
  *
- * Sizes are **dp**, not pixels: the page is a phone-sized page, and the host
- * converts with the device's density so a render on a tablet is still the
- * 393dp layout the user would see on a phone -- not a stretched one.
+ * Sizes are **dp**: the host converts them with a density capped so the longest
+ * side stays at [ScenePageRenderHost.MAX_LONGEST_PX] pixels -- a 1280dp tablet
+ * page is a wide layout, not a 3500-pixel bitmap the vision model will throw
+ * away.
  */
 data class ScenePageRenderRequest(
     val stage: SceneStage?,
@@ -44,6 +45,8 @@ data class ScenePageRenderRequest(
     val panelEntries: List<Pair<StagePanelField, String>> = emptyList(),
     val widthDp: Int = PHONE_WIDTH_DP,
     val heightDp: Int = PHONE_HEIGHT_DP,
+    /** Force one scheme, or null to follow the device. */
+    val dark: Boolean? = null,
 ) {
     companion object {
         /** A phone-sized page, the layout most scenes are read on. */

@@ -656,11 +656,15 @@ a scene break uses the stage's ornament, and the streaming tail gets a caret.
 same dialogue paragraph becomes a bubble on the page's surface with an accent
 hairline and narration becomes small asides, or `screenplay`, where a line that
 starts with `名字：` becomes a speaker label over its line and every other line is
-an indented stage direction. Two more axes were added on 2026-12-01
+an indented stage direction. Four axes were added on 2026-12-01
 (`docs/proposals/rp-visual-range.md`): `stage.ground` is a gradient between the
 palette's `background` and `surface` (`plain`, `canopy`, `room`), so it cannot
 lower the contrast floor; `stage.density` (`compact`, `balanced`, `airy`) changes
-only the gaps between blocks and between messages, never the type scale. The scene header (kicker + character name +
+only the gaps between blocks and between messages, never the type scale;
+`stage.header` (`editorial`, `plate`, `bare`) sets the opening block (left,
+centred over a short accent rule, or name-and-rule only); and
+`stage.panelPlacement` (`footer`, `header`) moves the status surface above the
+composer or under the page header. The scene header (kicker + character name +
 premise) is an app-data row above the transcript, and a staged reply drops its
 per-message eyebrow because the one speaker is already named once. The page is
 capped at `ReadableMeasure` (640dp) and centred, and the composer is capped to
@@ -697,8 +701,10 @@ page instead of failing the scene. The serif face is a bundled Noto Serif SC
 subset. Verified on 360x640, 360x640 at 1.5x font and 1280x800, light and
 dark; the 2026-12-01 `ground`/`density` axes and the live preview were verified
 on 393x851 (1080x2340 @440), the same phone at 1.5x font, and 1280x800, light
-and dark; the front matter and the offscreen render were verified on 393x851
-(dark) and by `ScenePageRenderHostTest` (a real 393x851dp JPEG);
+and dark; the front matter, the `plate` header and the header-placed status
+surface were verified on 393x851 (dark); the offscreen render is pinned by
+`ScenePageRenderHostTest` (light and dark pages from a live activity, capped at
+1600px);
 `RoleplayStageTest` / `SceneSkinTest` pin the vocabulary, the contrast
 floor and the light/dark selection.
 
@@ -722,15 +728,18 @@ still shows its character, "The Lamp Keeper".
 
 The agent also gets the page back as **text**, not as a canvas: `rp_preview`
 takes the same `stage`/`front` plus a short sample reply, the host paints
-`ScenePageSurface` offscreen (a one-pixel `ComposeView` added to the activity's
-decor, drawn to a bitmap, removed again), and one JPEG goes to the turn's vision
-model with a prompt that asks it to describe the page and report visible layout
-problems. The result is the model's reading, prefixed as such, with an explicit
-"not a guarantee" line; the image is request payload and is never written into
-the workspace. The tool spends one authoring request from the same budget as
-`trial_run`, and it is absent -- not present-and-failing -- when the user's model
-cannot see images, demo mode is on, or the host has no renderer. Free-form
-drawing is still refused: the agent may look, not paint.
+`ScenePageSurface` offscreen three times -- phone in the light scheme, phone in
+the dark scheme, and a 1280x800 tablet page in the device's scheme (a one-pixel
+`ComposeView` added to the activity's decor, drawn to a bitmap, removed again;
+the longest side is capped at 1600px) -- and the three JPEGs go into one message
+to the turn's vision model with a prompt that labels the views and asks it to
+describe the page and report visible layout problems. The result is the model's
+reading, prefixed as such, with an explicit "not a guarantee" line; the images
+are request payload and are never written into the workspace. The tool spends
+one authoring request from the same budget as `trial_run`, and it is absent --
+not present-and-failing -- when the user's model cannot see images, demo mode is
+on, or the host has no renderer. Free-form drawing is still refused: the agent
+may look, not paint.
 
 ### The status document, the GM/state passes, and the hidden machinery
 

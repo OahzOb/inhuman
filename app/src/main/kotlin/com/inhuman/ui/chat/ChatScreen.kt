@@ -174,9 +174,11 @@ import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageGround
+import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
+import com.inhuman.core.engine.roleplay.StagePanelPlacement
 import com.inhuman.core.engine.roleplay.StagePresentation
 import com.inhuman.core.engine.roleplay.StageTypeface
 import com.inhuman.core.files.WorkspaceSelfCheck
@@ -1846,6 +1848,26 @@ fun ChatScreen(
 			// the start, so on a 1280dp tablet the transcript sat against the
 			// left edge while the composer below it was centred.
 			//
+			// The status surface is one composable with one placement: a typed
+			// status document wins over the stage's four-field strip, and the
+			// stage decides whether it sits above the composer or under the page
+			// header. Building it once keeps the two placements from drifting.
+			val sceneState = roleplayScene?.state
+			val stateHud = remember(sceneState) { RoleplayState.hud(sceneState) }
+			val sceneHud: (@Composable () -> Unit)? = when {
+				sceneState != null && !stateHud.isEmpty -> {
+					{
+						StatusHudSlot {
+							SceneStateHud(state = sceneState, onClick = { showStatusPage = true })
+						}
+					}
+				}
+				sceneSkin != null && sceneSkin.panelEntries.isNotEmpty() -> {
+					{ StatusHudSlot { ScenePanelStrip(entries = sceneSkin.panelEntries) } }
+				}
+				else -> null
+			}
+			val hudAtHeader = sceneSkin?.panelPlacement == StagePanelPlacement.Header
 			// A scene's replies are painted by `RoleplayText` instead of the
 			// Markdown renderer. The flag is a property of the conversation, so
 			// it is read once above rather than per row.
@@ -1897,6 +1919,7 @@ fun ChatScreen(
 								name = roleplayName.ifBlank { displayTitle },
 								premise = roleplayScene?.premise.orEmpty(),
 								skin = sceneSkin,
+								style = StageHeaderStyle.from(sceneSkin?.stage?.header ?: ""),
 							)
 						}
 					}
@@ -1907,6 +1930,11 @@ fun ChatScreen(
 								ornament = StageOrnament.from(sceneSkin?.stage?.ornament ?: ""),
 							)
 						}
+					}
+					// A header-placed status surface is page furniture: it
+					// scrolls with the opening, above the story.
+					if (hudAtHeader && sceneHud != null) {
+						item(key = "scene-hud-top") { sceneHud() }
 					}
 					if (!isContinuous) {
 						compaction?.let { activeCompaction ->
@@ -2146,25 +2174,10 @@ fun ChatScreen(
 				if (sceneSkin != null) SceneTheme(sceneSkin) { transcript() } else transcript()
 			}
 
-			// The status HUD sits between the page and the composer. A scene with
-			// a typed status document shows its authored pins and who is in the
-			// scene; an older scene falls back to the stage's four-field strip.
-			val sceneState = roleplayScene?.state
-			val stateHud = remember(sceneState) { RoleplayState.hud(sceneState) }
-			when {
-				sceneState != null && !stateHud.isEmpty -> {
-					val hud: @Composable () -> Unit = {
-						StatusHudSlot {
-							SceneStateHud(state = sceneState, onClick = { showStatusPage = true })
-						}
-					}
-					if (sceneSkin != null) SceneTheme(sceneSkin) { hud() } else hud()
-				}
-				sceneSkin != null && sceneSkin.panelEntries.isNotEmpty() -> {
-					SceneTheme(sceneSkin) {
-						StatusHudSlot { ScenePanelStrip(entries = sceneSkin.panelEntries) }
-					}
-				}
+			// The status surface sits between the page and the composer unless
+			// the page placed it under the header.
+			if (!hudAtHeader && sceneHud != null) {
+				if (sceneSkin != null) SceneTheme(sceneSkin) { sceneHud() } else sceneHud()
 			}
 
 			if (showTurnPicker) {
@@ -8341,6 +8354,8 @@ private fun SceneSettingsDialog(
 	var typeface by remember(initial) { mutableStateOf(base.stage?.typeface.orEmpty()) }
 	var ground by remember(initial) { mutableStateOf(base.stage?.ground.orEmpty()) }
 	var density by remember(initial) { mutableStateOf(base.stage?.density.orEmpty()) }
+	var header by remember(initial) { mutableStateOf(base.stage?.header.orEmpty()) }
+	var panelPlacement by remember(initial) { mutableStateOf(base.stage?.panelPlacement.orEmpty()) }
 	var kicker by remember(initial) { mutableStateOf(base.stage?.kicker.orEmpty()) }
 	var frontPlace by remember(initial) { mutableStateOf(base.front?.place.orEmpty()) }
 	var frontTime by remember(initial) { mutableStateOf(base.front?.time.orEmpty()) }
@@ -8366,6 +8381,8 @@ private fun SceneSettingsDialog(
 			typeface = typeface,
 			ground = ground,
 			density = density,
+			header = header,
+			panelPlacement = panelPlacement,
 			kicker = kicker.trim(),
 			panel = panel.map { it.first.id },
 			panelValues = panel.associate { it.first.id to it.second },
@@ -8569,6 +8586,34 @@ private fun SceneSettingsDialog(
 					selected = density == entry.id,
 					onClick = { density = entry.id },
 					label = { Text(densityName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_header)) {
+			FilterChip(
+				selected = header.isBlank(),
+				onClick = { header = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageHeaderStyle.entries.forEach { entry ->
+				FilterChip(
+					selected = header == entry.id,
+					onClick = { header = entry.id },
+					label = { Text(headerName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_panel_placement)) {
+			FilterChip(
+				selected = panelPlacement.isBlank(),
+				onClick = { panelPlacement = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StagePanelPlacement.entries.forEach { entry ->
+				FilterChip(
+					selected = panelPlacement == entry.id,
+					onClick = { panelPlacement = entry.id },
+					label = { Text(panelPlacementName(entry)) },
 				)
 			}
 		}
@@ -8797,6 +8842,25 @@ private fun densityName(density: StageDensity): String = stringResource(
 		StageDensity.Compact -> R.string.scene_density_compact
 		StageDensity.Balanced -> R.string.scene_density_balanced
 		StageDensity.Airy -> R.string.scene_density_airy
+	},
+)
+
+/** The localized name of a header composition. */
+@Composable
+private fun headerName(style: StageHeaderStyle): String = stringResource(
+	when (style) {
+		StageHeaderStyle.Editorial -> R.string.scene_header_editorial
+		StageHeaderStyle.Plate -> R.string.scene_header_plate
+		StageHeaderStyle.Bare -> R.string.scene_header_bare
+	},
+)
+
+/** The localized name of a status-surface placement. */
+@Composable
+private fun panelPlacementName(placement: StagePanelPlacement): String = stringResource(
+	when (placement) {
+		StagePanelPlacement.Footer -> R.string.scene_placement_footer
+		StagePanelPlacement.Header -> R.string.scene_placement_header
 	},
 )
 

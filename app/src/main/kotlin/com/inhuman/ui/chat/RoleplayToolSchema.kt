@@ -8,9 +8,11 @@ import com.inhuman.core.engine.roleplay.RoleplayStageLimits
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageGround
+import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
+import com.inhuman.core.engine.roleplay.StagePanelPlacement
 import com.inhuman.core.engine.roleplay.StagePresentation
 import com.inhuman.core.engine.roleplay.StageTypeface
 import com.inhuman.core.engine.roleplay.OpeningFieldKind
@@ -147,6 +149,18 @@ internal object RoleplayToolSchema {
 					"enum" to StageDensity.entries.map { it.id },
 					"description" to "The page's reading rhythm. " +
 						StageDensity.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"header" to mapOf(
+					"type" to "string",
+					"enum" to StageHeaderStyle.entries.map { it.id },
+					"description" to "How the opening block is set. " +
+						StageHeaderStyle.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"panelPlacement" to mapOf(
+					"type" to "string",
+					"enum" to StagePanelPlacement.entries.map { it.id },
+					"description" to "Where the status surface sits. " +
+						StagePanelPlacement.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
 				),
 				"kicker" to mapOf(
 					"type" to "string",

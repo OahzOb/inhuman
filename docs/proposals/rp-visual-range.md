@@ -1,9 +1,9 @@
 # RP 页面：扩维，不放开画笔
 
 > **状态：提议 + v1 已实现（2026-12-01）。** 第 4 步（场景设定的实时预览）、
-> 第 1 步的两个轴（`ground`、`density`）、第 3 步的校验说明、页面家具（`front`）
-> 与「眼睛」（`rp_preview`）已落地；自由绘制仍然拒绝。前作与设计前提见
-> [rp-stage-authoring.md](rp-stage-authoring.md)。
+> 四个轴（`ground`、`density`、`header`、`panelPlacement`）、第 3 步的校验说明、
+> 页面家具（`front`）与「眼睛」（`rp_preview`，三视图）已落地；自由绘制仍然拒绝。
+> 前作与设计前提见 [rp-stage-authoring.md](rp-stage-authoring.md)。
 >
 > 本文回答一个问题：RP 的页面外观现在是「App 内置几套 + agent 从里面选」，
 > 感觉不够。是该内置更多样式，还是把画笔交给 agent？
@@ -99,6 +99,24 @@ agent 的自由度不变（仍然是选），可用组合的空间却变成了�
 只改间距，不改字号与行高：型阶是 App 的，因为它是按窗口矩阵和用户字号缩放选的，
 场景不能把它撤销。数值在 App 层（`SceneTheme.kt`），引擎只有名字。
 
+### 3.2.1 `header`：页头怎么排
+
+| id | 画法 | `bestFor` |
+| --- | --- | --- |
+| `editorial` | 左对齐：kicker、名字、前提、发丝线 | 田野笔记、小说的开场 |
+| `plate` | 居中：kicker、名字、前提，名字下一条 28dp 强调色短线 | 扉页、正式的场 |
+| `bare` | 只有名字和发丝线，kicker 与前提不画 | 标题本身就说明一切 |
+
+三个都由同一个 `SceneHeader` 画，变的只是对齐和显示哪些行；字号不动。`bare` 会
+**有意不画**作者写的前提——这是作者的选择，不是丢数据。
+
+### 3.2.2 `panelPlacement`：状态表面放哪
+
+`footer`（默认，输入框上方）或 `header`（页头下方，像游戏 HUD）。它移动的是**当前
+显示的那个状态表面**：有状态文档时是 `SceneStateHud`，否则是舞台的四字段状态条，
+所以一页永远只有一个状态表面。HUD 的 pin 行本来就可横向滚动，放在页头下方时依然
+如此。
+
 ### 3.3 实时预览（第 4 步）
 
 `SceneSettingsDialog` 的外观区现在先画一小块**真实页面**：页眉、一段示例回复
@@ -145,10 +163,16 @@ front，也照样显示页眉（有家具的页面要报名）。编辑器里是
 ### 3.6 眼睛（`rp_preview`）
 
 工坊工具 `rp_preview`：参数是 `stage`、`front`、`name`、`premise` 和一段示例回复
-`body`（≤900 字）。宿主用**同一个** `ScenePageSurface` 离屏合成一页（1×1 的
-`ComposeView` 挂到 activity 的 decor 上，按 393×851dp 排版，画进 bitmap 后立即移除），
-编码成 JPEG，再向当前视觉模型发**一次**请求：先描述页面，再列最多五条可见问题
-（截断、重叠、对比度、拥挤、对齐），并明确禁止建议 HTML/CSS/像素值。
+`body`（≤900 字）。宿主用**同一个** `ScenePageSurface` 离屏合成三页：
+
+1. 手机 393×851dp，**亮**色方案；
+2. 同一页，**暗**色方案；
+3. 平板 1280×800dp，设备当前方案（正文仍收在 900dp 阅读栏里居中）。
+
+三页都通过一个 1×1 的 `ComposeView`（挂到 activity 的 decor 上，画进 bitmap 后立即
+移除）；像素最长边封顶 1600，所以平板页不会变成一张 31MP 的图。三张 JPEG 放进**同一次**
+视觉请求，prompt 说明第几张是什么，再让模型先描述、后列可见问题（截断、重叠、对比度、
+拥挤、对齐），并明确禁止建议 HTML/CSS/像素值。
 
 结果是一段文本，带固定前缀：这是模型对截图的读法，可能漏看或编造，最终由用户的眼睛
 判断。图片是请求载荷，**不落盘、不进工作区**。
@@ -164,7 +188,8 @@ front，也照样显示页眉（有家具的页面要报名）。编辑器里是
 
 ## 4. 存储、兼容与边界
 
-- 两个字段都在 `SceneStage` 里，默认空串，`normalize` 回退到 `plain` / `balanced`；
+- 四个字段都在 `SceneStage` 里（`ground`/`density`/`header`/`panelPlacement`），默认
+  空串，`normalize` 回退到 `plain`/`balanced`/`editorial`/`footer`；
   `front` 是 `RoleplayScene` 的可选字段，空白归一化为「没有卷首」。
   **没有 DB 迁移**：`sceneJson` 是文本列，codec 加字段即可。
 - `RoleplayCodec` 的 `Json` 是 `ignoreUnknownKeys = true`，所以旧版本读到新字段不会
@@ -195,26 +220,26 @@ front，也照样显示页眉（有家具的页面要报名）。编辑器里是
 
 ## 6. 下一步（未做）
 
-1. **继续扩维**：页头构图（editorial / plate / bare）、状态条位置（composer 上方 /
-   页头下方）。每个轴同样由 App 预设、由校验兜底。
-2. **多比例的眼睛**：现在只渲一张 393×851dp 的图；平板比例、1.5× 字体和亮/暗两张
-   要不要各渲一次，是成本与覆盖的取舍（每多一张就多一次视觉请求或一次拼图）。
-3. **页面家具的下一层**：章节分隔、题记的多段排版——前提是不引入一个静态的第二份
+1. **页面家具的下一层**：章节分隔、题记的多段排版——前提是不引入一个静态的第二份
    角色/状态数据。
+2. **再往下扩维**：页脚（版本行/页码）、标题字级（大标题 vs 小标题）。同样由 App 预设、
+   由校验兜底；只有确认它们能在文本里被验证时才加。
+3. **多语言的版面**：同一套词表在英文/中文下的换行与题记长度是否要分别校验（现在共用
+   字符数上限）。
 
 ---
 
 ## 7. 验收
 
-- 引擎：`RoleplayStageTest` 覆盖两个新词表的 normalize / validate / describe、
+- 引擎：`RoleplayStageTest` 覆盖四个词表的 normalize / validate / describe、
   未知值回退、`rp_format` 文本；`RoleplayFrontTest` 覆盖卷首的归一化、上限、不回声、
   不进 prompt 与 codec 往返；对比度测试不变（ground 不引入新色值）。
-- App：`SceneSkinTest` 覆盖 ground/density 的解析、未知值回退与间距顺序；
-  `RoleplayPreviewToolTest` 覆盖渲染顺序、预算顺序、词表严格性与图片进入请求；
-  `ScenePageRenderHostTest`（instrumentation）用真实 activity 渲染一张 393×851dp 的
-  JPEG，断言尺寸、非空白并写出样本。
+- App：`SceneSkinTest` 覆盖 ground/density/header/placement 的解析、未知值回退与间距
+  顺序；`RoleplayPreviewToolTest` 覆盖三个视图的尺寸与方案、渲染顺序、预算顺序、词表
+  严格性与图片进入请求；`ScenePageRenderHostTest`（instrumentation）用真实 activity
+  渲染亮/暗两页，断言封顶尺寸、非空白且两套方案确实不同，并写出样本。
 - 设备：393×851（1080×2340 @440）、同机 1.5× 字体、1280×800，亮/暗；场景设定
-  对话框的预览随 chip 变化；卷首在会话页与预览里位置一致；提案预览页与创建后的
-  页面一致。
-- 文案：`scene_stage_ground` / `scene_stage_density` / `scene_front_*` / 预览示例均在
-  两条语言里。
+  对话框的预览随 chip 变化；卷首、题版页头和页头状态条在会话页与预览里位置一致；
+  提案预览页与创建后的页面一致。
+- 文案：`scene_stage_ground` / `scene_stage_density` / `scene_stage_header` /
+  `scene_stage_panel_placement` / `scene_front_*` / 预览示例均在两条语言里。

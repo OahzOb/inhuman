@@ -968,6 +968,13 @@
 	<string name="scene_density_compact">Compact</string>
 	<string name="scene_density_balanced">Balanced</string>
 	<string name="scene_density_airy">Airy</string>
+	<string name="scene_stage_header">Header</string>
+	<string name="scene_header_editorial">Editorial</string>
+	<string name="scene_header_plate">Plate</string>
+	<string name="scene_header_bare">Bare</string>
+	<string name="scene_stage_panel_placement">Status position</string>
+	<string name="scene_placement_footer">Above composer</string>
+	<string name="scene_placement_header">Under header</string>
 	<string name="scene_stage_preview">Preview</string>
 	<string name="scene_preview_untitled">Untitled scene</string>
 	<string name="scene_preview_sample">Rain on the eaves.\n\n---\n\n“You came after all.”\n\n*She sets the lamp down.*</string>

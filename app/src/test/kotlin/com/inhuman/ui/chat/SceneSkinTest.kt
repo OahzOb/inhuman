@@ -5,9 +5,11 @@ import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageGround
+import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
+import com.inhuman.core.engine.roleplay.StagePanelPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -117,6 +119,25 @@ class SceneSkinTest {
 		// The canonical stored form, so this release does not write a newer value back.
 		assertEquals("plain", fallback.stage.ground)
 		assertEquals("balanced", fallback.stage.density)
+	}
+
+	@Test
+	fun `header style and status placement are resolved and fall back`() {
+		val skin = sceneSkin(
+			SceneStage(mood = "paper", header = "plate", panelPlacement = "header"),
+			dark = false,
+		)!!
+		assertEquals(StageHeaderStyle.Plate, skin.header)
+		assertEquals(StagePanelPlacement.Header, skin.panelPlacement)
+
+		val fallback = sceneSkin(
+			SceneStage(mood = "paper", header = "future", panelPlacement = "future"),
+			dark = false,
+		)!!
+		assertEquals(StageHeaderStyle.Editorial, fallback.header)
+		assertEquals(StagePanelPlacement.Footer, fallback.panelPlacement)
+		assertEquals("editorial", fallback.stage.header)
+		assertEquals("footer", fallback.stage.panelPlacement)
 	}
 
 	@Test

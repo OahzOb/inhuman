@@ -948,6 +948,13 @@
 	<string name="scene_density_compact">紧凑</string>
 	<string name="scene_density_balanced">均衡</string>
 	<string name="scene_density_airy">疏朗</string>
+	<string name="scene_stage_header">页头</string>
+	<string name="scene_header_editorial">编排</string>
+	<string name="scene_header_plate">题版</string>
+	<string name="scene_header_bare">仅名字</string>
+	<string name="scene_stage_panel_placement">状态条位置</string>
+	<string name="scene_placement_footer">输入框上方</string>
+	<string name="scene_placement_header">页头下方</string>
 	<string name="scene_stage_preview">预览</string>
 	<string name="scene_preview_untitled">未命名场景</string>
 	<string name="scene_preview_sample">雨落在檐上。\n\n---\n\n「你终于来了。」\n\n*她把灯放到桌上。*</string>

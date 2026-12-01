@@ -51,10 +51,12 @@ import com.inhuman.core.engine.roleplay.SceneState
 import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageGround
+import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.core.engine.roleplay.StagePanelField
+import com.inhuman.core.engine.roleplay.StagePanelPlacement
 import com.inhuman.core.engine.roleplay.StageTypeface
 import com.inhuman.core.engine.roleplay.StateField
 import com.inhuman.core.engine.roleplay.StateHudEntry
@@ -79,6 +81,8 @@ internal data class SceneSkin(
     val serif: Boolean,
     val ground: StageGround,
     val density: StageDensity,
+    val header: StageHeaderStyle,
+    val panelPlacement: StagePanelPlacement,
     val ornament: StageOrnament,
     val kicker: String,
     val panel: List<StagePanelField>,
@@ -132,6 +136,8 @@ internal fun sceneSkin(stage: SceneStage?, dark: Boolean): SceneSkin? {
         serif = StageTypeface.from(normalized.typeface) == StageTypeface.Serif,
         ground = StageGround.from(normalized.ground),
         density = StageDensity.from(normalized.density),
+        header = StageHeaderStyle.from(normalized.header),
+        panelPlacement = StagePanelPlacement.from(normalized.panelPlacement),
         ornament = StageOrnament.from(normalized.ornament),
         kicker = normalized.kicker,
         panel = normalized.panel.mapNotNull(StagePanelField::fromOrNull),
@@ -139,8 +145,9 @@ internal fun sceneSkin(stage: SceneStage?, dark: Boolean): SceneSkin? {
 }
 
 @Composable
-internal fun rememberSceneSkin(stage: SceneStage?): SceneSkin? {
-    val dark = isSystemInDarkTheme()
+internal fun rememberSceneSkin(stage: SceneStage?, darkOverride: Boolean? = null): SceneSkin? {
+    val systemDark = isSystemInDarkTheme()
+    val dark = darkOverride ?: systemDark
     val resolved = remember(stage) { RoleplayStage.normalize(stage) } ?: return null
     return remember(resolved, dark) { sceneSkin(resolved, dark) }
 }
@@ -223,29 +230,77 @@ internal fun SceneHeader(
     name: String,
     premise: String,
     skin: SceneSkin?,
+    style: StageHeaderStyle = StageHeaderStyle.Editorial,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (skin != null && skin.kicker.isNotBlank()) {
-            Eyebrow(text = skin.kicker, color = MaterialTheme.colorScheme.primary)
-        }
+    val kicker = skin?.kicker.orEmpty()
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val title = @Composable {
         Text(
             text = name,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = if (style == StageHeaderStyle.Plate) TextAlign.Center else null,
+            modifier = if (style == StageHeaderStyle.Plate) Modifier.fillMaxWidth() else Modifier,
         )
+    }
+    val premiseLine = @Composable {
         if (premise.isNotBlank()) {
             Text(
                 text = premise,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = muted,
+                textAlign = if (style == StageHeaderStyle.Plate) TextAlign.Center else null,
+                modifier = if (style == StageHeaderStyle.Plate) Modifier.fillMaxWidth() else Modifier,
             )
         }
-        Spacer(Modifier.height(2.dp))
-        Hairline(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = if (style == StageHeaderStyle.Plate) {
+            Alignment.CenterHorizontally
+        } else {
+            Alignment.Start
+        },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        when (style) {
+            StageHeaderStyle.Editorial -> {
+                if (skin != null && kicker.isNotBlank()) {
+                    Eyebrow(text = kicker, color = accent)
+                }
+                title()
+                premiseLine()
+                Spacer(Modifier.height(2.dp))
+                Hairline(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            StageHeaderStyle.Plate -> {
+                if (skin != null && kicker.isNotBlank()) {
+                    Text(
+                        text = kicker.uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                title()
+                premiseLine()
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(1.dp)
+                        .background(accent.copy(alpha = 0.8f)),
+                )
+            }
+            StageHeaderStyle.Bare -> {
+                title()
+                Spacer(Modifier.height(2.dp))
+                Hairline(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
     }
 }
 

@@ -323,6 +323,17 @@ object RoleplaySpec {
 				"the page's reading rhythm; compact tightens the gaps, airy opens them",
 		)
 		appendLine(
+			"  - header (one of ${StageHeaderStyle.entries.joinToString(" | ") { it.id }}): " +
+				"how the opening block is set; editorial is left-aligned, plate is centred " +
+				"over a short rule, bare shows the name only",
+		)
+		appendLine(
+			"  - panelPlacement (one of " +
+				"${StagePanelPlacement.entries.joinToString(" | ") { it.id }}): where the " +
+				"status surface sits; footer is above the composer, header puts it under " +
+				"the page header",
+		)
+		appendLine(
 			"  - kicker (string, ≤ ${RoleplayStageLimits.KICKER_MAX} characters): the small " +
 				"line above the title, e.g. the scene and place",
 		)

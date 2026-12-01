@@ -91,17 +91,36 @@ class RoleplayPreviewToolTest {
 		assertFalse(result.content, result.isError)
 		assertTrue(result.content.contains("The header is legible"))
 		assertTrue(result.content.contains("not a guarantee"))
-		assertEquals(1, renderer.requests.size)
-		assertEquals("沈砚", renderer.requests.single().name)
+		assertEquals(3, renderer.requests.size)
+		assertEquals("沈砚", renderer.requests.first().name)
 		assertEquals(1, spent.get())
-		// The image went to the provider exactly once, as a user message part.
+		// Three views, one request, three image parts in that one message.
 		val request = provider.requests.single()
 		assertEquals("vision-model", request.model)
-		assertEquals(1, request.messages.flatMap { it.images }.size)
+		assertEquals(1, request.messages.count { it.images.isNotEmpty() })
+		assertEquals(3, request.messages.flatMap { it.images }.size)
 		assertTrue(
-			request.messages.flatMap { it.images }.single().bytes
-				.contentEquals(byteArrayOf(1, 2, 3)),
+			request.messages.flatMap { it.images }.all {
+				it.bytes.contentEquals(byteArrayOf(1, 2, 3))
+			},
 		)
+	}
+
+	@Test
+	fun `the three views are light phone, dark phone and tablet`() = runBlocking {
+		val renderer = FakeRenderer()
+		tool(renderer).execute(args("body" to text("雨。")))
+
+		val requests = renderer.requests
+		assertEquals(3, requests.size)
+		assertEquals(false, requests[0].dark)
+		assertEquals(true, requests[1].dark)
+		assertEquals(ScenePageRenderRequest.PHONE_WIDTH_DP, requests[0].widthDp)
+		assertEquals(ScenePageRenderRequest.PHONE_HEIGHT_DP, requests[0].heightDp)
+		assertEquals(RoleplayPreviewTool.TABLET_WIDTH_DP, requests[2].widthDp)
+		assertEquals(RoleplayPreviewTool.TABLET_HEIGHT_DP, requests[2].heightDp)
+		// The tablet view follows the device scheme.
+		assertEquals(null, requests[2].dark)
 	}
 
 	@Test
@@ -142,7 +161,7 @@ class RoleplayPreviewToolTest {
 			),
 		)
 
-		val request = renderer.requests.single()
+		val request = renderer.requests.first()
 		assertEquals("night", request.stage?.mood)
 		assertEquals(StageGround.Room.id, request.stage?.ground)
 		assertEquals(StageDensity.Compact.id, request.stage?.density)
@@ -158,7 +177,8 @@ class RoleplayPreviewToolTest {
 		val result = tool(renderer, provider, spent = spent).execute(args("body" to text("雨。")))
 
 		assertTrue(result.isError)
-		assertTrue(result.content.contains("could not be rendered"))
+		assertTrue(result.content.contains("phone, light"))
+		assertEquals(1, renderer.requests.size)
 		assertEquals(0, spent.get())
 		assertTrue(provider.requests.isEmpty())
 	}
@@ -171,7 +191,7 @@ class RoleplayPreviewToolTest {
 
 		assertTrue(result.isError)
 		assertTrue(result.content.contains("budget"))
-		assertEquals(1, renderer.requests.size)
+		assertEquals(3, renderer.requests.size)
 		assertTrue(provider.requests.isEmpty())
 	}
 
@@ -193,6 +213,6 @@ class RoleplayPreviewToolTest {
 		val renderer = FakeRenderer()
 		tool(renderer).execute(args("body" to text("雨。"), "stage" to json("{}")))
 
-		assertEquals(null, renderer.requests.single().stage)
+		assertEquals(null, renderer.requests.first().stage)
 	}
 }

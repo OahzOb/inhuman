@@ -7,16 +7,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.inhuman.core.design.Layout
 import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneStage
+import com.inhuman.core.engine.roleplay.StageHeaderStyle
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
+import com.inhuman.core.engine.roleplay.StagePanelPlacement
 
 /**
  * One scene page, painted from the same parts the conversation uses.
@@ -38,9 +43,19 @@ internal fun ScenePageSurface(
     premise: String,
     body: String,
     panelEntries: List<Pair<StagePanelField, String>>,
+    /**
+     * Force one scheme, or null to follow the device.
+     *
+     * The workshop preview renders both schemes, because a page that is only
+     * checked in the mode the author happens to run is half-checked.
+     */
+    darkOverride: Boolean? = null,
     modifier: Modifier = Modifier,
 ) {
-    val skin = rememberSceneSkin(stage)
+    val skin = rememberSceneSkin(stage, darkOverride)
+    val style = StageHeaderStyle.from(stage?.header ?: "")
+    val placement = StagePanelPlacement.from(stage?.panelPlacement ?: "")
+    val stripAtHeader = placement == StagePanelPlacement.Header
     val page: @Composable () -> Unit = {
         Column(
             modifier = modifier
@@ -51,22 +66,38 @@ internal fun ScenePageSurface(
                     } else {
                         Modifier.background(MaterialTheme.colorScheme.background)
                     },
-                )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                ),
         ) {
-            if (skin != null || front != null) {
-                SceneHeader(name = name, premise = premise, skin = skin)
-            }
-            if (front != null) {
-                SceneFrontMatter(
-                    front = front,
-                    ornament = StageOrnament.from(stage?.ornament ?: ""),
-                )
-            }
-            RoleplayText(text = body, isStreaming = false, stage = stage)
-            if (panelEntries.isNotEmpty()) {
-                ScenePanelStrip(entries = panelEntries)
+            // The page is a reading column even on a tablet: the ground fills
+            // the window, the text stops at the chat measure and centres.
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = Layout.ChatMeasure)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (skin != null || front != null) {
+                        SceneHeader(name = name, premise = premise, skin = skin, style = style)
+                    }
+                    if (front != null) {
+                        SceneFrontMatter(
+                            front = front,
+                            ornament = StageOrnament.from(stage?.ornament ?: ""),
+                        )
+                    }
+                    if (stripAtHeader && panelEntries.isNotEmpty()) {
+                        ScenePanelStrip(entries = panelEntries)
+                    }
+                    RoleplayText(text = body, isStreaming = false, stage = stage)
+                    if (!stripAtHeader && panelEntries.isNotEmpty()) {
+                        ScenePanelStrip(entries = panelEntries)
+                    }
+                }
             }
         }
     }

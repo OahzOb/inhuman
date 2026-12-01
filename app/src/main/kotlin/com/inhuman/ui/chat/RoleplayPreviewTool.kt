@@ -67,12 +67,13 @@ internal class RoleplayPreviewTool(
 
     override val description: String =
         "Look at the page this scene's display settings would render. The app paints " +
-            "a full-size phone page (stage, front matter and one sample reply) and the " +
-            "current vision model describes what it sees. Use it before rp_create_scene " +
-            "when the user cares about how the page looks; fix what it reports and call " +
-            "it again. It costs one extra provider request per call (the same authoring " +
-            "budget as trial_run), saves no image and creates no scene. The answer is a " +
-            "model's reading of a screenshot, not a guarantee -- the user's eye is the judge."
+            "three views -- the phone page in the light scheme, the same page in the dark " +
+            "scheme, and a tablet-width page -- and the current vision model reviews them " +
+            "together. Use it before rp_create_scene when the user cares about how the " +
+            "page looks; fix what it reports and call it again. It costs one extra " +
+            "provider request per call (the same authoring budget as trial_run), saves no " +
+            "image and creates no scene. The answer is a model's reading of screenshots, " +
+            "not a guarantee -- the user's eye is the judge."
 
     override val parameters: Map<String, Any?> = mapOf(
         "type" to "object",
@@ -145,21 +146,45 @@ internal class RoleplayPreviewTool(
             }
         }.orEmpty()
 
-        val image = renderer.render(
-            ScenePageRenderRequest(
+        val views = listOf(
+            "phone, light" to ScenePageRenderRequest(
                 stage = stage,
                 front = front,
                 name = name,
                 premise = premise,
                 body = body,
                 panelEntries = panels,
+                dark = false,
             ),
-        ) ?: return ToolResult.error(
-            "The page could not be rendered on this device, so there is nothing to look at. " +
-                "Ask the user to check the page in the scene settings preview instead.",
+            "phone, dark" to ScenePageRenderRequest(
+                stage = stage,
+                front = front,
+                name = name,
+                premise = premise,
+                body = body,
+                panelEntries = panels,
+                dark = true,
+            ),
+            "tablet, current theme" to ScenePageRenderRequest(
+                stage = stage,
+                front = front,
+                name = name,
+                premise = premise,
+                body = body,
+                panelEntries = panels,
+                widthDp = TABLET_WIDTH_DP,
+                heightDp = TABLET_HEIGHT_DP,
+            ),
         )
+        val images = views.map { (label, request) ->
+            renderer.render(request) ?: return ToolResult.error(
+                "The $label view could not be rendered on this device, so there is " +
+                    "nothing to look at. Ask the user to check the page in the scene " +
+                    "settings preview instead.",
+            )
+        }
 
-        // Spend only after a render exists: a failed render costs nothing.
+        // Spend only after every render exists: a failed render costs nothing.
         takeBudget() ?: return ToolResult.error(
             "No page-preview budget is left in this conversation. Ask the user to " +
                 "authorize another authoring budget, then call rp_preview again.",
@@ -167,21 +192,22 @@ internal class RoleplayPreviewTool(
 
         Diag.i(
             "scene-preview",
-            "render bytes=${image.size} model=${model.take(80)} " +
-                "mood=${stage?.mood ?: "default"} front=${front != null}",
+            "render views=${images.size} bytes=${images.sumOf { it.size }} " +
+                "model=${model.take(80)} mood=${stage?.mood ?: "default"} front=${front != null}",
         )
-        val reading = withTimeoutOrNull(VISION_TIMEOUT_MS) { describe(image) }
+        val reading = withTimeoutOrNull(VISION_TIMEOUT_MS) { describe(images) }
             ?: return ToolResult.error(
                 "The page was rendered, but the vision request timed out. Try once more, " +
                     "or check the page in the scene settings preview.",
             )
         val text = buildString {
-            append("Rendered the page at ${ScenePageRenderRequest.PHONE_WIDTH_DP}x")
-            append("${ScenePageRenderRequest.PHONE_HEIGHT_DP} dp with the conversation's model ")
-            append("(${model.take(80)}); the image was not saved and no scene was created.\n\n")
+            append("Rendered three views (phone light, phone dark, tablet ") 
+            append("${TABLET_WIDTH_DP}x$TABLET_HEIGHT_DP dp in the device's current scheme) ")
+            append("with the conversation's model (${model.take(80)}); the images were not ")
+            append("saved and no scene was created.\n\n")
             append("What the vision model sees:\n")
             append(reading.ifBlank { "[the model returned no description]" })
-            append("\n\nA model's description of a screenshot can miss or invent detail; ")
+            append("\n\nA model's description of screenshots can miss or invent detail; ")
             append("it is a second pair of eyes, not a guarantee. The user's eye is the judge.")
         }
         ToolResult.ok(text)
@@ -192,15 +218,17 @@ internal class RoleplayPreviewTool(
         ToolResult.error("could not preview the page: ${failure.message ?: "unknown error"}")
     }
 
-    private suspend fun describe(jpeg: ByteArray): String {
+    private suspend fun describe(jpegs: List<ByteArray>): String {
         val request = ChatRequest(
             model = model,
             messages = listOf(
                 ChatMessage(Role.System, SYSTEM_PROMPT),
                 ChatMessage(
                     role = Role.User,
-                    content = "Review this rendered page.",
-                    images = listOf(ChatImage("image/jpeg", jpeg)),
+                    content = "Image 1: the phone page in the light scheme. Image 2: the same " +
+                        "page in the dark scheme. Image 3: the same page at tablet width, in " +
+                        "the device's current scheme. Review all three.",
+                    images = jpegs.map { ChatImage("image/jpeg", it) },
                 ),
             ),
             tools = emptyList(),
@@ -274,18 +302,23 @@ internal class RoleplayPreviewTool(
 
         const val PREMISE_MAX = 300
 
+        /** The wide view; the page caps its reading column at `Layout.ChatMeasure`. */
+        const val TABLET_WIDTH_DP = 1_280
+        const val TABLET_HEIGHT_DP = 800
+
         private const val VISION_TIMEOUT_MS = 60_000L
 
         private val json = Json { ignoreUnknownKeys = true }
 
         private const val SYSTEM_PROMPT =
-            "You are reviewing a screenshot of one page rendered by a reading app. " +
-                "Describe only what is visible: do not continue the story, do not rewrite " +
-                "the text, and do not invent anything that is not on the page. Then report " +
-                "visible layout problems -- clipped or overlapping text, unreadable " +
-                "contrast, crowding, broken alignment, a heading that wraps badly, or " +
-                "conspicuous empty space. Never suggest HTML, CSS or pixel values; the app " +
-                "owns those. If the page looks sound, say so plainly."
+            "You are reviewing screenshots of one page rendered by a reading app, at " +
+                "different sizes and colour schemes. Describe only what is visible: do " +
+                "not continue the story, do not rewrite the text, and do not invent " +
+                "anything that is not on the page. Then report visible layout problems -- " +
+                "clipped or overlapping text, unreadable contrast, crowding, broken " +
+                "alignment, a heading that wraps badly, or conspicuous empty space -- and " +
+                "say which view shows each. Never suggest HTML, CSS or pixel values; the " +
+                "app owns those. If the page looks sound in every view, say so plainly."
     }
 }
 

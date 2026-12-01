@@ -70,6 +70,8 @@ class RoleplayStageTest {
 				typeface = "future-face",
 				ground = "future-ground",
 				density = "future-density",
+				header = "future-header",
+				panelPlacement = "future-placement",
 				kicker = "  The hall  ",
 				panel = listOf("time", "future-field", "time"),
 			),
@@ -83,6 +85,8 @@ class RoleplayStageTest {
 		assertEquals("serif", stage.typeface)
 		assertEquals("plain", stage.ground)
 		assertEquals("balanced", stage.density)
+		assertEquals("editorial", stage.header)
+		assertEquals("footer", stage.panelPlacement)
 		assertEquals("The hall", stage.kicker)
 		assertEquals(listOf("time"), stage.panel)
 	}
@@ -104,7 +108,13 @@ class RoleplayStageTest {
 	@Test
 	fun `validate reports an unknown value without echoing it`() {
 		val issues = RoleplayStage.validate(
-			SceneStage(mood = "secret-mood", ground = "secret-ground", density = "secret-density"),
+			SceneStage(
+				mood = "secret-mood",
+				ground = "secret-ground",
+				density = "secret-density",
+				header = "secret-header",
+				panelPlacement = "secret-placement",
+			),
 		)
 
 		val issue = issues.single { it.field == "stage.mood" }
@@ -112,6 +122,8 @@ class RoleplayStageTest {
 		assertTrue(issue.message.contains("paper"))
 		assertTrue(issues.any { it.field == "stage.ground" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.density" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.header" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.panelPlacement" && !it.warning })
 		assertFalse(
 			"the validator must not quote the authored value",
 			issues.joinToString { it.render() }.contains("secret-"),
@@ -152,6 +164,16 @@ class RoleplayStageTest {
 		}
 		for (density in StageDensity.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(density = density.id)).none { !it.warning })
+		}
+		for (style in StageHeaderStyle.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(header = style.id)).none { !it.warning })
+		}
+		for (placement in StagePanelPlacement.entries) {
+			assertTrue(
+				RoleplayStage.validate(SceneStage(panelPlacement = placement.id)).none {
+					!it.warning
+				},
+			)
 		}
 		for (field in StagePanelField.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(panel = listOf(field.id))).none { !it.warning })
@@ -230,6 +252,8 @@ class RoleplayStageTest {
 				mood = "ink",
 				ground = "canopy",
 				density = "compact",
+				header = "plate",
+				panelPlacement = "header",
 				kicker = "黄昏",
 				panel = listOf("time", "place"),
 				panelValues = mapOf("time" to "黄昏", "place" to "旧宅门廊"),
@@ -240,6 +264,8 @@ class RoleplayStageTest {
 		assertTrue(text.contains("ink / novel"))
 		assertTrue(text.contains("ground canopy"))
 		assertTrue(text.contains("density compact"))
+		assertTrue(text.contains("header plate"))
+		assertTrue(text.contains("placement header"))
 		assertTrue(text.contains("kicker 2/${RoleplayStageLimits.KICKER_MAX}"))
 		assertTrue(text.contains("panel time=黄昏, place=旧宅门廊"))
 		assertTrue(text.contains("immersive yes"))
@@ -302,6 +328,8 @@ class RoleplayStageTest {
 			addAll(StageTypeface.entries.map { it.id })
 			addAll(StageGround.entries.map { it.id })
 			addAll(StageDensity.entries.map { it.id })
+			addAll(StageHeaderStyle.entries.map { it.id })
+			addAll(StagePanelPlacement.entries.map { it.id })
 			addAll(StagePanelField.entries.map { it.id })
 		}
 
