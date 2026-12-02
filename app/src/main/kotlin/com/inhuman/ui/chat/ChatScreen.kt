@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
@@ -32,6 +33,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +114,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -214,6 +219,7 @@ import com.inhuman.ui.common.toolGroups
 import com.inhuman.ui.common.openWorkspaceFile
 import com.inhuman.ui.common.WorkspaceAudioPlayer
 import com.inhuman.ui.common.exportFileName
+import com.inhuman.ui.settings.SettingsSectionId
 import com.inhuman.ui.ssh.SshHostSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -277,7 +283,7 @@ fun ChatScreen(
 	focusMessageId: String? = null,
 	onFocusConsumed: () -> Unit = {},
 	onBack: () -> Unit,
-	onOpenSettings: () -> Unit,
+	onOpenSettings: (SettingsSectionId?) -> Unit,
 	onOpenFiles: () -> Unit = {},
 	/** Open another conversation, created beside this one. */
 	onOpenConversation: (String) -> Unit = {},
@@ -311,6 +317,10 @@ fun ChatScreen(
 	val playbackFailedText = stringResource(R.string.chat_audio_play_failed)
 	val defaultModel = stringResource(R.string.chat_model_fallback)
 	val defaultProvider = stringResource(R.string.chat_provider_fallback)
+	// Resolved here rather than inside the long-press lambda, which runs
+	// outside composition and cannot call `stringResource`.
+	val youLabel = stringResource(R.string.chat_you)
+	val assistantLabel = stringResource(R.string.chat_assistant)
 	val title by fieldOf(viewModel.state, defaultTitle) { it.title }
 	val modelLabel by fieldOf(viewModel.state, defaultModel) { it.modelLabel }
 	val displayTitle = title.ifBlank { defaultTitle }
@@ -427,6 +437,15 @@ fun ChatScreen(
 	// the compiler then reports "function invocation expected" rather than
 	// anything about naming. The same trap caught the documents provider.
 	val ctx = LocalContext.current
+	// Copy feedback for the message actions. The renderer's own code-block
+	// button writes to the clipboard directly, so this is the app's one place
+	// that says "it happened" instead of relying on the system's preview.
+	val snackbarHostState = remember { SnackbarHostState() }
+	val copiedNotice = stringResource(R.string.chat_copied)
+	val copyToClipboard: (String) -> Unit = { text ->
+		copyReply(ctx, text)
+		scope.launch { snackbarHostState.showSnackbar(copiedNotice) }
+	}
 	var audioBusy by remember { mutableStateOf(false) }
 	var audioTranscript by remember { mutableStateOf<String?>(null) }
 	var audioError by remember { mutableStateOf<String?>(null) }
@@ -1108,6 +1127,11 @@ fun ChatScreen(
 	// itself is outside the Scaffold content lambda and cannot see `messages`.
 	var rewindEditTarget by remember { mutableStateOf<ChatMessageUi?>(null) }
 	var rewindEditFiles by remember { mutableStateOf<List<WorkspaceChange>>(emptyList()) }
+	// Long-press sheet and per-message reading modes. Memory-only: they
+	// describe what this screen is showing, not the conversation.
+	var messageSheet by remember { mutableStateOf<MessageSheetTarget?>(null) }
+	var sourceMessageId by remember { mutableStateOf<String?>(null) }
+	var selectTextMessageId by remember { mutableStateOf<String?>(null) }
 	var showCompactPreview by remember { mutableStateOf(false) }
 	var pendingCompaction by remember { mutableStateOf<CompactionPlan?>(null) }
 	var showCompactionSummary by remember { mutableStateOf(false) }
@@ -1191,6 +1215,7 @@ fun ChatScreen(
 			// while its dialog was still on top.
 			showUploadDialog || showGenerateImage || showDecision || showVideo ||
 			showContextDetail ||
+			messageSheet != null ||
 			speechDraft != null || speechConsentFor != null || pendingRetention != null
 	LaunchedEffect(anyDialogOpen) { onDialogVisibilityChange(anyDialogOpen) }
 
@@ -1430,7 +1455,7 @@ fun ChatScreen(
 			onClearError = viewModel::clearError,
 			onRetry = viewModel::retryLastTurn,
 			onCompactAndRetry = viewModel::compactAndRetry,
-			onOpenSettings = { currentOnOpenSettings() },
+			onOpenSettings = { currentOnOpenSettings(SettingsSectionId.MODELS) },
 			onContinue = {
 				followLatest = true
 				viewModel.continueInterruptedTurn()
@@ -1577,6 +1602,7 @@ fun ChatScreen(
 			}
 			}
 		},
+		snackbarHost = { SnackbarHost(snackbarHostState) },
 		containerColor = if (immersivePage) {
 			sceneSkin.background
 		} else {
@@ -2009,7 +2035,7 @@ fun ChatScreen(
 								configured = configured,
 								onEnableDemo = viewModel::enableDemoMode,
 								onOpenFiles = onOpenFiles,
-								onOpenSettings = onOpenSettings,
+								onOpenSettings = { onOpenSettings(null) },
 								modifier = Modifier
 									.widthIn(max = 760.dp)
 									.fillMaxWidth()
@@ -2042,6 +2068,62 @@ fun ChatScreen(
 							isLastAssistant ||
 								(isLastUser && lastAssistantId == null && rollbackAvailable)
 							)
+						// One place that knows how to open Rewind for the turn's
+						// tail: the undo icon, the long-press sheet and "more"
+						// all call the same path.
+						val openTurnRewind: () -> Unit = {
+							val target = currentMessages.lastOrNull {
+								it.fromUser && it.id == lastUserId
+							}
+							rewindEditTarget = target
+							rewindEditFiles = if (target == null) {
+								emptyList()
+							} else {
+								currentMessages
+									.dropWhile { it.id != target.id }
+									.lastOrNull { !it.fromUser && !it.isToolResult }
+									?.changedFiles
+									.orEmpty()
+							}
+							showRewindDialog = true
+						}
+						val copyMessage: () -> Unit = {
+							// The user's own words are copied verbatim; the
+							// scene-state trailer is an app data line and is
+							// stripped only from assistant prose.
+							copyToClipboard(
+								if (message.fromUser) {
+									message.plainText
+								} else {
+									sceneStateVisible(message.plainText)
+								},
+							)
+						}
+						val wireTurn = turn?.takeIf { it.complete }
+						val openWire: (() -> Unit)? = wireTurn?.let { readyTurn ->
+							{ turnWireMessages = readyTurn.messagesIn(currentMessages) }
+						}
+						// Editing the last question is the same rollback the
+						// Rewind dialog performs; the sheet just names it.
+						val editThis: (() -> Unit)? = if (
+							message.fromUser && isLastUser && rollbackAvailable
+						) {
+							val files = currentMessages
+								.dropWhile { it.id != message.id }
+								.lastOrNull { !it.fromUser && !it.isToolResult }
+								?.changedFiles
+								.orEmpty()
+							val openEdit: () -> Unit = {
+								rewindEditTarget = message
+								rewindEditFiles = files
+								rollbackTarget = message
+								rollbackFiles = files
+							}
+							openEdit
+						} else {
+							null
+						}
+						val speakerLabel = if (message.fromUser) youLabel else assistantLabel
 						MessageBubble(
 							message = message,
 							parsedMarkdown = parsedMarkdown,
@@ -2058,6 +2140,10 @@ fun ChatScreen(
 							hideInternals = hideRoleplayInternals,
 							sceneStage = sceneSkin?.stage,
 							showRewind = showRewind,
+							showSource = sourceMessageId == message.id,
+							selectText = selectTextMessageId == message.id,
+							canRegenerate = isLastAssistant && !isStreaming &&
+								message.plainText.isNotBlank(),
 							turnUsage = turn?.usage,
 							isTurnEnd = turn?.complete == true,
 							onShowTurnWire = {
@@ -2065,22 +2151,19 @@ fun ChatScreen(
 								// from: the summary carries indices, not a copy.
 								turn?.let { turnWireMessages = it.messagesIn(currentMessages) }
 							},
-							onShowRewind = {
-								val target = currentMessages.lastOrNull {
-									it.fromUser && it.id == lastUserId
-								}
-								rewindEditTarget = target
-								rewindEditFiles = if (target == null) {
-									emptyList()
+							onShowRewind = openTurnRewind,
+							onToggleSource = {
+								sourceMessageId = if (sourceMessageId == message.id) {
+									null
 								} else {
-									currentMessages
-										.dropWhile { it.id != target.id }
-										.lastOrNull { !it.fromUser && !it.isToolResult }
-										?.changedFiles
-										.orEmpty()
+									message.id
 								}
-								showRewindDialog = true
+								selectTextMessageId = null
 							},
+							onCopyReply = copyMessage,
+							onExitSelectText = { selectTextMessageId = null },
+							onRegenerate = viewModel::regenerate,
+							onOpenUsage = { onOpenSettings(SettingsSectionId.USAGE) },
 							onRetry = viewModel::retryLastTurn,
 							onUseSuggestion = viewModel::useSuggestion,
 							onCreateScene = viewModel::createProposedScene,
@@ -2110,6 +2193,69 @@ fun ChatScreen(
 								if (parentId != null) viewModel.selectBranch(parentId, childId)
 							},
 							onLoadAttachmentPreview = viewModel::attachmentPreviewBytes,
+							onLongPress = if (
+								isStreaming || message.isToolResult ||
+									selectTextMessageId == message.id
+							) {
+								null
+							} else {
+								{
+									val excerpt = (
+										if (message.fromUser) {
+											message.plainText
+										} else {
+											sceneStateVisible(message.plainText)
+										}
+										).lineSequence()
+										.firstOrNull { it.isNotBlank() }
+										?.trim()
+										.orEmpty()
+									messageSheet = MessageSheetTarget(
+										title = speakerLabel,
+										excerpt = excerpt,
+										isUser = message.fromUser,
+										showSource = sourceMessageId == message.id,
+										onCopy = copyMessage,
+										onToggleSource = if (!message.fromUser) {
+											{
+												sourceMessageId = if (sourceMessageId == message.id) {
+													null
+												} else {
+													message.id
+												}
+												selectTextMessageId = null
+											}
+										} else {
+											null
+										},
+										onSelectText = if (
+											!message.fromUser && message.plainText.isNotBlank()
+										) {
+											{
+												selectTextMessageId = message.id
+												sourceMessageId = null
+											}
+										} else {
+											null
+										},
+										onSpeak = if (
+											!message.fromUser && message.plainText.isNotBlank()
+										) {
+											{ requestTalking(message) }
+										} else {
+											null
+										},
+										onOpenWire = openWire,
+										onRegenerate = if (isLastAssistant && !isStreaming) {
+											{ viewModel.regenerate() }
+										} else {
+											null
+										},
+										onEdit = editThis,
+										onRewind = if (showRewind) openTurnRewind else null,
+									)
+								}
+							},
 						)
 					}
 				}
@@ -2324,6 +2470,36 @@ fun ChatScreen(
 			// under a paper stage must not be a graphite control strip. Wrapping
 			// the call keeps the app's composer geometry and only changes the
 			// scheme it reads.
+			// The continuous projection's own status. It has no gauge by design
+			// (the request is a rolling brief plus recent turns, not "history
+			// filling a window"), so this line answers the question the gauge
+			// cannot: what does the next request actually contain.
+			val memoryLine = if (isContinuous) {
+				val active = compaction
+				val folded = active?.omittedTurns
+				val boundaryId = active?.throughMessageId
+				// Null when the brief's boundary is not on this branch (a
+				// switch can leave it behind). "Recent turns" would then be a
+				// lie, so the line says the coverage is not recorded.
+				val recentTurns = remember(messages, boundaryId) {
+					val boundaryIndex = boundaryId?.let { id ->
+						messages.indexOfFirst { it.id == id }
+					} ?: -1
+					if (boundaryIndex >= 0) {
+						messages.drop(boundaryIndex + 1).count { it.isTurnRoot }
+					} else {
+						null
+					}
+				}
+				when {
+					active == null -> stringResource(R.string.chat_memory_line_none)
+					folded == null || recentTurns == null ->
+						stringResource(R.string.chat_memory_line_unknown)
+					else -> stringResource(R.string.chat_memory_line, folded, recentTurns)
+				}
+			} else {
+				null
+			}
 			val composerBar: @Composable () -> Unit = {
 			ChatBottomBar(
 				configured = configured,
@@ -2341,6 +2517,8 @@ fun ChatScreen(
 				compaction = compaction,
 				isContinuous = isContinuous,
 				maintenancePreparing = maintenancePreparing,
+				memoryLine = memoryLine,
+				onOpenMemory = { showSessionMemory = true },
 				roleplay = roleplayActive,
 				showComposer = !searchOpen,
 				actions = composerActions,
@@ -2387,6 +2565,7 @@ fun ChatScreen(
 			currentEffort = reasoningEffort,
 			currentThinking = thinking,
 			streaming = isStreaming,
+			onOpenProviderSettings = { onOpenSettings(SettingsSectionId.MODELS) },
 			onDismiss = { showModelPicker = false },
 		)
 	}
@@ -2668,7 +2847,7 @@ fun ChatScreen(
 			},
 			onOpenProviderKeys = {
 				showChatMenu = false
-				onOpenSettings()
+				onOpenSettings(SettingsSectionId.MODELS)
 			},
 			onOpenFiles = {
 				showChatMenu = false
@@ -2722,6 +2901,10 @@ fun ChatScreen(
 				showDecision = true
 			},
 		)
+	}
+
+	messageSheet?.let { target ->
+		MessageActionsSheet(target = target, onDismiss = { messageSheet = null })
 	}
 
 	// The approval gate.
@@ -5639,10 +5822,24 @@ private fun MessageBubble(
 	/** Hide the reply's reasoning and tool rows (a scene's default). */
 	hideInternals: Boolean = false,
 	showRewind: Boolean,
+	/** This message's Markdown source is being shown instead of the render. */
+	showSource: Boolean,
+	/** This message's text is in selection mode. */
+	selectText: Boolean,
+	/** The tail reply can be regenerated from this row. */
+	canRegenerate: Boolean,
 	turnUsage: UsageUi?,
 	isTurnEnd: Boolean,
 	onShowTurnWire: () -> Unit,
 	onShowRewind: () -> Unit,
+	onToggleSource: () -> Unit,
+	onCopyReply: () -> Unit,
+	onExitSelectText: () -> Unit,
+	onRegenerate: () -> Unit,
+	/** Opens Settings on the usage block; the turn's usage line is the door. */
+	onOpenUsage: () -> Unit,
+	/** Opens the long-press sheet; null while streaming and on machinery rows. */
+	onLongPress: (() -> Unit)?,
 	onRetry: () -> Unit,
 	speakState: ReplySpeechState,
 	/** The reply already has audio for the current voice; tapping is free. */
@@ -5672,7 +5869,7 @@ private fun MessageBubble(
 	onLoadAttachmentPreview: suspend (String) -> ByteArray?,
 ) {
 	val alignment = if (message.fromUser) Alignment.End else Alignment.Start
-	val context = LocalContext.current
+	val sheetInteraction = remember { MutableInteractionSource() }
 	// The wire view is a turn-level inspector: one button on the last assistant
 	// row of a completed turn, not one after every tool round. Intermediate
 	// rounds are still included in the dialog's JSON; they just do not each get
@@ -5689,7 +5886,6 @@ private fun MessageBubble(
 	// Per-message view state, not stored: "show me the Markdown" and "repair the
 	// unclosed fence for display" are ways of reading this answer, not edits to
 	// it. A branch switch gets a different id and therefore fresh state.
-	var showSource by remember(message.id) { mutableStateOf(false) }
 	var forceMarkdown by remember(message.id) { mutableStateOf(false) }
 	val openFenceState = remember(message.plainText, message.isStreaming) {
 		if (!message.fromUser && !message.isStreaming) openFence(message.plainText) else null
@@ -5808,6 +6004,15 @@ private fun MessageBubble(
 					androidx.compose.ui.graphics.Color.Transparent
 				},
 				RoundedCornerShape(4.dp),
+			)
+			// Long-press is the mobile convention for per-message actions; it
+			// is a second path, not a replacement for the icon row below.
+			.combinedClickable(
+				interactionSource = sheetInteraction,
+				indication = null,
+				enabled = onLongPress != null,
+				onClick = {},
+				onLongClick = { onLongPress?.invoke() },
 			),
 		horizontalAlignment = alignment,
 		verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
@@ -5954,7 +6159,35 @@ private fun MessageBubble(
 				// The answer. Everything above is working-out; this is the part
 				// that was asked for, and it is the only part that is always
 				// visible.
-				if (showSource) {
+				if (selectText) {
+					// Selection mode: plain text so the platform selection
+					// handles and Copy work; the rendered Markdown is not
+					// selectable as a whole. The scene state trailer is stripped
+					// here exactly as Copy strips it -- it is app data, not part
+					// of what the character said.
+					SelectionContainer {
+						Text(
+							text = sceneStateVisible(message.plainText),
+							style = MaterialTheme.typography.bodyLarge,
+							color = MaterialTheme.colorScheme.onSurface,
+							modifier = Modifier.fillMaxWidth(),
+						)
+					}
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Text(
+							text = stringResource(R.string.chat_select_text_hint),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.weight(1f),
+						)
+						TextButton(onClick = onExitSelectText) {
+							Text(stringResource(R.string.common_done))
+						}
+					}
+				} else if (showSource) {
 					// The raw Markdown, for the cases where rendering is the
 					// thing that is wrong: an unclosed fence, a table the
 					// renderer lays out badly, a construct the library does not
@@ -6019,7 +6252,7 @@ private fun MessageBubble(
 					}
 				}
 
-				if (openFenceState != null && !showSource) {
+				if (openFenceState != null && !showSource && !selectText) {
 					Row(
 						modifier = Modifier.fillMaxWidth(),
 						verticalAlignment = Alignment.CenterVertically,
@@ -6135,6 +6368,7 @@ private fun MessageBubble(
 					usage = u,
 					prefix = stringResource(R.string.usage_turn_total),
 					modifier = Modifier.padding(top = 4.dp),
+					onOpenUsage = onOpenUsage,
 				)
 			}
 		}
@@ -6163,7 +6397,7 @@ private fun MessageBubble(
 
 		// One compact action bar per message. Source and copy are local to the
 		// message; rewind is the single restart control for the turn.
-		if (hasTextActions || showRewind || showBottomWire) {
+		if (hasTextActions || showRewind || showBottomWire || canRegenerate) {
 			Row(
 				modifier = Modifier.padding(top = 2.dp),
 				horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -6171,7 +6405,7 @@ private fun MessageBubble(
 			) {
 				if (hasTextActions) {
 					IconButton(
-						onClick = { showSource = !showSource },
+						onClick = onToggleSource,
 					) {
 						Icon(
 							imageVector = Icons.Outlined.Code,
@@ -6189,7 +6423,7 @@ private fun MessageBubble(
 						)
 					}
 					IconButton(
-						onClick = { copyReply(context, sceneStateVisible(message.plainText)) },
+						onClick = onCopyReply,
 					) {
 						Icon(
 							imageVector = Icons.Outlined.ContentCopy,
@@ -6246,6 +6480,24 @@ private fun MessageBubble(
 					}
 				}
 
+				if (canRegenerate) {
+					// The label earns its width: "an answer I did not want" is
+					// the most common reason to press something here, and an
+					// undo icon hid that action behind the Rewind dialog.
+					TextButton(
+						onClick = onRegenerate,
+						contentPadding = PaddingValues(horizontal = 8.dp),
+					) {
+						Text(
+							// Short form: at 360dp the row already carries four
+							// 48dp targets; the full label is in the sheet and
+							// the Rewind dialog.
+							stringResource(R.string.chat_answer_again_short),
+							style = MaterialTheme.typography.labelLarge,
+						)
+					}
+				}
+
 				if (showBottomWire) {
 					IconButton(
 						onClick = onShowTurnWire,
@@ -6285,6 +6537,152 @@ private fun MessageBubble(
  * will spend on -- and one primary action. Nothing is created until that action
  * runs; the model's tool call only prepared this data.
  */
+/**
+ * Everything the long-press sheet needs, captured where the row's context
+ * (turn, last ids, rollback availability) is known.
+ *
+ * A nullable callback means the action is not available for this message; the
+ * sheet omits the row rather than showing a disabled one.
+ */
+private class MessageSheetTarget(
+	val title: String,
+	val excerpt: String,
+	val isUser: Boolean,
+	val showSource: Boolean,
+	val onCopy: () -> Unit,
+	val onToggleSource: (() -> Unit)?,
+	val onSelectText: (() -> Unit)?,
+	val onSpeak: (() -> Unit)?,
+	val onOpenWire: (() -> Unit)?,
+	val onRegenerate: (() -> Unit)?,
+	val onEdit: (() -> Unit)?,
+	val onRewind: (() -> Unit)?,
+)
+
+/**
+ * The long-press sheet: named actions instead of the icon row's pictograms.
+ *
+ * The icon row stays; this path exists because a five-icon row asks the reader
+ * to decode it, and because user messages had no actions at all.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageActionsSheet(
+	target: MessageSheetTarget,
+	onDismiss: () -> Unit,
+) {
+	ModalBottomSheet(
+		onDismissRequest = onDismiss,
+		containerColor = MaterialTheme.colorScheme.background,
+	) {
+		Column(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = comfortableGutter(), vertical = 4.dp)
+				.padding(bottom = 28.dp)
+				// Seven rows plus the excerpt overflow a 2340px phone once the
+				// drag handle and navigation bar take their share.
+				.verticalScroll(rememberScrollState()),
+			verticalArrangement = Arrangement.spacedBy(2.dp),
+		) {
+			Column(modifier = Modifier.fillMaxWidth()) {
+				Text(
+					text = stringResource(R.string.chat_message_actions),
+					style = MaterialTheme.typography.titleMedium,
+					color = MaterialTheme.colorScheme.onSurface,
+				)
+				Text(
+					text = target.excerpt.ifBlank { target.title },
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+				)
+			}
+			Hairline(Modifier.padding(vertical = 8.dp))
+			MessageSheetAction(
+				label = stringResource(
+					if (target.isUser) R.string.chat_copy_message else R.string.chat_copy_reply,
+				),
+			) {
+				onDismiss()
+				target.onCopy()
+			}
+			target.onToggleSource?.let { toggle ->
+				MessageSheetAction(
+					label = stringResource(
+						if (target.showSource) {
+							R.string.chat_show_rendered
+						} else {
+							R.string.chat_show_markdown
+						},
+					),
+				) {
+					onDismiss()
+					toggle()
+				}
+			}
+			target.onSelectText?.let { select ->
+				MessageSheetAction(label = stringResource(R.string.chat_select_text)) {
+					onDismiss()
+					select()
+				}
+			}
+			target.onSpeak?.let { speak ->
+				MessageSheetAction(label = stringResource(R.string.chat_speak_reply)) {
+					onDismiss()
+					speak()
+				}
+			}
+			target.onOpenWire?.let { wire ->
+				MessageSheetAction(label = stringResource(R.string.chat_view_wire)) {
+					onDismiss()
+					wire()
+				}
+			}
+			target.onRegenerate?.let { regenerate ->
+				MessageSheetAction(label = stringResource(R.string.chat_answer_again)) {
+					onDismiss()
+					regenerate()
+				}
+			}
+			target.onEdit?.let { edit ->
+				MessageSheetAction(label = stringResource(R.string.chat_edit_message)) {
+					onDismiss()
+					edit()
+				}
+			}
+			target.onRewind?.let { rewind ->
+				MessageSheetAction(label = stringResource(R.string.chat_rewind)) {
+					onDismiss()
+					rewind()
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun MessageSheetAction(
+	label: String,
+	destructive: Boolean = false,
+	onClick: () -> Unit,
+) {
+	Text(
+		text = label,
+		style = MaterialTheme.typography.bodyLarge,
+		color = if (destructive) {
+			MaterialTheme.colorScheme.error
+		} else {
+			MaterialTheme.colorScheme.onSurface
+		},
+		modifier = Modifier
+			.fillMaxWidth()
+			.clickable(role = Role.Button, onClick = onClick)
+			.padding(vertical = 11.dp),
+	)
+}
+
 @Composable
 private fun SceneProposalCard(
 	proposal: SceneProposal,
@@ -6852,6 +7250,9 @@ private fun ChatBottomBar(
 	compaction: ContextCompactionUi?,
 	isContinuous: Boolean,
 	maintenancePreparing: Boolean,
+	/** Continuous projection line; null in classic mode. */
+	memoryLine: String?,
+	onOpenMemory: () -> Unit,
 	/** A scene writes actions and lines, not messages to an assistant. */
 	roleplay: Boolean,
 	showComposer: Boolean,
@@ -6884,20 +7285,42 @@ private fun ChatBottomBar(
 			}
 		}
 
-		// Continuous mode has no gauge and no compact button, so the one status
-		// that would otherwise be invisible is the maintenance pass a send is
-		// waiting for. It reads as a sentence, not an error: the request is still
-		// going to be sent.
-		if (isContinuous && maintenancePreparing) {
-			Text(
-				text = stringResource(R.string.chat_maintenance_preparing),
-				style = MaterialTheme.typography.labelMedium,
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
+		// Continuous mode has no gauge and no compact button. This line is the
+		// daily answer to "what will the next request contain"; the sheet behind
+		// View is the audit surface. The maintenance pass a send waits for gets
+		// the same slot, because it is the one transient state of that answer.
+		if (isContinuous && showComposer) {
+			Row(
 				modifier = Modifier
 					.widthIn(max = Layout.ChatMeasure)
 					.fillMaxWidth()
 					.padding(horizontal = comfortableGutter(), vertical = 2.dp),
-			)
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Text(
+					text = if (maintenancePreparing) {
+						stringResource(R.string.chat_maintenance_preparing)
+					} else {
+						memoryLine.orEmpty()
+					},
+					style = MaterialTheme.typography.labelMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 2,
+					overflow = TextOverflow.Ellipsis,
+					modifier = Modifier.weight(1f),
+				)
+				if (!maintenancePreparing) {
+					TextButton(
+						onClick = onOpenMemory,
+						contentPadding = PaddingValues(horizontal = 8.dp),
+					) {
+						Text(
+							stringResource(R.string.chat_view),
+							style = MaterialTheme.typography.labelLarge,
+						)
+					}
+				}
+			}
 		}
 
 		error?.let { message ->

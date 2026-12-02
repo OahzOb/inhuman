@@ -1994,4 +1994,20 @@
 		<item quantity="one">Showing %d scene</item>
 		<item quantity="other">Showing %d scenes</item>
 	</plurals>
+	<!-- P0 UX: message actions, copy feedback, continuous-session memory line, home groups. -->
+	<string name="chat_message_actions">Message actions</string>
+	<string name="chat_copy_message">Copy message</string>
+	<string name="chat_select_text">Select text</string>
+	<string name="chat_select_text_hint">Drag to select text, then tap Done.</string>
+	<string name="chat_copied">Copied</string>
+	<string name="chat_memory_line">Session memory · %1$d turns folded · last %2$d in full</string>
+	<string name="chat_memory_line_none">Session memory · nothing folded yet · all turns in full</string>
+	<string name="chat_memory_line_unknown">Session memory · coverage not recorded</string>
+	<string name="chat_answer_again_short">Again</string>
+	<string name="chat_usage_settings">Open usage settings</string>
+	<string name="home_group_pinned">Pinned</string>
+	<string name="home_group_today">Today</string>
+	<string name="home_group_yesterday">Yesterday</string>
+	<string name="home_group_this_week">This week</string>
+	<string name="home_group_earlier">Earlier</string>
 </resources>

@@ -64,6 +64,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -149,6 +154,9 @@ fun SettingsScreen(
 	/** Open with the backup section expanded, for the home reminder's action. */
 	startBackup: Boolean = false,
 	onBackupStarted: () -> Unit = {},
+	/** Open with this block expanded and scrolled into view. */
+	startSection: SettingsSectionId? = null,
+	onStartSectionConsumed: () -> Unit = {},
 	/** An `inhuman://oauth` callback delivered by the activity. */
 	oauthCallback: String? = null,
 	onOAuthConsumed: () -> Unit = {},
@@ -205,6 +213,31 @@ fun SettingsScreen(
 	// to the editor that owns a single key, so it is confirmed before it runs.
 	var showClearWebKeysConfirm by remember { mutableStateOf(false) }
 	var query by rememberSaveable { mutableStateOf("") }
+	// Section anchors: a deep link or a search hit scrolls to the block and
+	// flashes it, instead of only filtering the screen. The map is filled by
+	// the anchors themselves as they compose, so a block that is not currently
+	// visible simply has no requester yet.
+	var jumpToSection by remember { mutableStateOf<SettingsSectionId?>(null) }
+	var highlightedSection by remember { mutableStateOf<SettingsSectionId?>(null) }
+	val sectionRequesters = remember {
+		mutableMapOf<SettingsSectionId, BringIntoViewRequester>()
+	}
+	LaunchedEffect(startSection) {
+		val target = startSection ?: return@LaunchedEffect
+		jumpToSection = target
+		onStartSectionConsumed()
+	}
+	LaunchedEffect(jumpToSection) {
+		val target = jumpToSection ?: return@LaunchedEffect
+		query = ""
+		// One frame for the fold to open and the anchor to attach.
+		delay(80)
+		runCatching { sectionRequesters[target]?.bringIntoView() }
+		highlightedSection = target
+		delay(1600)
+		if (highlightedSection == target) highlightedSection = null
+		jumpToSection = null
+	}
 
 	// The text a section is searched by. Built once per composition because
 	// every string is localized; the list is also the answer to "did the
@@ -301,6 +334,22 @@ fun SettingsScreen(
 		modelsText, webText, runtimeText, limitsText, usageText, backupText,
 		approvalsText, diagnosticsText, localText, displayText, languageText,
 		timeText, startText,
+	)
+	// The same order as the screen, paired with the address a hit jumps to.
+	val searchableSections = listOf(
+		SettingsSectionId.MODELS to modelsText,
+		SettingsSectionId.WEB to webText,
+		SettingsSectionId.RUNTIME to runtimeText,
+		SettingsSectionId.LIMITS to limitsText,
+		SettingsSectionId.USAGE to usageText,
+		SettingsSectionId.BACKUP to backupText,
+		SettingsSectionId.APPROVALS to approvalsText,
+		SettingsSectionId.DIAGNOSTICS to diagnosticsText,
+		SettingsSectionId.LOCAL to localText,
+		SettingsSectionId.DISPLAY to displayText,
+		SettingsSectionId.LANGUAGE to languageText,
+		SettingsSectionId.TIME to timeText,
+		SettingsSectionId.START to startText,
 	)
 	val anySectionMatches = sectionTexts.any { matches(it) }
 
@@ -415,31 +464,73 @@ fun SettingsScreen(
 			verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenMessages),
 		) {
 			if (query.isNotBlank()) {
-				Text(
-					text = if (anySectionMatches) {
-						stringResource(R.string.settings_search_matching)
-					} else {
-						stringResource(R.string.settings_search_no_matches, query.trim())
-					},
-					style = MaterialTheme.typography.bodySmall,
-					color = if (anySectionMatches) {
-						MaterialTheme.colorScheme.onSurfaceVariant
-					} else {
-						MaterialTheme.colorScheme.error
-					},
+				Column(
 					modifier = Modifier
 						.widthIn(max = Layout.ReadableMeasure)
 						.fillMaxWidth(),
-				)
+					verticalArrangement = Arrangement.spacedBy(2.dp),
+				) {
+					Text(
+						text = if (anySectionMatches) {
+							stringResource(R.string.settings_search_matching)
+						} else {
+							stringResource(R.string.settings_search_no_matches, query.trim())
+						},
+						style = MaterialTheme.typography.bodySmall,
+						color = if (anySectionMatches) {
+							MaterialTheme.colorScheme.onSurfaceVariant
+						} else {
+							MaterialTheme.colorScheme.error
+						},
+					)
+					// A hit is a destination, not a filter: tapping it clears the
+					// query, opens the block and scrolls to it. Seeing a match
+					// and then having to find it by hand was the old behaviour.
+					searchableSections
+						.filter { (_, text) -> matches(text) }
+						.forEach { (id, text) ->
+							Row(
+								modifier = Modifier
+									.fillMaxWidth()
+									.clickable {
+										jumpToSection = id
+										query = ""
+									}
+									.padding(vertical = 10.dp),
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								Eyebrow(text.code)
+								Spacer(Modifier.width(10.dp))
+								Text(
+									text = text.title,
+									style = MaterialTheme.typography.titleSmall,
+									color = MaterialTheme.colorScheme.onSurface,
+									modifier = Modifier.weight(1f),
+								)
+								Icon(
+									imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+									contentDescription = null,
+									tint = MaterialTheme.colorScheme.onSurfaceVariant,
+									modifier = Modifier.size(16.dp),
+								)
+							}
+						}
+				}
 			}
 			if (matches(modelsText)) {
+			val modelsAnchor = sectionAnchor(
+				SettingsSectionId.MODELS,
+				sectionRequesters,
+				highlightedSection,
+			)
 			Column(
 				modifier = Modifier
 					// Constrain first, fill second. `fillMaxWidth()` is greedy and
 					// consumes the incoming maximum, so with these swapped the cap
 					// was inert and the field stretched across 1280dp.
 					.widthIn(max = Layout.ReadableMeasure)
-					.fillMaxWidth(),
+					.fillMaxWidth()
+					.then(modelsAnchor),
 				verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenMessages),
 			) {
 				SectionHeading(
@@ -482,7 +573,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_web),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.WEB,
+				modifier = sectionAnchor(
+					SettingsSectionId.WEB,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(webText),
 				title = stringResource(R.string.settings_web_title),
 				summary = stringResource(R.string.settings_web_summary),
@@ -857,7 +954,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_runtime),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.RUNTIME,
+				modifier = sectionAnchor(
+					SettingsSectionId.RUNTIME,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(runtimeText),
 				title = stringResource(R.string.settings_runtime_title),
 				summary = stringResource(R.string.settings_runtime_summary),
@@ -1128,7 +1231,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_limits),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.LIMITS,
+				modifier = sectionAnchor(
+					SettingsSectionId.LIMITS,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(limitsText),
 				title = stringResource(R.string.settings_limits_title),
 				summary = stringResource(
@@ -1179,8 +1288,14 @@ fun SettingsScreen(
 				period = state.usagePeriod,
 				failed = state.usageFailed,
 				loading = state.usageLoading,
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.USAGE,
 				visible = matches(usageText),
+				modifier = sectionAnchor(
+					SettingsSectionId.USAGE,
+					sectionRequesters,
+					highlightedSection,
+				),
 				onPeriodChange = viewModel::setUsagePeriod,
 				onRetry = viewModel::refreshUsage,
 				onExpand = viewModel::refreshUsage,
@@ -1190,8 +1305,14 @@ fun SettingsScreen(
 				code = stringResource(R.string.settings_section_backup),
 				title = stringResource(R.string.settings_backup_title),
 				summary = stringResource(R.string.settings_backup_summary),
-				initiallyExpanded = startBackup || query.isNotBlank(),
+				initiallyExpanded = startBackup || query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.BACKUP,
 				visible = matches(backupText),
+				modifier = sectionAnchor(
+					SettingsSectionId.BACKUP,
+					sectionRequesters,
+					highlightedSection,
+				),
 				onExpand = viewModel::refreshBackupFolder,
 			) {
 			Text(
@@ -1396,7 +1517,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_approvals),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.APPROVALS,
+				modifier = sectionAnchor(
+					SettingsSectionId.APPROVALS,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(approvalsText),
 				title = stringResource(R.string.settings_approvals_title),
 				summary = if (state.approvalRules.isEmpty()) {
@@ -1426,7 +1553,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_diagnostics),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.DIAGNOSTICS,
+				modifier = sectionAnchor(
+					SettingsSectionId.DIAGNOSTICS,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(diagnosticsText),
 				title = stringResource(R.string.settings_diagnostics_title),
 				summary = stringResource(R.string.settings_diagnostics_summary),
@@ -1442,7 +1575,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_local),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.LOCAL,
+				modifier = sectionAnchor(
+					SettingsSectionId.LOCAL,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(localText),
 				title = stringResource(R.string.settings_local_title),
 				summary = stringResource(R.string.settings_local_summary),
@@ -1479,7 +1618,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_display),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.DISPLAY,
+				modifier = sectionAnchor(
+					SettingsSectionId.DISPLAY,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(displayText),
 				title = stringResource(R.string.settings_display_title),
 				summary = when (state.layoutPreference) {
@@ -1691,7 +1836,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_language),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.LANGUAGE,
+				modifier = sectionAnchor(
+					SettingsSectionId.LANGUAGE,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(languageText),
 				title = stringResource(R.string.settings_language_title),
 				summary = if (appLanguage == "en") {
@@ -1721,7 +1872,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_time),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.TIME,
+				modifier = sectionAnchor(
+					SettingsSectionId.TIME,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(timeText),
 				title = stringResource(R.string.settings_time_title),
 				summary = when (state.timeHints.mode) {
@@ -1793,7 +1950,13 @@ fun SettingsScreen(
 
 			SettingsFold(
 				code = stringResource(R.string.settings_section_start),
-				initiallyExpanded = query.isNotBlank(),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.START,
+				modifier = sectionAnchor(
+					SettingsSectionId.START,
+					sectionRequesters,
+					highlightedSection,
+				),
 				visible = matches(startText),
 				title = stringResource(R.string.settings_start_title),
 				summary = if (state.startInNewChat) {
@@ -3060,6 +3223,30 @@ private data class SettingsSectionText(
 	val keywords: String = "",
 )
 
+/**
+ * The anchor a Settings block registers: a bring-into-view requester plus a
+ * short highlight, so a deep link or a search hit lands on the block itself
+ * instead of only filtering the screen.
+ */
+@Composable
+private fun sectionAnchor(
+	id: SettingsSectionId,
+	requesters: MutableMap<SettingsSectionId, BringIntoViewRequester>,
+	highlighted: SettingsSectionId?,
+): Modifier {
+	val requester = remember(id) { BringIntoViewRequester() }
+	SideEffect { requesters[id] = requester }
+	return Modifier
+		.bringIntoViewRequester(requester)
+		.background(
+			if (highlighted == id) {
+				MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+			} else {
+				Color.Transparent
+			},
+		)
+}
+
 @Composable
 internal fun SettingsFold(
 	code: String,
@@ -3068,6 +3255,8 @@ internal fun SettingsFold(
 	initiallyExpanded: Boolean = false,
 	/** False while a settings search excludes this section. */
 	visible: Boolean = true,
+	/** Extra anchor modifiers (the section's deep-link target). */
+	modifier: Modifier = Modifier,
 	/**
 	 * Called once each time the section becomes expanded.
 	 *
@@ -3089,7 +3278,7 @@ internal fun SettingsFold(
 		if (expanded) onExpand()
 	}
 	Column(
-		modifier = Modifier
+		modifier = modifier
 			.widthIn(max = Layout.ReadableMeasure)
 			.fillMaxWidth(),
 	) {

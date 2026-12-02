@@ -383,8 +383,11 @@ reuse from the provider's cache, and everything after that point is removed:
   to the retention setting.
 
 Points whose discarded suffix contains an irreversible tool are disabled with the
-reason shown. The same picker is the only place regenerate and rewind now live;
-there is no separate refresh or history icon.
+reason shown. The picker remains the home of every restart point. Since
+2026-12-02 the newest completed answer's action row also carries a visible
+**Answer again** text button, which calls the same `regenerate()`; the undo icon
+still opens the picker, and the long-press sheet (below) lists **Answer again**
+too. There is still no separate refresh or history icon.
 
 `Tool.reversible` / `ToolCatalog.Entry.reversible` is the gate. `ssh_exec` and
 `ssh_upload` are the irreversible tools: a turn containing either shows the reason
@@ -995,6 +998,53 @@ an overlay: a chip pinned to the top-right would sit on the first user bubble.
 The transient highlight now has one owner: a `LaunchedEffect(highlightedMessageId)`
 clears it after 2.4s. The scroll effects only set the id, so a message arriving
 during the delay cannot cancel the clear and leave a row highlighted forever.
+
+### Message actions, and copying what is on screen
+
+`ChatScreen.kt` (`MessageBubble`, `MessageActionsSheet`). Since 2026-12-02 a
+**long press on a message** opens a bottom sheet of named actions; the icon row
+below a reply is kept, so the sheet is a second path rather than a replacement.
+The sheet is built by the transcript item, which is the only scope that still
+knows the turn, the last-user/last-assistant ids and whether rollback is
+available; the screen only stores the target and renders the sheet.
+
+- **Assistant reply**: Copy reply, Show Markdown source / Show rendered,
+  Select text, Speak, View raw JSON (turn tail only), **Answer again** (the
+  latest assistant row, not while a reply streams), Rewind. A missing action is
+  omitted, not disabled. The action row's button says the short **Again**; the
+  sheet and the Rewind dialog spell it out.
+- **User message**: Copy message, and **Edit your message** for the latest turn
+  root when rollback is available. Edit goes straight to the same rollback
+  confirmation Rewind used, so it is two taps instead of three; the picker is
+  unchanged for the other restart points.
+- Long press is disabled while a reply streams and on tool-result/proposal
+  rows. Inside selection mode it is disabled so it cannot fight text selection.
+
+**Copy is what the message shows, minus app data.** The app's copy actions
+(whole reply, user message, select-text) route through the same visibility rule:
+assistant prose has the hidden `@@state field=value` trailer stripped
+(`sceneStateVisible`), while a user message is copied verbatim — a line they
+typed that begins `@@state` is their text, not app data. The complete assistant
+reply has its own icon on the action row; a user message's raw text is copied
+from the sheet. Fenced code blocks get the Markdown renderer's own per-fence
+copy control in the code-block top bar (`multiplatform-markdown-renderer`'s
+`MarkdownCodeTopBar`), which is why the sheet does not add a second copy-code
+row: per fence is what a reader wants when a reply has two snippets. Source
+view's native selection copies the raw text it displays. A copy the app
+performs shows an in-app **Copied** snackbar; the renderer's own control relies
+on the platform clipboard feedback.
+
+**Select text** replaces the rendered Markdown with the message's plain text in
+a `SelectionContainer` for that message, plus a hint and Done. The trailer is
+stripped there too, and the fence-repair row is hidden. This exists because the
+Markdown renderer's text is not selectable as a whole; copying a paragraph
+needed the (whole-reply) copy button or Source view.
+
+The three reading modes (source, select, and the sheet) are screen state keyed
+by message id, not per-row `remember`: a branch switch gives the message a new
+id, and the screen-level state is what lets the sheet drive a row that is
+already composed. A reply that is still streaming cannot be selected or copied
+as a whole, because its text is still changing.
 
 ### Window ratios, not just width
 
@@ -1622,6 +1672,14 @@ is the chat menu's **Session memory** sheet: mode, coverage (unknown coverage is
 "not recorded", never 0), last and total maintenance cost, the brief text with a
 truncated marker, **Rebuild**, **Stop maintaining**, **Turn on continuous**, and
 the existing in-conversation search. The wire inspector shows the brief as sent.
+**The composer carries the answer.** A one-line status above the input says what
+the next request will contain — `Session memory · N turns folded · last M in
+full`, or "nothing folded yet" before the first fold — with **View** opening the
+same sheet. It deliberately shows no percentage: the request is a rolling brief
+plus recent turns, not a window being filled, so a percentage would be a false
+claim. During a fold the line is replaced by the existing
+`Preparing earlier messages…` sentence. The figures come from the loaded brief
+boundary and the transcript in memory; the line never issues a request.
 A successful turn that leaves the projection over the high-water line shows the
 `chat_maintaining` line while a fold runs.
 
@@ -2080,12 +2138,29 @@ question about who decided. Do not remove it on the grounds that "deletion no
 longer asks" — that sentence is about the model's `delete_file` call, not about
 a person pressing delete in a list.
 
-The home list also has **Select**: row taps toggle checkboxes, long-press enters
-selection, and Back cancels it. Delete asks once for the whole selection and
-says explicitly that temporary workspace files go while a permanent workspace
-and its files stay. The bulk action calls `ConversationRepository.deleteConversations`,
-which applies the same per-conversation cleanup rather than a shortcut that
-could skip rollback snapshots.
+**The list is grouped by time.** Headings are Pinned / Today / Yesterday / This
+week / Earlier, derived by `groupConversations` (`ui/ConversationGroups.kt`, a
+pure JVM function covered by `ConversationGroupsTest`) from `pinned` and
+`updatedAt`. Grouping is a stable partition: the SQL order inside a group is
+untouched and the row number continues 01..N across headings. A heading is
+presentation only, so search, selection and the Scenes filter still operate on
+the same flat list.
+
+**Long press is the row's own menu.** It opens a bottom sheet with Pin/Unpin,
+Rename, Delete and Select; a long press inside selection mode still toggles the
+check, and the header's **Select** button still enters selection with no row
+chosen. The sheet's Select enters selection with that row checked. The row's
+`⋮` menu remains as the discoverable fallback for anyone who does not think to
+long-press; both paths call the same callbacks.
+
+The home list also has **Select**: row taps toggle checkboxes and Back cancels
+it. Delete asks once for the whole selection and says explicitly that temporary
+workspace files go while a permanent workspace and its files stay. The bulk
+action calls `ConversationRepository.deleteConversations`, which applies the
+same per-conversation cleanup rather than a shortcut that could skip rollback
+snapshots. The bulk bar (hint, Cancel, Delete) sits **under** the list in a fixed
+row; the list takes the remaining height with `weight(1f)`, so deleting from the
+bottom of a long list no longer means scrolling back to the top.
 
 #### The row's reply state
 
@@ -2366,6 +2441,19 @@ presence, current round count, configured rule count, current language, when the
 time hint is added) so a folded row still answers the question that brought the
 user there. Open state uses `rememberSaveable`, so rotation does not reset it.
 
+**A block can be opened from elsewhere.** `SettingsSectionId` addresses one of
+the thirteen blocks; `MainActivity` carries a one-shot `startSection` into the
+screen, and the chat menu's **Provider & key** row opens `01 / Models` directly
+instead of landing on the Settings top. Two more doors use the same anchors: the
+per-turn usage line's expanded detail has **Open usage settings** (opens
+`05 / Usage`), and the home backup reminder opens `06 / Backup`. The screen
+keeps one `BringIntoViewRequester` per block: the requested block is expanded,
+scrolled into view and tinted for 1.6 s, then the flash clears. Ids are
+deliberately not indices — adding a block must not move an address. The search
+field lists its matches as rows above the sections; tapping one clears the query
+and jumps to that block, rather than only filtering the screen and leaving the
+reader to find the match.
+
 **Usage defers its read.** `SettingsFold` reports when a section becomes
 expanded, and `UsageSection` uses that to call `refreshUsage()` — opening
 Settings no longer scans `messages` for a report the user may never look at. A
@@ -2411,7 +2499,7 @@ the first message and the cache argument are in "Time hints on the wire" above.
 
 Settings is numbered `01` Models, `02` Web, `03` Runtime, `04` Turn limits,
 `05` Usage, `06` Backup, `07` Approvals, `08` Diagnostics, `09` Local,
-`10` Display, `11` Language, `12` Time.
+`10` Display, `11` Language, `12` Time, `13` Startup.
 
 **Demo mode is the offline verification path.** `demoEnabled()` reads
 `secure.get(SecureStore.KEY_DEMO_MODE) == "1"` (`ChatViewModel.kt:615`), and

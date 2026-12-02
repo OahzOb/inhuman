@@ -4,12 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +43,13 @@ import com.inhuman.R
  * is nothing to act on.
  */
 @Composable
-fun UsageLine(usage: UsageUi, modifier: Modifier = Modifier, prefix: String? = null) {
+fun UsageLine(
+	usage: UsageUi,
+	modifier: Modifier = Modifier,
+	prefix: String? = null,
+	/** Opens Settings' usage block; null hides the door. */
+	onOpenUsage: (() -> Unit)? = null,
+) {
 	var expanded by remember { mutableStateOf(false) }
 
 	val outLabel = stringResource(R.string.usage_out)
@@ -96,6 +104,20 @@ fun UsageLine(usage: UsageUi, modifier: Modifier = Modifier, prefix: String? = n
 							style = MaterialTheme.typography.labelLarge,
 							color = MaterialTheme.colorScheme.onSurface,
 							fontFamily = FontFamily.Monospace,
+						)
+					}
+				}
+				// The per-turn numbers are the readable form of "what did this
+				// cost"; the long-term totals live in Settings. This is the one
+				// natural door to them from a transcript row.
+				onOpenUsage?.let { open ->
+					TextButton(
+						onClick = open,
+						contentPadding = PaddingValues(horizontal = 0.dp),
+					) {
+						Text(
+							text = stringResource(R.string.chat_usage_settings),
+							style = MaterialTheme.typography.labelLarge,
 						)
 					}
 				}

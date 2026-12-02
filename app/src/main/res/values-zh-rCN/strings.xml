@@ -1961,4 +1961,20 @@
 	<plurals name="home_scene_showing">
 		<item quantity="other">只看 %d 个场景</item>
 	</plurals>
+	<!-- P0 UX: message actions, copy feedback, continuous-session memory line, home groups. -->
+	<string name="chat_message_actions">消息操作</string>
+	<string name="chat_copy_message">复制消息</string>
+	<string name="chat_select_text">选择文字</string>
+	<string name="chat_select_text_hint">拖动选择文字，完成后点“完成”。</string>
+	<string name="chat_copied">已复制</string>
+	<string name="chat_memory_line">会话记忆 · 已整理 %1$d 回合 · 最近 %2$d 回合原文</string>
+	<string name="chat_memory_line_none">会话记忆 · 尚未整理 · 全部原文</string>
+	<string name="chat_memory_line_unknown">会话记忆 · 覆盖范围未记录</string>
+	<string name="chat_answer_again_short">重答</string>
+	<string name="chat_usage_settings">打开用量设置</string>
+	<string name="home_group_pinned">置顶</string>
+	<string name="home_group_today">今天</string>
+	<string name="home_group_yesterday">昨天</string>
+	<string name="home_group_this_week">本周</string>
+	<string name="home_group_earlier">更早</string>
 </resources>

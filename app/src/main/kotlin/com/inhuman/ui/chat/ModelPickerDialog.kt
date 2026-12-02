@@ -86,6 +86,8 @@ fun ModelPickerDialog(
 	 * written to the error row behind this dialog, where nobody saw it.
 	 */
 	streaming: Boolean,
+	/** Open Settings on the provider block; the dialog closes first. */
+	onOpenProviderSettings: () -> Unit = {},
 	onDismiss: () -> Unit,
 ) {
 	var models by remember { mutableStateOf<List<RemoteModel>>(emptyList()) }
@@ -218,7 +220,22 @@ fun ModelPickerDialog(
 						style = MaterialTheme.typography.bodyMedium,
 						color = MaterialTheme.colorScheme.error,
 					)
-					TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.chat_retry)) }
+					Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+						TextButton(onClick = { attempt++ }) {
+							Text(stringResource(R.string.chat_retry))
+						}
+						// The common cause is a provider without a key. A Retry
+						// cannot fix that; the way out is the provider block in
+						// Settings, and this dialog is where the user finds out.
+						TextButton(
+							onClick = {
+								onDismiss()
+								onOpenProviderSettings()
+							},
+						) {
+							Text(stringResource(R.string.chat_provider_settings))
+						}
+					}
 				}
 
 				if (providers.isNotEmpty()) {

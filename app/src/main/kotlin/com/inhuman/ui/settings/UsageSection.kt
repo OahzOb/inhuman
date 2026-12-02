@@ -67,6 +67,8 @@ internal fun UsageSection(
 	loading: Boolean = false,
 	initiallyExpanded: Boolean = false,
 	visible: Boolean = true,
+	/** The section's deep-link anchor, forwarded to the fold. */
+	modifier: Modifier = Modifier,
 	onPeriodChange: (UsagePeriod) -> Unit,
 	onRetry: () -> Unit,
 	/** Load the report the first time the section is opened. */
@@ -78,6 +80,7 @@ internal fun UsageSection(
 		summary = usageSummary(report, failed, loading),
 		initiallyExpanded = initiallyExpanded,
 		visible = visible,
+		modifier = modifier,
 		onExpand = onExpand,
 	) {
 		FlowRowCompat {

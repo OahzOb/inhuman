@@ -75,6 +75,7 @@ import com.inhuman.ui.files.SharedContent
 import com.inhuman.ui.files.saveSharedContent
 import com.inhuman.ui.files.sharedContentFrom
 import com.inhuman.ui.settings.SettingsScreen
+import com.inhuman.ui.settings.SettingsSectionId
 import com.inhuman.ui.workspaces.WorkspaceDetailScreen
 import com.inhuman.ui.workspaces.WorkspaceDetailViewModel
 import com.inhuman.ui.workspaces.WorkspacesScreen
@@ -325,6 +326,13 @@ private fun InhumanRoot(
 	var workspaceFromHome by rememberSaveable { mutableStateOf(false) }
 	/** Open Settings with the backup fold expanded, from the home reminder. */
 	var startBackupSection by rememberSaveable { mutableStateOf(false) }
+	// A Settings block another screen asked to open (the chat menu's key row,
+	// a usage link). Stored by name so the one-shot survives recreation; the
+	// screen consumes it once it has scrolled there.
+	var startSettingsSectionName by rememberSaveable { mutableStateOf<String?>(null) }
+	val startSettingsSection = startSettingsSectionName?.let { name ->
+		runCatching { SettingsSectionId.valueOf(name) }.getOrNull()
+	}
 
 	// A sign-in callback is useless unless the provider editor is visible to
 	// complete it. Show Settings; the screen consumes the URI once.
@@ -600,6 +608,8 @@ private fun InhumanRoot(
 				onSurfaceFamilyChange = onSurfaceFamilyChange,
 				startBackup = startBackupSection,
 				onBackupStarted = { startBackupSection = false },
+				startSection = startSettingsSection,
+				onStartSectionConsumed = { startSettingsSectionName = null },
 				oauthCallback = oauthCallback,
 				onOAuthConsumed = onOAuthConsumed,
 			)
@@ -790,7 +800,10 @@ private fun InhumanRoot(
 					openWorkspaceId = null
 					workspaceFromHome = false
 				},
-				onOpenSettings = { showSettings = true },
+				onOpenSettings = { section ->
+					startSettingsSectionName = section?.name
+					showSettings = true
+				},
 				onOpenFiles = { showFiles = true },
 				onOpenConversation = { newId ->
 					// Leaving this conversation for another one (a new scene, a
@@ -926,6 +939,7 @@ private fun InhumanRoot(
 				onOpenBackup = {
 					backupReminder = null
 					startBackupSection = true
+					startSettingsSectionName = SettingsSectionId.BACKUP.name
 					showSettings = true
 				},
 				onLaterBackup = {

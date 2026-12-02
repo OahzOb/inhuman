@@ -62,6 +62,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -77,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
@@ -1438,8 +1440,29 @@ private fun ConversationPanel(
 				}
 			}
 			if (selecting) {
+				// The list gets the space and the bulk actions sit under it: the
+				// hint/cancel/delete row above the list was taking the room the
+				// rows need on a 360x640 phone.
+				ConversationList(
+					conversations = conversations,
+					workspaceNames = workspaceNames,
+					agentNames = agentNames,
+					speechReady = speechReady,
+					activeTurns = activeTurns,
+					selecting = true,
+					selectedIds = selectedIds,
+					onOpen = onOpen,
+					onToggleSelection = onToggleSelection,
+					onBeginSelection = onBeginSelection,
+					onTogglePin = onTogglePin,
+					onRequestDelete = onRequestDelete,
+					onRename = onRename,
+					modifier = Modifier.weight(1f),
+				)
 				Row(
-					modifier = Modifier.fillMaxWidth(),
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(top = 4.dp),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
 					Text(
@@ -1461,22 +1484,6 @@ private fun ConversationPanel(
 						)
 					}
 				}
-				Spacer(Modifier.height(4.dp))
-				ConversationList(
-					conversations = conversations,
-					workspaceNames = workspaceNames,
-					agentNames = agentNames,
-					speechReady = speechReady,
-					activeTurns = activeTurns,
-					selecting = true,
-					selectedIds = selectedIds,
-					onOpen = onOpen,
-					onToggleSelection = onToggleSelection,
-					onBeginSelection = onBeginSelection,
-					onTogglePin = onTogglePin,
-					onRequestDelete = onRequestDelete,
-					onRename = onRename,
-				)
 			} else {
 				Spacer(Modifier.height(8.dp))
 				OutlinedTextField(
@@ -1550,6 +1557,7 @@ private fun ConversationPanel(
 						onTogglePin = onTogglePin,
 						onRequestDelete = onRequestDelete,
 						onRename = onRename,
+						modifier = Modifier.weight(1f),
 					)
 				}
 			}
@@ -1815,6 +1823,7 @@ private fun SearchResultRow(
 	}
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationList(
 	conversations: List<ConversationEntity>,
@@ -1830,40 +1839,187 @@ private fun ConversationList(
 	onTogglePin: (ConversationEntity, Boolean) -> Unit,
 	onRequestDelete: (ConversationEntity) -> Unit,
 	onRename: (ConversationEntity) -> Unit,
+	modifier: Modifier = Modifier,
 ) {
 	// One clock reading for the whole list, re-read once a minute. Read per row
 	// it would be the same number computed N times and still frozen.
 	val now = rememberNowMillis()
+	// The rows arrive ordered `pinned DESC, updatedAt DESC`; grouping is a
+	// stable partition, so every heading keeps that order.
+	val groups = remember(conversations, now) {
+		groupConversations(
+			conversations = conversations,
+			nowMillis = now,
+			updatedAt = { it.updatedAt },
+			pinned = { it.pinned },
+		)
+	}
+	// The row number counts from the top of the list, not from the heading, so
+	// the index column runs 01..N across the group boundaries.
+	var offset = 0
+	val groupStarts = groups.map { group ->
+		val start = offset
+		offset += group.items.size
+		start
+	}
+	// A long press used to enter multi-select, so the row's own commands were
+	// hidden behind a mode. It now opens the row's action sheet; multi-select
+	// is still reachable from the sheet's Select row and the header's Select
+	// button, and a long press inside selection mode still toggles the check.
+	var actionTarget by remember { mutableStateOf<ConversationEntity?>(null) }
 
 	LazyColumn(
-		modifier = Modifier.fillMaxSize(),
+		modifier = modifier.fillMaxSize(),
 		contentPadding = PaddingValues(vertical = 0.dp),
 		verticalArrangement = Arrangement.spacedBy(0.dp),
 	) {
-		itemsIndexed(conversations, key = { _, conversation -> conversation.id }) { index, conversation ->
-			ConversationRow(
-				index = index,
-				conversation = conversation,
-				workspace = workspaceNames[conversation.workspaceId],
-				agentName = agentNames[conversation.agentId],
-				hasSpeech = conversation.id in speechReady,
-				signal = ConversationSignal.of(
-					conversation.unreadState,
-					activeTurns[conversation.id],
-				),
-				now = now,
-				selecting = selecting,
-				selected = conversation.id in selectedIds,
-				onClick = { onOpen(conversation.id) },
-				onToggleSelection = { onToggleSelection(conversation.id) },
-				onBeginSelection = { onBeginSelection(conversation.id) },
-				onTogglePin = { onTogglePin(conversation, !conversation.pinned) },
-				onRename = { onRename(conversation) },
-				onDelete = { onRequestDelete(conversation) },
-			)
-			Hairline()
+		groups.forEachIndexed { groupIndex, group ->
+			item(key = "group-${group.kind.name}") {
+				ConversationGroupHeader(group.kind)
+			}
+			itemsIndexed(
+				items = group.items,
+				key = { _, conversation -> conversation.id },
+			) { index, conversation ->
+				ConversationRow(
+					index = groupStarts[groupIndex] + index,
+					conversation = conversation,
+					workspace = workspaceNames[conversation.workspaceId],
+					agentName = agentNames[conversation.agentId],
+					hasSpeech = conversation.id in speechReady,
+					signal = ConversationSignal.of(
+						conversation.unreadState,
+						activeTurns[conversation.id],
+					),
+					now = now,
+					selecting = selecting,
+					selected = conversation.id in selectedIds,
+					onClick = { onOpen(conversation.id) },
+					onToggleSelection = { onToggleSelection(conversation.id) },
+					onLongPress = { actionTarget = conversation },
+					onTogglePin = { onTogglePin(conversation, !conversation.pinned) },
+					onRename = { onRename(conversation) },
+					onDelete = { onRequestDelete(conversation) },
+				)
+				Hairline()
+			}
 		}
 	}
+
+	actionTarget?.let { target ->
+		ModalBottomSheet(
+			onDismissRequest = { actionTarget = null },
+			containerColor = MaterialTheme.colorScheme.surface,
+		) {
+			Column(
+				modifier = Modifier
+					// Constrain first, fill second: `fillMaxWidth` consumes the
+					// incoming maximum, so a cap written after it is inert.
+					.widthIn(max = 640.dp)
+					.fillMaxWidth()
+					.padding(horizontal = 24.dp),
+			) {
+				Text(
+					text = stringResource(R.string.home_conversation_actions),
+					style = MaterialTheme.typography.titleMedium,
+					color = MaterialTheme.colorScheme.onSurface,
+				)
+				Text(
+					text = target.title,
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+				)
+				Spacer(Modifier.height(8.dp))
+				SheetAction(
+					label = stringResource(
+						if (target.pinned) R.string.home_unpin else R.string.home_pin,
+					),
+					onClick = {
+						actionTarget = null
+						onTogglePin(target, !target.pinned)
+					},
+				)
+				SheetAction(
+					label = stringResource(R.string.chat_rename),
+					onClick = {
+						actionTarget = null
+						onRename(target)
+					},
+				)
+				SheetAction(
+					label = stringResource(R.string.common_delete),
+					color = MaterialTheme.colorScheme.error,
+					onClick = {
+						actionTarget = null
+						onRequestDelete(target)
+					},
+				)
+				SheetAction(
+					label = stringResource(R.string.common_select),
+					onClick = {
+						actionTarget = null
+						onBeginSelection(target.id)
+					},
+				)
+				// Clear of the gesture bar: the sheet's last row otherwise sits
+				// under it on a gesture-navigation phone.
+				Spacer(Modifier.height(24.dp))
+			}
+		}
+	}
+}
+
+/**
+ * A heading over a slice of the home list.
+ *
+ * Small text and a hairline, like the list's other metadata: the heading is a
+ * way to find a row, not content of its own. The label is a string resource so
+ * the five headings cannot drift from the grouping's own names.
+ */
+@Composable
+private fun ConversationGroupHeader(kind: ConversationGroupKind) {
+	Text(
+		text = stringResource(
+			when (kind) {
+				ConversationGroupKind.PINNED -> R.string.home_group_pinned
+				ConversationGroupKind.TODAY -> R.string.home_group_today
+				ConversationGroupKind.YESTERDAY -> R.string.home_group_yesterday
+				ConversationGroupKind.THIS_WEEK -> R.string.home_group_this_week
+				ConversationGroupKind.EARLIER -> R.string.home_group_earlier
+			},
+		),
+		style = MaterialTheme.typography.labelMedium,
+		color = MaterialTheme.colorScheme.onSurfaceVariant,
+		modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
+	)
+	Hairline()
+}
+
+/**
+ * One line of a conversation's action sheet.
+ *
+ * A full-width tap target rather than a `DropdownMenuItem`: the sheet is the
+ * long press's counterpart to the row menu and is read as a list of verbs on
+ * the row it names. [color] is the only decoration -- Delete is the error
+ * colour.
+ */
+@Composable
+private fun SheetAction(
+	label: String,
+	onClick: () -> Unit,
+	color: Color = Color.Unspecified,
+) {
+	Text(
+		text = label,
+		style = MaterialTheme.typography.bodyLarge,
+		color = color,
+		modifier = Modifier
+			.fillMaxWidth()
+			.clickable(role = Role.Button, onClick = onClick)
+			.padding(vertical = 14.dp),
+	)
 }
 
 @Composable
@@ -1879,7 +2035,7 @@ private fun ConversationRow(
 	selected: Boolean,
 	onClick: () -> Unit,
 	onToggleSelection: () -> Unit,
-	onBeginSelection: () -> Unit,
+	onLongPress: () -> Unit,
 	onTogglePin: () -> Unit,
 	onRename: () -> Unit,
 	onDelete: () -> Unit,
@@ -1915,7 +2071,7 @@ private fun ConversationRow(
 			}
 			.combinedClickable(
 				onClick = { if (selecting) onToggleSelection() else onClick() },
-				onLongClick = { if (selecting) onToggleSelection() else onBeginSelection() },
+				onLongClick = { if (selecting) onToggleSelection() else onLongPress() },
 			)
 			.padding(vertical = 14.dp),
 		verticalAlignment = Alignment.CenterVertically,
