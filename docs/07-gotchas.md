@@ -2113,6 +2113,41 @@ expression, so no device drive was needed.
 change is visual, so the device check is a screenshot, not a unit test; the
 contrast numbers are the part worth pinning in code.
 
+### B53. A tool checked on the assistant was missing from a conversation that was already open — **FIXED**
+
+- The chat view model is keyed and activity-scoped; B1 recorded the same fact
+  from the other side. `init` read the assistant row once, so editing the
+  assistant while the process lived left this conversation holding the old row.
+  Reopening the conversation did not help: the same instance came back, and
+  `init` did not run again.
+- Two symptoms, one cause. The conversation tool sheet builds its ceiling from
+  `agentTools` (`conversationToolPlan`), so a newly checked tool was not offered
+  there until the app restarted; and `buildTools` falls back to the assistant
+  while the conversation has no explicit list, so the next request still used
+  the old set. A tool unchecked on the assistant likewise stayed in the request
+  while the sheet still showed it -- the sheet and the wire agreed with each
+  other and both disagreed with the editor.
+- `ChatViewModel.refreshAssistant()` re-reads the conversation's assistant
+  (`agentId`, falling back to the current default), assigns the row, and
+  publishes `agentTools` and `roleplayReloadable`. It runs when the chat screen
+  appears (the existing `refreshConfiguration` effect) and at the start of every
+  turn, the same shape settings and the SSH switch already use.
+- What did not change: a conversation's own `toolsJson` still wins, and
+  provider/model/reasoning/thinking are still the copies taken at creation. An
+  assistant edit widens the ceiling and the inherited fallback; it does not
+  select a tool in a conversation that already has its own list
+  (`docs/11-conversation-tools.md`).
+
+**Verified on the emulator** (`dsh_phone`, Android 15), and by the full build and
+`:app:testDebugUnitTest` (both green). The device run: a workshop conversation
+was created while the assistant had 20 tools -- its sheet showed 文件读取 7 / 7;
+the assistant was then given `read_scanned` (21 tools) from **Assistants**, and
+the *same* conversation reopened without leaving the activity -- its sheet showed
+**7 / 8** with `read_scanned` listed and unchecked, and ticking it applied as
+8 / 8. The pre-fix failure itself was not re-observed on this build (the fix was
+already in it); what the run establishes is that the sheet now reads the edited
+row, which is the half that used to require an app restart.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.

@@ -764,12 +764,7 @@ class ChatViewModel(
 			// The conversation's own settings win over the agent's, because a
 			// conversation may have been switched to a different model after it
 			// started. The agent supplies the defaults it was created with.
-			//
-			// The fallback is the *current* default assistant, not the seeded
-			// row's id: the default can be moved, and the seed becomes an
-			// ordinary (deletable) assistant once it has been.
-			agent = c?.agentId?.let { agents.byId(it) }
-				?: agents.defaultAgent()
+			refreshAssistant()
 			// The scene's frozen persona is conversation state. Decoded here
 			// rather than per call so the projection and the sampling values
 			// read one object; a first turn with no snapshot pins one.
@@ -5018,6 +5013,51 @@ class ChatViewModel(
 		}
 	}
 
+	/**
+	 * Re-read the assistant behind this conversation.
+	 *
+	 * The view model is keyed and activity-scoped (`docs/07-gotchas.md` B1), so
+	 * returning to a conversation hands back this instance without running the
+	 * `init` block again. What the assistant contributes **live** -- its prompt,
+	 * its card and its tool ceiling -- would otherwise stay at the value this
+	 * process first read. The values copied at creation are deliberately not
+	 * touched: provider, model, reasoning effort and thinking already live in
+	 * their own fields and are not re-derived here.
+	 *
+	 * Tools are why this exists. [buildTools] falls back to the assistant's
+	 * selection while the conversation has no explicit list, and the
+	 * conversation tool sheet offers the assistant's tools as its ceiling
+	 * (`conversationToolPlan`). With the row stale, a tool checked in the
+	 * assistant editor was missing from that sheet and inert on the next turn
+	 * until the process was restarted -- reopening the conversation did not help,
+	 * because the same view model instance came back.
+	 *
+	 * The conversation's own `toolsJson` still wins: refreshing the ceiling is
+	 * not a way for an assistant edit to change what a conversation already
+	 * selected.
+	 */
+	suspend fun refreshAssistant() {
+		val row = runCatching {
+			// The fallback is the *current* default assistant, not the seeded
+			// row's id: the default can be moved, and the seed becomes an
+			// ordinary (deletable) assistant once it has been.
+			conversation?.agentId?.let { agents.byId(it) } ?: agents.defaultAgent()
+		}
+			.onFailure { Diag.w("chat", "assistant re-read failed", it) }
+			.getOrNull()
+			?: return
+		agent = row
+		_state.update {
+			it.copy(
+				agentTools = row.tools,
+				// The conversation tool sheet's ceiling and the scene menu's
+				// reload entry are both derived from this row, so they move
+				// together.
+				roleplayReloadable = liveAssistantCard() != null,
+			)
+		}
+	}
+
 	private fun demoEnabled(): Boolean = secure.get(SecureStore.KEY_DEMO_MODE) == "1"
 
 	fun onInputChange(text: String) = _state.update { it.copy(input = text) }
@@ -5826,6 +5866,11 @@ class ChatViewModel(
 		suppressToolCalls: Boolean,
 		continuation: Boolean,
 	): Boolean {
+		// The assistant is re-read at every turn boundary as well as when the
+		// screen appears: a queued send can start after an edit made in another
+		// screen, and the session that pins a legacy scene's persona must pin
+		// the row as it is now, not as it was when this view model started.
+		refreshAssistant()
 		// Before the history is built: this conversation pins the workspace's
 		// AGENTS.md block once, then never re-reads the file. A failure leaves
 		// it unpinned so the next turn retries.

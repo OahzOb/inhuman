@@ -880,7 +880,13 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   reply streams; `setConversationTools` is the only writer of
   `conversations.toolsJson` apart from creation. An edited conversation stores
   an explicit list, so a later release adding a tool does not silently grant it.
-  Hidden remote names survive an edit made while SSH is off.
+  Hidden remote names survive an edit made while SSH is off. The assistant row
+  behind that ceiling is **re-read**, not frozen with the view model: the chat
+  view model is keyed and activity-scoped (`docs/07-gotchas.md` B1), so
+  `refreshAssistant()` runs when the screen appears and at the start of every
+  turn -- without it an assistant edited while the conversation was open kept
+  contributing its old tools until the process restarted (B53). Refreshing the
+  ceiling never selects anything: the conversation's stored list still wins.
 - **SSH limits are user ceilings, not model settings.** `SshLimits` clamps every
   model request to `[floor, min(userCeiling, hardMax)]`; a missing value uses the
   app default, not the ceiling, so omitting a parameter cannot select the maximum.

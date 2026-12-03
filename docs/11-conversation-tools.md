@@ -85,6 +85,16 @@ The result is that editing an assistant to add `ssh_upload` makes it available i
 an existing conversation, while a conversation cannot grant itself a capability
 its assistant never had.
 
+**The ceiling is read live.** The assistant row is re-read when the chat screen
+appears and again at the start of every turn (`ChatViewModel.refreshAssistant`),
+because the chat view model is keyed and activity-scoped (`docs/07-gotchas.md`
+B1, B53): the `init` block runs once, so without the refresh an assistant edited
+while the conversation was open kept contributing its old tools until the
+process restarted -- the newly checked tool was missing from the sheet and, for
+a conversation with no explicit list, from the next request too. The
+conversation's own `toolsJson`, when present, still wins; the refresh only keeps
+the ceiling and the inherited fallback current.
+
 ## The read-only SSH profile
 
 The same mechanism is what makes a no-exec SSH profile possible. Select the SSH

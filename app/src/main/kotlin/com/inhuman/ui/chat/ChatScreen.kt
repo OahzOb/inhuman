@@ -1222,7 +1222,13 @@ fun ChatScreen(
 	// Re-read the key and demo setting whenever this screen appears. The view
 	// model outlives the navigation trip to settings, so without this a key
 	// added there is not noticed until the app restarts.
-	LaunchedEffect(Unit) { viewModel.refreshConfiguration() }
+	LaunchedEffect(Unit) {
+		viewModel.refreshConfiguration()
+		// Same reason, one row over: the assistant may have been edited in the
+		// assistants screen while this view model stayed alive, and the
+		// conversation tool sheet's ceiling comes from that row.
+		viewModel.refreshAssistant()
+	}
 
 	// Follow the newest content while a reply arrives, but never fight the user.
 	//

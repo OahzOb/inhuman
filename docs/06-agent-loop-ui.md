@@ -1529,7 +1529,11 @@ project avoids. The rule that matters is that the model cannot call anything to
 change the set. The ceiling is why a conversation cannot invent a tool its
 assistant never had; restoring an old tool the conversation already held is
 allowed. A stored remote name survives an edit made while SSH is off, so
-switching SSH off does not silently forget the selection. See
+switching SSH off does not silently forget the selection. The assistant row
+behind the ceiling is re-read when the screen appears and before every turn, so
+a tool checked on the assistant while a conversation is open shows up here
+without restarting the app (`docs/07-gotchas.md` B53); the conversation's own
+stored list is still what Apply replaces. See
 [11-conversation-tools.md](11-conversation-tools.md).
 
 An inspection profile is just a selection: `ssh_probe` + `ssh_list` +
