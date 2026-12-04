@@ -256,7 +256,7 @@ object TurnNotifications {
 		manager.notify(SUMMARY_COMPLETE_ID, summary)
 	}
 
-	private fun isAppForeground(context: Context): Boolean {
+	internal fun isAppForeground(context: Context): Boolean {
 		val manager = context.getSystemService(ActivityManager::class.java) ?: return true
 		val process = manager.runningAppProcesses
 			?.firstOrNull { it.pid == Process.myPid() }

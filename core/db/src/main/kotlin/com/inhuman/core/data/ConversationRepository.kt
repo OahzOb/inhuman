@@ -7,6 +7,7 @@ import com.inhuman.core.data.db.ConversationEntity
 import com.inhuman.core.data.db.ConversationStore
 import com.inhuman.core.data.db.HostsColumn
 import com.inhuman.core.data.db.InhumanDatabase
+import com.inhuman.core.data.db.ScheduledTaskDao
 import com.inhuman.core.data.db.MaintenanceRunEntity
 import com.inhuman.core.data.db.MessageEntity
 import com.inhuman.core.data.db.MessageTurnRow
@@ -117,6 +118,16 @@ class ConversationRepository(
 
 	/** A one-shot list, for a host that has no flow collection at start-up. */
 	suspend fun all(): List<ConversationEntity> = db.conversations().all()
+
+	/**
+	 * The timed-run rows.
+	 *
+	 * Exposed as the DAO rather than one wrapper per operation: the scheduling
+	 * itself lives in the app module (WorkManager), and a second layer of
+	 * pass-through methods would only be a place for the two to disagree about
+	 * what "record a run" means.
+	 */
+	fun scheduledTasks(): ScheduledTaskDao = db.scheduledTasks()
 
 	/**
 	 * How many messages a conversation holds.
@@ -958,6 +969,13 @@ class ConversationRepository(
 		withContext(Dispatchers.IO) {
 			val conversation = db.conversations().byId(conversationId)
 				?: return@withContext false
+			// A conversation a timed task points at is not "untouched" even
+			// with an empty transcript: leaving it would silently delete the
+			// task's destination and, by the cascade, the task. The user
+			// removes the schedule from the chat menu.
+			if (db.scheduledTasks().byConversation(conversationId) != null) {
+				return@withContext false
+			}
 			if (conversation.sceneJson.isNotBlank() ||
 				conversation.rpSnapshotJson.isNotBlank()
 			) {

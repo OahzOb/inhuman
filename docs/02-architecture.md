@@ -194,6 +194,22 @@ repository opens Room, because replacing a live database under an open connectio
 is not safe. Navigation and repositories then start against the restored file
 normally.
 
+**A timed run is a second entry into the same loop, not a second loop.**
+`ScheduledTaskWorker` (WorkManager) asks for a `dataSync` foreground worker;
+Android 12+ may refuse that start for a background app, in which case the run
+continues in the job's execution window with a plain progress notice instead of
+being failed. It builds the same `ChatViewModel` through
+`ChatWiring.chatViewModel`, with `unattended = true`, sends the task's prompt as
+one ordinary user message and joins the turn job. It does not use
+`TurnForegroundService` — WorkManager owns the progress notification — and the
+chat turn's completion notice is not posted:
+`ScheduledNotifications` posts the scheduled-run result instead. A screen's
+"Run now" runs in the screen's own view model, so the transcript updates live;
+the Settings list's "Run now" uses the worker, because no conversation is open.
+`InhumanApp.onCreate` re-arms every enabled task through
+`ScheduledTasks.bootstrap`, which leaves a queued or running occurrence alone.
+`androidx.work` is the app's only background scheduler.
+
 The workspace self-check runs earlier in the same `onCreate`, before the first
 activity: `WorkspaceSelfCheck.run(cacheDir/self-check)` writes only under the
 cache, records `AppCapabilities`, and never opens the database or a user

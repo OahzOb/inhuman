@@ -11,6 +11,7 @@ import com.inhuman.ui.chat.audio.AudioEditTool
 import com.inhuman.ui.chat.audio.AudioInfoTool
 import com.inhuman.ui.chat.audio.AudioSilencesTool
 import com.inhuman.ui.chat.audio.AudioTranscriptTool
+import com.inhuman.schedule.toUi
 import com.inhuman.ui.common.formatBytes
 import com.inhuman.ui.documents.AndroidPdfBackend
 import com.inhuman.ui.ssh.SshHostStore
@@ -100,7 +101,9 @@ import com.inhuman.core.data.secret.SecureStore
 import com.inhuman.core.files.SessionWorkspace
 import com.inhuman.core.files.WorkspaceTransfer
 import com.inhuman.core.files.WorkspaceZip
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -373,6 +376,18 @@ class ChatViewModel(
 	 * unbounded wait this replaced.
 	 */
 	private val approvalTimeoutMinutes: Int = APPROVAL_TIMEOUT_MINUTES,
+	/**
+	 * True when this view model is the host of a timed run rather than a
+	 * screen.
+	 *
+	 * Only two behaviours differ, and both are the same fact: nobody is
+	 * watching. An approval is refused immediately instead of published and
+	 * left for ten minutes, and the SSH/download/local-fetch/trial consent
+	 * gates refuse instead of publishing a dialog no one can answer. Every
+	 * other path -- tools, snapshots, compaction, persistence -- is identical
+	 * to an ordinary turn.
+	 */
+	private val unattended: Boolean = false,
 ) : ViewModel() {
 
 	/** PDFBox initialization and the platform writer are only needed for a document turn. */
@@ -598,6 +613,28 @@ class ChatViewModel(
 	private var streamJob: Job? = null
 	@Volatile
 	private var userStopped = false
+	/**
+	 * Whether the turn now running must not ask anyone anything.
+	 *
+	 * [unattended] is the host's fact for every turn. A screen's "run now" is
+	 * one unattended turn in an otherwise attended host, so the gates read this
+	 * variable rather than the constructor parameter; it is true for the whole
+	 * turn and reset after.
+	 */
+	@Volatile
+	private var unattendedTurn: Boolean = unattended
+
+	/**
+	 * The first call a timed run had to refuse because nobody could answer.
+	 *
+	 * The engine treats the refusal as the turn's end, so without this the run
+	 * would look like a success with an empty answer. The headless host reads
+	 * it after the turn and reports a failure, which is what happened: the
+	 * task did not do its job because its tool set or approval rules ask for a
+	 * person.
+	 */
+	@Volatile
+	private var unattendedRefusal: String? = null
 	private var sshAllowed: Boolean = false
 	/** This conversation's URL-download acknowledgement; see [DownloadConsent]. */
 	private var downloadAllowed: Boolean = false
@@ -757,8 +794,11 @@ class ChatViewModel(
 	private val replyDeltas = mutableMapOf<String, Channel<String>>()
 
 
+	/** Completed when the initial read (conversation, assistant, model, rows) ends. */
+	private val ready = CompletableDeferred<Unit>()
+
 	init {
-		viewModelScope.launch {
+		val load = viewModelScope.launch {
 			conversation = repository.conversationEntity(conversationId)
 			val c = conversation
 			// The conversation's own settings win over the agent's, because a
@@ -795,6 +835,16 @@ class ChatViewModel(
 
 			refreshConfiguration()
 			reload()
+			// The task row is display state for the menu and the editor; it
+			// is read once here rather than on every dialog open, so the menu
+			// can say "next: ..." without a database read on a click.
+			_state.update {
+				it.copy(
+					scheduledTask = runCatching {
+						repository.scheduledTasks().byConversation(conversationId)
+					}.getOrNull()?.toUi(),
+				)
+			}
 			publishModelState()
 			// The transcript's cached marks come from the workspace, not from
 			// the rows, so they have to be read after the messages exist. The
@@ -808,6 +858,10 @@ class ChatViewModel(
 					"messages=${_state.value.messages.size} demo=${demoEnabled()}",
 			)
 		}
+		// Whether the read succeeded or threw, a headless caller waiting for
+		// the load must not hang: the failure is reported by the state/error
+		// path, not by a missing completion.
+		load.invokeOnCompletion { ready.complete(Unit) }
 	}
 
 	/**
@@ -5168,6 +5222,162 @@ class ChatViewModel(
 		null
 	}
 
+	// --- timed runs ----------------------------------------------------------
+
+	/**
+	 * Wait until the conversation, assistant and transcript have been read.
+	 *
+	 * A screen starts collecting state and therefore renders the load; a
+	 * headless caller has nothing to render and must not read the initial
+	 * empty state as "an empty conversation".
+	 */
+	suspend fun awaitReady() {
+		ready.await()
+	}
+
+	/**
+	 * Run one turn from a timed task and wait for it to finish.
+	 *
+	 * Returns null on success, or the user-facing error the turn recorded. The
+	 * body is exactly [send]'s: the same user row, the same tools, the same
+	 * snapshots and the same persistence. Only the prompt's origin differs --
+	 * a fixed task string instead of the composer.
+	 *
+	 * Waits on the job [startSend] keeps for Stop, not on the state flow: a
+	 * state-based wait can miss a fast turn between two observations, and a
+	 * missed "finished" would leave the worker's notification and the next
+	 * occurrence waiting on nothing.
+	 */
+	suspend fun runScheduledTurn(text: String): String? {
+		awaitReady()
+		unattendedRefusal = null
+		if (!startSend(text, emptyList(), fromComposer = false)) {
+			return _state.value.error ?: context.getString(R.string.schedule_turn_not_started)
+		}
+		streamJob?.join()
+		return _state.value.error ?: unattendedRefusal
+	}
+
+	/**
+	 * Release a view model whose host is not a screen.
+	 *
+	 * `ViewModel.clear()` is not public and there is no store to call it. The
+	 * worker is the only owner, so it cancels the scope itself; clearing the
+	 * stop handler is what `onCleared` would have done for the notification
+	 * layer, and there is nothing else a headless host needs.
+	 */
+	fun closeForHost() {
+		TurnNotifications.clearStop(conversationId)
+		viewModelScope.cancel()
+	}
+
+	/**
+	 * Create or update this conversation's timed run.
+	 *
+	 * The row stores only *when* and *what to say*: the assistant, model and
+	 * tools stay on the conversation, so the schedule can never hold a
+	 * capability the conversation does not. The checks here are the ones that
+	 * turn a bad schedule into a message instead of a failed run at 08:00 --
+	 * an empty prompt, no day, a tool a timed run may not hold, or a provider
+	 * with no key. Saving a task off is allowed with any of them: the user is
+	 * allowed to keep a half-finished schedule.
+	 *
+	 * @return a user-facing error, or null when the row was written.
+	 */
+	suspend fun saveScheduledTask(
+		prompt: String,
+		minuteOfDay: Int,
+		daysMask: Int,
+		enabled: Boolean,
+	): String? {
+		val text = prompt.trim()
+		val existing = runCatching {
+			repository.scheduledTasks().byConversation(conversationId)
+		}.getOrNull()
+		if (enabled) {
+			if (text.isEmpty()) return context.getString(R.string.schedule_error_prompt)
+			if ((daysMask and com.inhuman.schedule.TaskSchedule.EVERY_DAY) == 0) {
+				return context.getString(R.string.schedule_error_days)
+			}
+			val tools = conversation?.tools ?: agent?.tools
+			val forbidden = com.inhuman.schedule.ScheduledTasks.forbiddenTools(tools)
+			if (forbidden.isNotEmpty()) {
+				return context.getString(
+					R.string.schedule_error_tools,
+					forbidden.distinct().joinToString(", "),
+				)
+			}
+			if (!demoEnabled() && !agents.hasKey(providerId)) {
+				return context.getString(R.string.schedule_error_key)
+			}
+		}
+		val now = System.currentTimeMillis()
+		val entity = com.inhuman.core.data.db.ScheduledTaskEntity(
+			id = existing?.id ?: UUID.randomUUID().toString(),
+			conversationId = conversationId,
+			prompt = text,
+			minuteOfDay = minuteOfDay.coerceIn(0, 24 * 60 - 1),
+			daysMask = daysMask,
+			enabled = enabled,
+			nextRunAt = existing?.nextRunAt,
+			lastRunAt = existing?.lastRunAt,
+			lastStatus = existing?.lastStatus.orEmpty(),
+			lastDetail = existing?.lastDetail.orEmpty(),
+			attemptAt = existing?.attemptAt ?: 0L,
+			createdAt = existing?.createdAt ?: now,
+			updatedAt = now,
+		)
+		val stored = runCatching {
+			com.inhuman.schedule.ScheduledTasks.save(context, entity)
+		}.getOrElse { failure ->
+			Diag.w("schedule", "could not save the task", failure)
+			return context.getString(R.string.schedule_error_save)
+		}
+		_state.update { it.copy(scheduledTask = stored.toUi()) }
+		return null
+	}
+
+	/** Flip the switch from the chat menu; the row is re-read by the caller. */
+	suspend fun setScheduledTaskEnabled(enabled: Boolean) {
+		val task = _state.value.scheduledTask ?: return
+		val stored = runCatching {
+			com.inhuman.schedule.ScheduledTasks.setEnabled(context, task.id, enabled)
+		}.getOrNull() ?: return
+		_state.update { it.copy(scheduledTask = stored.toUi()) }
+	}
+
+	/** Remove the schedule. The conversation and its files are untouched. */
+	suspend fun deleteScheduledTask() {
+		val task = _state.value.scheduledTask ?: return
+		com.inhuman.schedule.ScheduledTasks.delete(context, task.id)
+		_state.update { it.copy(scheduledTask = null) }
+	}
+
+	/**
+	 * Run the task once, in this screen's turn loop.
+	 *
+	 * Deliberately not the worker: the user is looking at the conversation they
+	 * just pressed the button in, and a second view model writing the same rows
+	 * would leave the screen showing nothing until it was reopened. The turn is
+	 * still unattended while it runs -- asking for an approval here would make
+	 * "run now" behave differently from the schedule it is testing.
+	 *
+	 * The Settings list's "Run now" goes through the worker instead, because
+	 * there is no open conversation there.
+	 */
+	fun runScheduledTaskNow() {
+		val task = _state.value.scheduledTask ?: return
+		if (_state.value.isStreaming) return
+		viewModelScope.launch {
+			unattendedTurn = true
+			try {
+				runScheduledTurn(task.prompt)
+			} finally {
+				unattendedTurn = unattended
+			}
+		}
+	}
+
 	// --- sending -------------------------------------------------------------
 
 	/**
@@ -6920,6 +7130,17 @@ class ChatViewModel(
 		// A capability grant, not a per-call approval: the first SSH call needs
 		// an explicit acknowledgement that later calls inherit.
 		if (remote && !sshAllowed) {
+			if (unattendedTurn) {
+				Diag.i("ssh", "scheduled run cannot ask for consent tool=${tool.name}")
+				unattendedRefusal = context.getString(R.string.schedule_refused_consent)
+				markCall(id, call.index, ToolCallUi.State.Declined)
+				return EngineDecision.Deny(
+					UNATTENDED_MARKER + " A scheduled run cannot ask for SSH consent, " +
+						"so the call was not run.",
+					stopTurn = true,
+					declined = true,
+				)
+			}
 			// The call carries the connection, so the dialogue can name the
 			// machine it will actually reach.
 			val host = stringArg(parsed, "host").orEmpty()
@@ -6981,6 +7202,17 @@ class ChatViewModel(
 		// persisted grant decides whether the user has to be asked again, and
 		// the grant itself is one acknowledgement per conversation.
 		if (download) {
+			if (unattendedTurn) {
+				Diag.i("download", "scheduled run cannot ask for consent")
+				unattendedRefusal = context.getString(R.string.schedule_refused_consent)
+				markCall(id, call.index, ToolCallUi.State.Declined)
+				return EngineDecision.Deny(
+					UNATTENDED_MARKER + " A scheduled run cannot ask for URL-download " +
+						"consent, so the call was not run.",
+					stopTurn = true,
+					declined = true,
+				)
+			}
 			val rawUrl = stringArg(parsed, "url").orEmpty()
 			val uri = try {
 				DownloadUrl.validate(rawUrl, requireHttps = true)
@@ -7047,6 +7279,17 @@ class ChatViewModel(
 		// Same shape: validate first, re-read the global switch, remember one
 		// acknowledgement per conversation, then the ordinary policy applies.
 		if (localFetch) {
+			if (unattendedTurn) {
+				Diag.i("webfetch", "scheduled run cannot ask for consent")
+				unattendedRefusal = context.getString(R.string.schedule_refused_consent)
+				markCall(id, call.index, ToolCallUi.State.Declined)
+				return EngineDecision.Deny(
+					UNATTENDED_MARKER + " A scheduled run cannot ask for local page-fetch " +
+						"consent, so the call was not run.",
+					stopTurn = true,
+					declined = true,
+				)
+			}
 			val rawUrl = stringArg(parsed, "url").orEmpty()
 			val uri = try {
 				DownloadUrl.validate(rawUrl, requireHttps = true)
@@ -7120,6 +7363,17 @@ class ChatViewModel(
 		if (tool.name == TRIAL_TOOL_NAME || tool.name == RP_REHEARSE_TOOL_NAME ||
 			tool.name == RP_PREVIEW_TOOL_NAME
 		) {
+			if (unattendedTurn) {
+				Diag.i("trial", "scheduled run cannot authorize a rehearsal")
+				unattendedRefusal = context.getString(R.string.schedule_refused_consent)
+				markCall(id, call.index, ToolCallUi.State.Declined)
+				return EngineDecision.Deny(
+					UNATTENDED_MARKER + " A scheduled run cannot authorize a rehearsal, " +
+						"so the call was not run.",
+					stopTurn = true,
+					declined = true,
+				)
+			}
 			val persisted = runCatching { repository.trialBudgetRemaining(conversationId) }
 				.getOrNull() ?: 0
 			trialBudgetRemaining = persisted
@@ -7184,6 +7438,24 @@ class ChatViewModel(
 				"ask tool=${tool.name} path=${policyPath ?: "-"} rule=${rule ?: "-"} " +
 					"args=${parsed.toString().length}B",
 			)
+			// A scheduled run has no one to answer this. Waiting the ordinary
+			// ten minutes would not "ask" -- it would stall an unattended turn
+			// and then refuse it anyway, with the run's notification arriving
+			// ten minutes late. Refuse now, with a reason the model can read.
+			if (unattendedTurn) {
+				Diag.i("approval", "scheduled run cannot ask tool=${tool.name}")
+				unattendedRefusal = context.getString(
+					R.string.schedule_refused_approval,
+					tool.name,
+				)
+				markCall(id, call.index, ToolCallUi.State.Declined)
+				return EngineDecision.Deny(
+					UNATTENDED_MARKER + " This is a scheduled run; there is nobody to " +
+						"approve the call, so it was not run. Do not retry it.",
+					stopTurn = true,
+					declined = true,
+				)
+			}
 			// Recorded before the dialogue is shown, not after the answer: a
 			// process death while it is open must leave evidence that the
 			// question was asked. The write is best-effort -- failing to audit
@@ -9086,6 +9358,16 @@ class ChatViewModel(
 
 	companion object {
 		const val INTERRUPTED_MARKER = "[interrupted]"
+
+		/**
+		 * A call a timed run could not ask about.
+		 *
+		 * Distinct from [DECLINED_MARKER]: nobody declined it. The difference is
+		 * what a later reader (or the user, in the transcript) needs to know --
+		 * the task's tools or approval rules are the thing to change, not the
+		 * model's behaviour.
+		 */
+		const val UNATTENDED_MARKER = "[unattended]"
 		private const val VIDEO_JOB_KEY = "qwen.video.pending"
 
 		/** A key file larger than this is not a key; do not read it into memory. */

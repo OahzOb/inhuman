@@ -22,4 +22,5 @@ enum class SettingsSectionId {
 	LANGUAGE,
 	TIME,
 	START,
+	SCHEDULE,
 }

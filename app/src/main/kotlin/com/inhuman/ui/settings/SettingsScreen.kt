@@ -160,6 +160,8 @@ fun SettingsScreen(
 	/** An `inhuman://oauth` callback delivered by the activity. */
 	oauthCallback: String? = null,
 	onOAuthConsumed: () -> Unit = {},
+	/** Open a conversation from the scheduled-run list. */
+	onOpenConversation: (String) -> Unit = {},
 ) {
 	val state by viewModel.state.collectAsStateWithLifecycle()
 	val context = LocalContext.current
@@ -172,6 +174,7 @@ fun SettingsScreen(
 	// model outlives a trip there, so the startup row re-reads it on entry
 	// instead of showing the name it saw the first time Settings opened.
 	LaunchedEffect(Unit) { viewModel.refreshDefaultAssistant() }
+	LaunchedEffect(Unit) { viewModel.refreshScheduledRuns() }
 	// The system owns the per-app locale. An empty list means the default,
 	// which InhumanApp has already set to Chinese on first launch.
 	val localeManager = context.getSystemService(LocaleManager::class.java)
@@ -330,10 +333,16 @@ fun SettingsScreen(
 		stringResource(R.string.settings_start_summary_list),
 		stringResource(R.string.settings_keywords_start),
 	)
+	val scheduleText = SettingsSectionText(
+		stringResource(R.string.settings_section_schedule),
+		stringResource(R.string.settings_schedule_title),
+		stringResource(R.string.settings_schedule_body),
+		stringResource(R.string.settings_keywords_schedule),
+	)
 	val sectionTexts = listOf(
 		modelsText, webText, runtimeText, limitsText, usageText, backupText,
 		approvalsText, diagnosticsText, localText, displayText, languageText,
-		timeText, startText,
+		timeText, startText, scheduleText,
 	)
 	// The same order as the screen, paired with the address a hit jumps to.
 	val searchableSections = listOf(
@@ -350,6 +359,7 @@ fun SettingsScreen(
 		SettingsSectionId.LANGUAGE to languageText,
 		SettingsSectionId.TIME to timeText,
 		SettingsSectionId.START to startText,
+		SettingsSectionId.SCHEDULE to scheduleText,
 	)
 	val anySectionMatches = sectionTexts.any { matches(it) }
 
@@ -1995,6 +2005,36 @@ fun SettingsScreen(
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
 				}
+			}
+
+			SettingsFold(
+				code = stringResource(R.string.settings_section_schedule),
+				initiallyExpanded = query.isNotBlank() ||
+					jumpToSection == SettingsSectionId.SCHEDULE,
+				modifier = sectionAnchor(
+					SettingsSectionId.SCHEDULE,
+					sectionRequesters,
+					highlightedSection,
+				),
+				visible = matches(scheduleText),
+				title = stringResource(R.string.settings_schedule_title),
+				summary = if (state.scheduledTasks.isEmpty()) {
+					stringResource(R.string.settings_schedule_summary_none)
+				} else {
+					stringResource(
+						R.string.settings_schedule_summary,
+						state.scheduledTasks.count { it.task.enabled },
+						state.scheduledTasks.size,
+					)
+				},
+			) {
+				ScheduledRunsSection(
+					rows = state.scheduledTasks,
+					onSetEnabled = viewModel::setScheduledRunEnabled,
+					onDelete = viewModel::deleteScheduledRun,
+					onRunNow = viewModel::runScheduledRunNow,
+					onOpen = onOpenConversation,
+				)
 			}
 		}
 	}

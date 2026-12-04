@@ -20,24 +20,38 @@ The app installs `InhumanDatabase.MIGRATIONS` and
 `Context` builder. The callback seeds the DeepSeek provider and the default
 assistant on create, so an install does not start from an empty schema.
 
-## The schema, version 35
+## The schema, version 36
 
 `InhumanDatabase` (`core/db/src/main/kotlin/com/inhuman/core/data/db/InhumanDatabase.kt`):
-`version = 35`, `exportSchema = true`, database file `inhuman.db`. Schemas are
+`version = 36`, `exportSchema = true`, database file `inhuman.db`. Schemas are
 exported to `core/db/schemas/` by KSP — configured in `core/db/build.gradle`
 with the reason stated: without it the schemas exist only inside the build
 directory and are lost on clean, which makes a missed migration impossible to
 spot.
 
-Twelve entities in five files: `ProviderProfileEntity`, `WorkspaceEntity`,
+Thirteen entities in six files: `ProviderProfileEntity`, `WorkspaceEntity`,
 `ConversationEntity`, `MessageEntity`, `AgentEntity` and
 `ContextSummaryEntity` in `db/Entities.kt`, the three approval-policy tables
 (`ApprovalDefaultEntity`, `AgentApprovalEntity`, `PathPolicyEntity`) in
 `db/PolicyEntities.kt` (added by migration 7→8), the approval audit
 (`ApprovalAuditEntity`) in `db/ApprovalAuditEntity.kt` (14→15), the
 saved-prompt library (`SavedPromptEntity`) in `db/SavedPromptEntity.kt` (15→16),
-and the maintenance cost ledger (`MaintenanceRunEntity`) in
-`db/MaintenanceRunEntity.kt` (22→23).
+the maintenance cost ledger (`MaintenanceRunEntity`) in
+`db/MaintenanceRunEntity.kt` (22→23), and the timed-run schedule
+(`ScheduledTaskEntity`) in `db/ScheduledTaskEntity.kt` (35→36).
+
+### `scheduled_tasks` — added in 35→36
+
+One row per conversation that runs itself: `prompt`, `minuteOfDay` (local wall
+clock), `daysMask` (bit 0 = Monday), `enabled`, `nextRunAt`/`lastRunAt`/
+`lastStatus` for display, and `attemptAt` (non-zero = a run began and never
+recorded an end). The foreign key to `conversations` cascades, so deleting the
+conversation deletes the schedule; `deleteIfUntouched` refuses to delete a
+conversation a schedule points at. The row deliberately carries **no**
+assistant, provider, model or tool list: those stay on the conversation, which
+is what keeps a timed run from holding a capability the conversation does not.
+`nextRunAt` is a cache for the list and the menu; WorkManager's queue is the
+trigger and is re-armed from `minuteOfDay`/`daysMask` on every launch and run.
 
 ### `messages.reasoningSignature` — added in 16→17
 

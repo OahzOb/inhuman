@@ -66,6 +66,10 @@ import com.inhuman.ui.backup.BackupReminderUi
 import com.inhuman.ui.chat.AssistantEditRequest
 import com.inhuman.ui.chat.ChatScreen
 import com.inhuman.ui.chat.ChatViewModel
+import com.inhuman.ui.chat.chatViewModel
+import com.inhuman.ui.chat.pageRenderer
+import com.inhuman.ui.chat.scenePageRenderer
+import com.inhuman.ui.chat.turnNotifications
 import com.inhuman.ui.chat.ScenePageRenderHost
 import com.inhuman.ui.chat.InstructionEditRequest
 import com.inhuman.ui.chat.SettingsViewModel
@@ -97,7 +101,7 @@ class MainActivity : ComponentActivity() {
 	 * both for the first-frame window colour and for every screen downstream.
 	 * A second instance would duplicate the cached Keystore key handle.
 	 */
-	private val secure: SecureStore by lazy { SecureStore(applicationContext) }
+	private val secure: SecureStore by lazy { AppGraph.secure(applicationContext) }
 
 	/** A conversation requested by a notification tap, consumed by the root. */
 	private val pendingConversationId = mutableStateOf<String?>(null)
@@ -253,9 +257,9 @@ private fun InhumanRoot(
 			LayoutPreference.fromStored(secure.get(SecureStore.KEY_LAYOUT_PREFERENCE)),
 		)
 	}
-	val db = remember { Database.open(context) }
-	val repository = remember { ConversationRepository(db, DataPaths(context.filesDir)) }
-	val agents = remember { AgentRepository(db, secure) }
+	val db = remember { AppGraph.database(context) }
+	val repository = remember { AppGraph.conversations(context) }
+	val agents = remember { AppGraph.agents(context) }
 	val backup = remember { BackupRepository(context) }
 	val backupReminders = remember(secure) { BackupReminderStore(secure) }
 
@@ -612,6 +616,14 @@ private fun InhumanRoot(
 				onStartSectionConsumed = { startSettingsSectionName = null },
 				oauthCallback = oauthCallback,
 				onOAuthConsumed = onOAuthConsumed,
+				onOpenConversation = { id ->
+					showSettings = false
+					showWorkspaces = false
+					openWorkspaceId = null
+					workspaceFromHome = false
+					openConversationId = id
+					chatFocusMessageId = null
+				},
 			)
 		}
 
@@ -695,90 +707,18 @@ private fun InhumanRoot(
 			val id = openConversationId!!
 			val factory = remember(id, agents, secure) {
 				viewModelFactory {
-					// The SSH client owns only the TOFU host-key file in
-					// app storage. It stores no hosts and no credentials. One
-					// instance serves the exec and SFTP seams, so both use the
-					// same known_hosts file.
-					val ssh = SshClient(
-						File(context.applicationContext.filesDir, "ssh/known_hosts"),
-					)
-					// One renderer object for the process; it creates a fresh
-					// WebView per rendered fetch and destroys it afterwards.
-					val pageRenderer = WebViewPageRenderer(context.applicationContext)
-					ChatViewModel(
-						context = context.applicationContext,
+					// One wiring function for both hosts: this screen and the
+					// timed-run worker. Only the renderers differ -- a Worker
+					// has no window to compose or host a WebView in.
+					chatViewModel(
+						context = context,
 						repository = repository,
 						agents = agents,
 						secure = secure,
 						conversationId = id,
-						// `rp_preview` paints a scene page offscreen; Compose
-						// composes only in a window, so the activity owns the
-						// renderer and the tool is absent without it.
-						scenePageRenderer = (context as? ComponentActivity)
-							?.let(::ScenePageRenderHost),
-						// Search and fetch are separate seams with separate
-						// credentials. Both are resolved per turn, so changing a
-						// web backend or key in Settings takes effect without
-						// reopening the conversation.
-						searchProvider = { WebToolProviders.search(secure) },
-						fetchProvider = { WebToolProviders.fetch(secure) },
-						// The app's own web tools: no key, no provider. Both
-						// switches are read per turn, so a Settings change takes
-						// effect without reopening the conversation.
-						localSearchProvider = { LocalWebProviders.search(secure) },
-						localSearchFallback = {
-							LocalWebProviders.searchFallback(secure)
-						},
-						localFetchProvider = {
-							LocalWebProviders.fetch(secure, pageRenderer)
-						},
-						localSearchEnabled = {
-							LocalWebProviders.searchEnabled(secure)
-						},
-						localFetchEnabled = {
-							LocalWebProviders.fetchEnabled(secure)
-						},
-						// The Bilibili client is shared, but whose session it
-						// sends is read per request: unlinking in Settings takes
-						// effect on the next call, not the next chat.
-						bilibiliReadService = {
-							BilibiliReadProvider.service {
-								BilibiliCredentials.fromStoredJson(
-									secure.get(SecureStore.KEY_BILIBILI_SESSION),
-								)
-							}
-						},
-						bilibiliEnabled = {
-							secure.get(SecureStore.KEY_BILIBILI_TOOL_ENABLED) == "1"
-						},
-						bilibiliLoggedIn = {
-							BilibiliCredentials.fromStoredJson(
-								secure.get(SecureStore.KEY_BILIBILI_SESSION),
-							) != null
-						},
-						sshTransport = ssh,
-						sshFileTransport = ssh,
-						sshToolEnabled = {
-							secure.get(SecureStore.KEY_SSH_TOOL_ENABLED) == "1"
-						},
-						downloadEnabled = {
-							secure.get(SecureStore.KEY_DOWNLOAD_TOOL_ENABLED) == "1"
-						},
-						sshLimits = {
-							SshLimits.fromStored(
-								commandTimeoutSeconds = secure.get(SecureStore.KEY_SSH_COMMAND_TIMEOUT_SECONDS),
-								outputBytes = secure.get(SecureStore.KEY_SSH_OUTPUT_BYTES),
-								listEntries = secure.get(SecureStore.KEY_SSH_LIST_ENTRIES),
-								readBytes = secure.get(SecureStore.KEY_SSH_READ_BYTES),
-							)
-						},
-						workspaceToolsEnabled = { AppCapabilities.workspaceOk },
-						suggestionsEnabled = {
-							secure.get(SecureStore.KEY_SUGGESTIONS_ENABLED) == "1"
-						},
-						onTurnStatus = { status ->
-							TurnNotifications.update(context.applicationContext, status)
-						},
+						scenePageRenderer = scenePageRenderer(context),
+						pageRenderer = pageRenderer(context),
+						onTurnStatus = turnNotifications(context),
 					)
 				}
 			}

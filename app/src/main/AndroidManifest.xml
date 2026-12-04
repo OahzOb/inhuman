@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools">
 
 	<!--
 		The app's own clients talk to the configured model provider and the
@@ -99,6 +100,17 @@
 			android:name=".TurnForegroundService"
 			android:exported="false"
 			android:foregroundServiceType="dataSync" />
+
+		<!--
+			WorkManager's own foreground service, given the dataSync type here
+			because API 34 rejects a foreground service that does not declare
+			one. A timed run is the same kind of work as a streaming reply:
+			network I/O on the user's behalf, for as long as it takes.
+		-->
+		<service
+			android:name="androidx.work.impl.foreground.SystemForegroundService"
+			android:foregroundServiceType="dataSync"
+			tools:node="merge" />
 
 		<!--
 			Notification actions for reply read-aloud. The PendingIntents name

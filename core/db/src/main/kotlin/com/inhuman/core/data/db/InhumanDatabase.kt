@@ -807,6 +807,7 @@ interface SavedPromptDao {
 		ApprovalAuditEntity::class,
 		SavedPromptEntity::class,
 		MaintenanceRunEntity::class,
+		ScheduledTaskEntity::class,
 	],
 	// Bumped when columns were added for tool calls, again for measured
 	// latency, again for assistants, again for the approval rules, again for
@@ -822,13 +823,14 @@ interface SavedPromptDao {
 	// workshops into one, again for the rehearsal trial budget, again for the
 	// assistant-level rehearsal model list, again for the per-message
 	// role-play status snapshot, again for the workshop's readable
-	// conversation list, and again for the home list's unseen-reply marker.
+	// conversation list, and again for the home list's unseen-reply marker,
+	// and again for a conversation's timed run.
 	// Room refuses to open a database whose schema
 	// hash does not match rather than guessing, which is how each was caught:
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 35,
+	version = 36,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -842,12 +844,13 @@ abstract class InhumanDatabase : RoomDatabase() {
 	abstract fun policies(): PolicyDao
 	abstract fun approvals(): ApprovalAuditDao
 	abstract fun savedPrompts(): SavedPromptDao
+	abstract fun scheduledTasks(): ScheduledTaskDao
 
 	companion object {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 35
+		const val VERSION = 36
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1608,6 +1611,46 @@ abstract class InhumanDatabase : RoomDatabase() {
 		}
 
 		/**
+		 * 35 -> 36: one conversation's timed run.
+		 *
+		 * A new table, so no existing row is reinterpreted. The foreign key
+		 * cascades: a task whose conversation was deleted has nowhere to write
+		 * and no way to be opened, so keeping the row would only make the task
+		 * list describe something that cannot run.
+		 */
+		val MIGRATION_35_36 = object : Migration(35, 36) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"""
+					CREATE TABLE IF NOT EXISTS `scheduled_tasks` (
+						`id` TEXT NOT NULL,
+						`conversationId` TEXT NOT NULL,
+						`prompt` TEXT NOT NULL,
+						`minuteOfDay` INTEGER NOT NULL,
+						`daysMask` INTEGER NOT NULL,
+						`enabled` INTEGER NOT NULL,
+						`nextRunAt` INTEGER,
+						`lastRunAt` INTEGER,
+						`lastStatus` TEXT NOT NULL,
+						`lastDetail` TEXT NOT NULL,
+						`attemptAt` INTEGER NOT NULL,
+						`createdAt` INTEGER NOT NULL,
+						`updatedAt` INTEGER NOT NULL,
+						PRIMARY KEY(`id`),
+						FOREIGN KEY(`conversationId`) REFERENCES `conversations`(`id`)
+							ON UPDATE NO ACTION ON DELETE CASCADE
+					)
+					""".trimIndent(),
+				)
+				connection.execSQL(
+					"CREATE UNIQUE INDEX IF NOT EXISTS " +
+						"`index_scheduled_tasks_conversationId` " +
+						"ON `scheduled_tasks` (`conversationId`)",
+				)
+			}
+		}
+
+		/**
 		 * Every migration, in order.
 		 *
 		 * A builder must not copy this list. `:core:data` uses
@@ -1650,6 +1693,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_32_33,
 			MIGRATION_33_34,
 			MIGRATION_34_35,
+			MIGRATION_35_36,
 		)
 
 		/**

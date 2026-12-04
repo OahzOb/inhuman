@@ -259,6 +259,14 @@ data class ChatUiState(
 	/** The assistant's selection, the ceiling the conversation sheet may offer. */
 	val agentTools: List<String>? = null,
 	/**
+	 * This conversation's timed run, or null when it has none.
+	 *
+	 * Display state for the chat menu and the editor dialog. It is not a
+	 * capability: the run uses [conversationTools] and the row's assistant at
+	 * execution time, exactly as an ordinary send does.
+	 */
+	val scheduledTask: com.inhuman.schedule.ScheduledTaskUi? = null,
+	/**
 	 * Media tool names whose backend resolves for this conversation, or null
 	 * before the first resolution.
 	 *

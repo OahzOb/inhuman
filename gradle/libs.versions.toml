@@ -21,6 +21,12 @@ navigationCompose = "2.10.2"
 room = "2.8.5"
 datastore = "1.2.1"
 documentFile = "1.1.0"
+# Background scheduling for a conversation's timed run. WorkManager rather than
+# AlarmManager: the work must survive a reboot and Doze, and its foreground
+# worker is the sanctioned way to keep a multi-minute network turn alive while
+# the app is in the background. Inexact by design -- see
+# docs/proposals/scheduled-runs.md.
+work = "2.12.0"
 
 # Networking / serialization.
 #
@@ -86,6 +92,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
 androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentFile" }
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 
 # Compose (versions come from the BOM).
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

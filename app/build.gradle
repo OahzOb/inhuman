@@ -162,6 +162,8 @@ dependencies {
 	implementation libs.androidx.lifecycle.runtime.compose
 	implementation libs.androidx.lifecycle.viewmodel.compose
 	implementation libs.androidx.navigation.compose
+	// A conversation's timed run. See docs/proposals/scheduled-runs.md.
+	implementation libs.androidx.work.runtime
 
 	implementation platform(libs.androidx.compose.bom)
 	implementation libs.androidx.compose.ui

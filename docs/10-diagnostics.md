@@ -94,6 +94,7 @@ supported path.
 | Keys | a key or OAuth session was cleared or signed out, by provider id or capability name only; never the value |
 | Compaction | summary written (omitted messages and chars), a summary that came back empty (finish reason, reasoning length, model), and a save failure with its stack trace; never the summary text |
 | Session maintenance | fold requested (kind, omitted messages/turns), brief written (chars, estimated tokens, truncated, provider input/output tokens), budget refusal, and a failure category with its stack trace; never the brief text |
+| Schedule | a timed run's start (task and conversation short ids), whether the foreground start was denied, and a re-arm/record failure with its exception; never the prompt, the assistant text, the stored failure detail or the provider payload |
 | Recall | the `recall` call is recorded like any other tool by name; the query and the returned snippets are not written (the transcript already has the stub, and the request viewer has the rest) |
 | SSH | global switch or ceilings changed; consent ask/allow/deny/revoke (host and user only); connect (host, port, user, auth type); connected (host and `SHA256:` fingerprint); exec done (exit code, stdout/stderr lengths, truncation, duration); list/tail/upload/download/write done (path, entries or bytes; never file content) |
 | Rollback | snapshot captured or refused, restore success/failure, subtree delete request; ids and outcomes only, never file contents |

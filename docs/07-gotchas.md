@@ -3016,3 +3016,42 @@ Two smaller gaps went with it, both visible in the same reports:
 `ChatEngineTest` pins both shapes: a turn that runs two tools writes two `done`
 lines with `ok=true`, and a refusal writes one `done … declined=true msg=…` plus
 one `skipped … reason=turn-stopped`.
+
+### A52. A timed run reuses the turn loop; it must not become a second one
+
+`scheduled_tasks` stores only *when* and *what to say*. The assistant, model
+and tool list stay on the conversation, and `ScheduledTaskWorker` builds the
+same `ChatViewModel` through `ChatWiring.chatViewModel` with
+`unattended = true`. The consequences are load-bearing:
+
+- **No second loop.** Do not add a worker-local request builder, approval
+  policy or tool set. `ChatViewModel.runScheduledTurn` is `startSend` plus
+  `join(streamJob)` -- the screen's own path, including snapshots, compaction
+  and error rows.
+- **No one can answer.** In an unattended turn the approval gate and the
+  SSH/download/local-fetch/trial consent gates refuse immediately
+  (`UNATTENDED_MARKER`) instead of publishing a dialog and waiting ten
+  minutes. The refusal records `unattendedRefusal`, so the run is reported
+  **failed**, not "finished with an empty answer". A screen's Run now sets the
+  same per-turn flag (`unattendedTurn`), never the host's.
+- **No automatic retry.** The worker always returns success. A non-zero
+  `attemptAt` means the previous process died inside the turn; the next
+  occurrence reports it once and does not start a second paid turn. Do not
+  "fix" that with `Result.retry()`.
+- **A refused foreground start is not a failed run.** Android 12+ can deny
+  `startForegroundService` to a background app and a WorkManager job is not an
+  exemption. The worker catches that, posts the same notice without a
+  foreground service (`ScheduledNotifications.postProgress`) and runs in the
+  job window; turning the denial into an error or a retry would fail a run the
+  system still executes.
+- **`APPEND_OR_REPLACE`, not `REPLACE`, when re-arming from inside the
+  worker.** Replacing the unique work that is running cancels the worker as it
+  concludes; appending puts the next occurrence after this one.
+- **The schedule is the authorization.** No background "ask later", no silent
+  auto-approval, no tool that creates a schedule. The user's save is the only
+  writer; SSH, `download_url` and `web_fetch_local` are refused at save and
+  re-checked before every run.
+- **WorkManager is the only scheduler.** No second alarm or receiver path.
+  `ScheduledTasks.bootstrap` must leave a queued or running occurrence alone
+  (`hasPending` and `ScheduledRuns.isActive`), or an app launch cancels the
+  run that is starting.

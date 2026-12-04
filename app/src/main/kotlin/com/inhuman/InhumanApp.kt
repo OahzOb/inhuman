@@ -8,6 +8,7 @@ import com.inhuman.core.data.BackupRepository
 import com.inhuman.core.files.WorkspaceSelfCheck
 import com.inhuman.diagnostics.AppDiagnostics
 import com.inhuman.sandbox.SandboxRuntime
+import com.inhuman.schedule.ScheduledTasks
 import com.inhuman.ui.chat.audio.OfflineAsr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,14 @@ class InhumanApp : Application() {
 		// Before any repository opens Room. A staged backup import replaces the
 		// database file, which is only safe while no connection is open.
 		BackupRepository.applyPendingRestore(this)
+		// Re-arm a conversation's timed run. WorkManager's queue is not part
+		// of the encrypted backup, so a restore (or a queue the system
+		// dropped) needs the rows turned back into work. It never replaces a
+		// queued or running occurrence.
+		startupScope.launch {
+			runCatching { ScheduledTasks.bootstrap(this@InhumanApp) }
+				.onFailure { Diag.w("schedule", "could not re-arm scheduled runs", it) }
+		}
 	}
 
 	/**

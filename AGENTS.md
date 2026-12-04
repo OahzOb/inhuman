@@ -406,6 +406,20 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   it becomes visible, **Later** snoozes three days, and the export remains the
   user's button. Do not turn this into a background writer without answering the
   passphrase and retention questions in `docs/13-product.md`.
+- **A timed run is the ordinary turn loop with nobody present.** `scheduled_tasks`
+  (schema v36) stores only the prompt, wall clock and days; the assistant, model
+  and tools stay on the conversation, so a schedule can never hold more than the
+  conversation does. `ScheduledTaskWorker` builds the same `ChatViewModel`
+  through `ChatWiring.chatViewModel` with `unattended = true` and runs
+  `runScheduledTurn` — do not add a worker-local loop, request builder or tool
+  set. An unattended turn refuses every Ask/consent instead of publishing a
+  dialog (`UNATTENDED_MARKER`), records `unattendedRefusal` so the run is
+  reported failed, and never retries: `attemptAt` non-zero is reported as an
+  interruption. Re-arm with `APPEND_OR_REPLACE` from inside the worker;
+  `bootstrap` must leave a queued/running occurrence alone; a denied foreground
+  start is a plain-notice fallback, not a failure. SSH, `download_url` and
+  `web_fetch_local` are refused at save and re-checked before the run. Design:
+  `docs/proposals/scheduled-runs.md`, invariant: `docs/07-gotchas.md` A52.
 - **LaTeX is a rewrite into intercepted image links, and the rewrite must be
   prefix-stable.** `LatexMarkdown` turns `$...$` / `$$...$$` into
   `https://inhuman.invalid/math/...` image links; `MathImageTransformer` draws

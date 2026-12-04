@@ -18,6 +18,8 @@ import com.inhuman.AppCapabilities
 import com.inhuman.core.ai.capability.ProviderCapabilities
 import com.inhuman.core.ai.model.ModelCapabilities
 import com.inhuman.core.common.diag.Diag
+import com.inhuman.schedule.ScheduledTasks
+import com.inhuman.schedule.toUi
 import com.inhuman.core.ai.oauth.OAuthConfig
 import com.inhuman.core.ai.oauth.OAuthProtocol
 import com.inhuman.core.ai.provider.KnownProvider
@@ -150,6 +152,14 @@ data class OAuthLoginUi(
 		clientSecret = clientSecret.takeIf { it.isNotBlank() },
 	)
 }
+
+/** One scheduled task joined with the conversation it writes into. */
+data class ScheduledTaskRow(
+	val id: String,
+	val conversationId: String,
+	val title: String,
+	val task: com.inhuman.schedule.ScheduledTaskUi,
+)
 
 data class SettingsUiState(
 	/** Result of the last demo/SSH action. */
@@ -285,6 +295,8 @@ data class SettingsUiState(
 	 * does not accumulate empty rows.
 	 */
 	val startInNewChat: Boolean = false,
+	/** Every timed run, for Settings -> Scheduled runs. */
+	val scheduledTasks: List<ScheduledTaskRow> = emptyList(),
 	/** The default assistant's name, for the startup row. */
 	val defaultAssistantName: String = "",
 	/**
@@ -566,6 +578,62 @@ class SettingsViewModel(
 		loadKnownHosts()
 		refreshBackupFolder()
 		refreshDefaultAssistant()
+		refreshScheduledRuns()
+	}
+
+	// ## Scheduled runs
+	//
+	// The list is management only: creating one happens in the conversation it
+	// belongs to, because the capability the run will use (assistant, model,
+	// tools) is that conversation's. Here the user can see every schedule,
+	// pause it, run it once, or delete it.
+
+	fun refreshScheduledRuns() {
+		viewModelScope.launch {
+			val rows = runCatching {
+				repository.scheduledTasks().all().mapNotNull { task ->
+					repository.conversationEntity(task.conversationId)?.let { conversation ->
+						ScheduledTaskRow(
+							id = task.id,
+							conversationId = conversation.id,
+							title = conversation.title,
+							task = task.toUi(),
+						)
+					}
+				}
+			}.getOrElse { failure ->
+				Diag.w("schedule", "could not list timed runs", failure)
+				emptyList()
+			}
+			_state.update { it.copy(scheduledTasks = rows) }
+		}
+	}
+
+	fun setScheduledRunEnabled(taskId: String, enabled: Boolean) {
+		viewModelScope.launch {
+			runCatching { ScheduledTasks.setEnabled(context, taskId, enabled) }
+				.onFailure { Diag.w("schedule", "could not change the switch", it) }
+			refreshScheduledRuns()
+		}
+	}
+
+	fun deleteScheduledRun(taskId: String) {
+		viewModelScope.launch {
+			runCatching { ScheduledTasks.delete(context, taskId) }
+				.onFailure { Diag.w("schedule", "could not delete the task", it) }
+			refreshScheduledRuns()
+		}
+	}
+
+	/** Queue one run now; the worker and its notification are the ordinary path. */
+	fun runScheduledRunNow(taskId: String) {
+		ScheduledTasks.runNow(context, taskId)
+		_state.update {
+			it.copy(
+				status = context.getString(R.string.schedule_queued),
+				statusIsError = false,
+			)
+		}
 	}
 
 	/**

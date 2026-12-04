@@ -778,7 +778,12 @@ fun ChatScreen(
 		null as SharedConversationPickerUi?,
 	) { it.sharedConversationPicker }
 	val workspaceSwitch by fieldOf(viewModel.state, null as WorkspaceSwitchUi?) { it.workspaceSwitch }
+	val scheduledTask by fieldOf(
+		viewModel.state,
+		null as com.inhuman.schedule.ScheduledTaskUi?,
+	) { it.scheduledTask }
 	var showChatMenu by remember { mutableStateOf(false) }
+	var showScheduleDialog by remember { mutableStateOf(false) }
 	var showStatusPage by remember { mutableStateOf(false) }
 	var showGenerateImage by remember { mutableStateOf(false) }
 	var showDecision by remember { mutableStateOf(false) }
@@ -2780,6 +2785,11 @@ fun ChatScreen(
 				showChatMenu = false
 				showToolLimitDialog = true
 			},
+			scheduledTask = scheduledTask,
+			onOpenScheduledTask = {
+				showChatMenu = false
+				showScheduleDialog = true
+			},
 			onOpenSceneSettings = {
 				showChatMenu = false
 				showSceneDialog = true
@@ -2911,6 +2921,20 @@ fun ChatScreen(
 
 	messageSheet?.let { target ->
 		MessageActionsSheet(target = target, onDismiss = { messageSheet = null })
+	}
+
+	if (showScheduleDialog) {
+		ScheduledTaskDialog(
+			task = scheduledTask,
+			tools = conversationTools,
+			configuredMediaTools = configuredMediaTools,
+			onDismiss = { showScheduleDialog = false },
+			onSave = { prompt, minute, days, enabled ->
+				viewModel.saveScheduledTask(prompt, minute, days, enabled)
+			},
+			onDelete = { viewModel.deleteScheduledTask() },
+			onRunNow = { viewModel.runScheduledTaskNow() },
+		)
 	}
 
 	// The approval gate.
@@ -4961,6 +4985,8 @@ private fun ChatWorkbenchDialog(
 	onNewConversation: () -> Unit,
 	onOpenTools: () -> Unit,
 	onOpenToolRounds: () -> Unit,
+	scheduledTask: com.inhuman.schedule.ScheduledTaskUi?,
+	onOpenScheduledTask: () -> Unit,
 	onOpenSceneSettings: () -> Unit,
 	onStopContinuous: () -> Unit,
 	onEnableContinuous: () -> Unit,
@@ -4992,6 +5018,7 @@ private fun ChatWorkbenchDialog(
 	onDecision: () -> Unit,
 ) {
 	var selectedTab by rememberSaveable { mutableStateOf(ChatMenuTab.All) }
+	val context = LocalContext.current
 	WideDialog(
 		onDismissRequest = onDismiss,
 		title = title,
@@ -5126,6 +5153,30 @@ private fun ChatWorkbenchDialog(
 					),
 					onClick = onOpenToolRounds,
 				)
+				// Scenes and workshop chats are excluded: a scene's turn adds
+				// hidden state passes and a frozen persona, and the workshop's
+				// turn carries authoring helpers. Both are authored things, not
+				// the ordinary conversation a schedule belongs to.
+				if (!isRoleplayScene && !isWorkshop) {
+					ChatWorkbenchRow(
+						title = stringResource(R.string.schedule_menu_title),
+						detail = when {
+							scheduledTask == null ->
+								stringResource(R.string.schedule_menu_detail_off)
+							!scheduledTask.enabled ->
+								stringResource(R.string.schedule_menu_detail_paused)
+							else -> stringResource(
+								R.string.schedule_menu_detail_on,
+								com.inhuman.schedule.nextRunLabel(
+									context,
+									scheduledTask.nextRunAt,
+								),
+							)
+						},
+						enabled = !isStreaming,
+						onClick = onOpenScheduledTask,
+					)
+				}
 				if (roleplayActive) {
 					ChatWorkbenchRow(
 						title = stringResource(R.string.scene_settings),

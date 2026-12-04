@@ -78,3 +78,11 @@
     native <methods>;
 }
 -dontwarn com.k2fsa.**
+
+# --- WorkManager instantiates the worker by name ---------------------------
+# A release build must keep the class and the (Context, WorkerParameters)
+# constructor: R8 cannot see the reflective call, and a renamed worker fails
+# the first time a scheduled run is due, not at build time.
+-keep class com.inhuman.schedule.ScheduledTaskWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
