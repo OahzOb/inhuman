@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.inhuman.core.design.Layout
+import com.inhuman.core.engine.roleplay.RoleplayCastMember
 import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageFooter
@@ -43,6 +44,8 @@ internal fun ScenePageSurface(
     premise: String,
     body: String,
     panelEntries: List<Pair<StagePanelField, String>>,
+    /** The scene's group roster; the group layout draws one bubble per member. */
+    cast: List<RoleplayCastMember> = emptyList(),
     /**
      * Force one scheme, or null to follow the device.
      *
@@ -92,7 +95,12 @@ internal fun ScenePageSurface(
                     if (stripAtHeader && panelEntries.isNotEmpty()) {
                         ScenePanelStrip(entries = panelEntries)
                     }
-                    RoleplayText(text = body, isStreaming = false, stage = stage)
+                    RoleplayText(
+                        text = body,
+                        isStreaming = false,
+                        stage = stage,
+                        cast = cast,
+                    )
                     if (!stripAtHeader && panelEntries.isNotEmpty()) {
                         ScenePanelStrip(entries = panelEntries)
                     }
@@ -129,6 +137,7 @@ internal fun ScenePreviewCard(
     premise: String,
     body: String,
     panelEntries: List<Pair<StagePanelField, String>>,
+    cast: List<RoleplayCastMember> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(8.dp)
@@ -145,6 +154,7 @@ internal fun ScenePreviewCard(
             premise = premise,
             body = body,
             panelEntries = panelEntries,
+            cast = cast,
             fillHeight = false,
         )
     }

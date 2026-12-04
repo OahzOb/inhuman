@@ -168,6 +168,8 @@ import com.inhuman.core.data.db.ApprovalDecision
 import com.inhuman.core.data.db.SessionMode
 import com.inhuman.core.data.db.SharedConversation
 import com.inhuman.core.engine.roleplay.RoleplayCodec
+import com.inhuman.core.engine.roleplay.RoleplayCast
+import com.inhuman.core.engine.roleplay.RoleplayCastMember
 import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayScene
@@ -2182,6 +2184,10 @@ fun ChatScreen(
 							roleplayName = if (roleplayActive) roleplayName.ifBlank { displayTitle } else "",
 							hideInternals = hideRoleplayInternals,
 							sceneStage = sceneSkin?.stage,
+							sceneCast = RoleplayCast.roster(
+								roleplayScene?.cast.orEmpty(),
+								roleplayName,
+							),
 							showRewind = showRewind,
 							showSource = sourceMessageId == message.id,
 							selectText = selectTextMessageId == message.id,
@@ -5909,6 +5915,8 @@ private fun MessageBubble(
 	roleplayName: String = "",
 	/** The scene's page, when it has one; null keeps the neutral transcript. */
 	sceneStage: SceneStage? = null,
+	/** The scene's group roster; only the group layout reads it. */
+	sceneCast: List<RoleplayCastMember> = emptyList(),
 	/** Hide the reply's reasoning and tool rows (a scene's default). */
 	hideInternals: Boolean = false,
 	showRewind: Boolean,
@@ -6330,6 +6338,7 @@ private fun MessageBubble(
 								text = text,
 								isStreaming = message.isStreaming,
 								stage = sceneStage,
+								cast = sceneCast,
 							)
 						} else {
 							MarkdownText(
@@ -8874,6 +8883,26 @@ private fun ConversationToolsDialog(
 }
 
 /**
+ * The sample reply a page preview paints.
+ *
+ * A group page's sample has to use names that are in the draft cast: the painter
+ * only turns a `名字：` line into a bubble when the name is a member, so a fixed
+ * sample would preview narration and promise a page without bubbles.
+ */
+@Composable
+private fun scenePreviewBody(
+	stage: SceneStage?,
+	cast: List<RoleplayCastMember>,
+): String {
+	val names = cast.map { it.name.trim() }.filter { it.isNotEmpty() }
+	return if (stage?.presentation == StagePresentation.Group.id && names.size >= 2) {
+		stringResource(R.string.scene_preview_sample_group, names[0], names[1])
+	} else {
+		stringResource(R.string.scene_preview_sample)
+	}
+}
+
+/**
  * The scene settings of a role-play conversation.
  *
  * A scene is setting, not capability: the five fields are rendered into the
@@ -8919,6 +8948,7 @@ private fun SceneSettingsDialog(
 	var paragraph by remember(initial) { mutableStateOf(base.stage?.paragraph.orEmpty()) }
 	var speech by remember(initial) { mutableStateOf(base.stage?.speech.orEmpty()) }
 	var margin by remember(initial) { mutableStateOf(base.stage?.margin.orEmpty()) }
+	var cast by remember(initial) { mutableStateOf(base.cast) }
 	var header by remember(initial) { mutableStateOf(base.stage?.header.orEmpty()) }
 	var title by remember(initial) { mutableStateOf(base.stage?.title.orEmpty()) }
 	var panelPlacement by remember(initial) { mutableStateOf(base.stage?.panelPlacement.orEmpty()) }
@@ -8977,6 +9007,7 @@ private fun SceneSettingsDialog(
 		userPersona = userPersona,
 		format = format,
 		notes = notes,
+		cast = cast,
 		stage = draftStage,
 		front = draftFront,
 		// Story text and appearance are edited here; the status document belongs
@@ -9034,6 +9065,79 @@ private fun SceneSettingsDialog(
 			value = notes,
 			hint = stringResource(R.string.scene_notes_hint),
 		) { notes = it }
+		// Group chat roster. One member is an ordinary scene; two or more turn
+		// the reply into a group chat where each line names its speaker. The
+		// name is the only attribution the page has, so it is a plain line
+		// field and the persona is the voice the model writes in.
+		Hairline()
+		Text(
+			text = stringResource(R.string.scene_cast_title),
+			style = MaterialTheme.typography.titleMedium,
+		)
+		Text(
+			text = stringResource(R.string.scene_cast_hint),
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		cast.forEachIndexed { index, member ->
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+				verticalAlignment = Alignment.Top,
+			) {
+				CastAvatar(name = member.name.ifBlank { "?" }, size = 32.dp)
+				Column(modifier = Modifier.weight(1f)) {
+					OutlinedTextField(
+						value = member.name,
+						onValueChange = { value ->
+							cast = cast.toMutableList().also {
+								it[index] = member.copy(
+									name = value.take(RoleplayLimits.CAST_NAME_MAX),
+								)
+							}
+						},
+						label = { Text(stringResource(R.string.scene_cast_name)) },
+						singleLine = true,
+						modifier = Modifier.fillMaxWidth(),
+					)
+					OutlinedTextField(
+						value = member.persona,
+						onValueChange = { value ->
+							cast = cast.toMutableList().also {
+								it[index] = member.copy(
+									persona = value.take(RoleplayLimits.CAST_PERSONA_MAX),
+								)
+							}
+						},
+						label = { Text(stringResource(R.string.scene_cast_persona)) },
+						minLines = 2,
+						maxLines = 4,
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(top = 4.dp),
+					)
+					TextButton(
+						onClick = {
+							cast = cast.filterIndexed { i, _ -> i != index }
+						},
+					) { Text(stringResource(R.string.scene_cast_remove)) }
+				}
+			}
+		}
+		if (cast.size < RoleplayLimits.MAX_CAST) {
+			TextButton(
+				onClick = {
+					cast = cast + RoleplayCastMember()
+					// The scene's own character is already in the room, so one
+					// added member makes a group. Choose the layout for the
+					// author only while it is still the default; an explicit
+					// layout is left alone.
+					if (RoleplayCast.isGroup(cast, name) && presentation.isBlank()) {
+						presentation = "group"
+					}
+				},
+			) { Text(stringResource(R.string.scene_cast_add)) }
+		}
 		// Appearance: the page's whole vocabulary, each choice named and
 		// app-authored. The preview above the chips is the same painter the
 		// conversation uses, so changing a chip shows the real page -- the user
@@ -9058,8 +9162,9 @@ private fun SceneSettingsDialog(
 			front = draftFront,
 			name = name.ifBlank { stringResource(R.string.scene_preview_untitled) },
 			premise = premise,
-			body = stringResource(R.string.scene_preview_sample),
+			body = scenePreviewBody(draftStage, RoleplayCast.roster(cast, name)),
 			panelEntries = panel,
+			cast = RoleplayCast.roster(cast, name),
 		)
 		// The palette row is the first choice, so it is labelled and each chip
 		// carries the page's three tones: a name alone asked the reader to try
@@ -9462,6 +9567,7 @@ private fun presentationName(presentation: StagePresentation): String = stringRe
 		StagePresentation.Novel -> R.string.scene_presentation_novel
 		StagePresentation.Chat -> R.string.scene_presentation_chat
 		StagePresentation.Screenplay -> R.string.scene_presentation_screenplay
+		StagePresentation.Group -> R.string.scene_presentation_group
 	},
 )
 
@@ -9697,6 +9803,7 @@ private fun roleplayFieldName(field: RoleplayField): String = stringResource(
 		RoleplayField.UserPersona -> R.string.roleplay_field_user_persona
 		RoleplayField.Format -> R.string.roleplay_field_format
 		RoleplayField.Notes -> R.string.roleplay_field_notes
+		RoleplayField.Cast -> R.string.roleplay_field_cast
 		RoleplayField.SceneTotal -> R.string.roleplay_field_scene_total
 		RoleplayField.CardTotal -> R.string.roleplay_field_card_total
 		RoleplayField.Description -> R.string.roleplay_field_description

@@ -71,6 +71,38 @@ data class RoleplayCard(
 }
 
 /**
+ * One member of a scene's group chat.
+ *
+ * A cast member is **text, like the card**: a name and a short persona that the
+ * projection gives the model so it can write that character's lines. It adds no
+ * tool, approval or network path, and the app never lets a member's text change
+ * the request's shape beyond the system block it is rendered into.
+ *
+ * The [name] is both the label on the page and the recogniser: a reply line
+ * beginning `名字：` is that member speaking. Names are therefore unique within
+ * a cast, and the renderer treats a line with an unknown name as narration
+ * rather than inventing a character.
+ *
+ * Avatars are not stored here yet. The page draws an initial in a colour
+ * derived from the name, so a cast is usable the moment it is typed; a user
+ * image can be added as an optional field later without changing this shape.
+ */
+@Serializable
+data class RoleplayCastMember(
+	/** The name a reply line must start with, and the label on the page. */
+	val name: String = "",
+	/**
+	 * Who they are and how they talk, in the author's words.
+	 *
+	 * This is the only persona a group scene gives the model besides the
+	 * conversation's own card, so it is where a member's voice comes from.
+	 */
+	val persona: String = "",
+) {
+	val isBlank: Boolean get() = name.isBlank() && persona.isBlank()
+}
+
+/**
  * One scene, stored as JSON on the conversation.
  *
  * A scene is additional setting for one story: the world, the premise, who the
@@ -88,6 +120,15 @@ data class RoleplayScene(
 	val format: String = "",
 	/** The user's notes for this story. */
 	val notes: String = "",
+	/**
+	 * The group-chat roster, in display order.
+	 *
+	 * Empty or one member is an ordinary single-character scene. Two or more
+	 * members turn the scene into a group chat: [RoleplayPrompt] lists them and
+	 * the page draws one bubble per speaker. Content, not capability -- every
+	 * member is text in the system block.
+	 */
+	val cast: List<RoleplayCastMember> = emptyList(),
 	/**
 	 * How this scene's page looks, or null for the app's neutral transcript.
 	 *
@@ -135,7 +176,8 @@ data class RoleplayScene(
 
 	/** True when nothing at all is set, i.e. the scene is not worth storing. */
 	val isBlank: Boolean
-		get() = !hasSetting && stage == null && front == null && state == null && opening == null
+		get() = !hasSetting && stage == null && front == null && state == null &&
+			opening == null && cast.all { it.isBlank }
 }
 
 /**
@@ -174,6 +216,44 @@ data class RoleplaySnapshot(
 	/** Bumped only if the snapshot's meaning ever changes. */
 	val version: Int = 1,
 )
+
+/**
+ * The cast list's canonical form and the one question the page asks of it.
+ *
+ * Normalisation trims, drops nameless members and keeps the first of two equal
+ * names: a nameless member cannot be addressed by a reply line, and a duplicate
+ * would make the avatar ambiguous. It never truncates a persona -- the limits
+ * report over-long text instead.
+ */
+object RoleplayCast {
+
+	fun normalize(cast: List<RoleplayCastMember>): List<RoleplayCastMember> =
+		cast.map { RoleplayCastMember(name = it.name.trim(), persona = it.persona.trim()) }
+			.filter { it.name.isNotEmpty() }
+			.distinctBy { it.name.lowercase() }
+
+	/**
+	 * The full roster: the scene's own character first, then the authored cast.
+	 *
+	 * The conversation's character is always in the room -- its card is already
+	 * in the system message -- so a scene does not have to list it twice. The
+	 * roster is what the page attributes a line to and what the group block
+	 * names; a scene with one authored member and a character is therefore a
+	 * two-person group.
+	 */
+	fun roster(cast: List<RoleplayCastMember>, characterName: String): List<RoleplayCastMember> {
+		val normalized = normalize(cast)
+		val name = characterName.trim()
+		if (name.isEmpty() || normalized.any { it.name.equals(name, ignoreCase = true) }) {
+			return normalized
+		}
+		return listOf(RoleplayCastMember(name = name)) + normalized
+	}
+
+	/** Two or more members is a group chat; one is an ordinary scene. */
+	fun isGroup(cast: List<RoleplayCastMember>, characterName: String = ""): Boolean =
+		roster(cast, characterName).size >= 2
+}
 
 /**
  * The stored representation of a card and a scene.
@@ -221,6 +301,7 @@ object RoleplayCodec {
 			front = RoleplayFront.normalize(scene.front),
 			state = RoleplayState.normalize(scene.state),
 			opening = RoleplayOpening.normalize(scene.opening),
+			cast = RoleplayCast.normalize(scene.cast),
 		).takeUnless { it.isBlank }
 	}
 
@@ -230,6 +311,7 @@ object RoleplayCodec {
 			front = RoleplayFront.normalize(scene.front),
 			state = RoleplayState.normalize(scene.state),
 			opening = RoleplayOpening.normalize(scene.opening),
+			cast = RoleplayCast.normalize(scene.cast),
 		)
 		return if (canonical.isBlank) "" else json.encodeToString(RoleplayScene.serializer(), canonical)
 	}
@@ -289,6 +371,8 @@ enum class RoleplayField {
 	Notes,
 	CardTotal,
 	SceneTotal,
+	/** A cast member's name, or the cast list as a whole. */
+	Cast,
 }
 
 /**
@@ -347,6 +431,18 @@ object RoleplayLimits {
 	const val FORMAT_MAX = 1 * 1024
 	const val NOTES_MAX = 2 * 1024
 
+	/** A group chat with more members is a crowd the page cannot show at once. */
+	const val MAX_CAST = 8
+
+	/** A member's name is a page label and a reply prefix, not a paragraph. */
+	const val CAST_NAME_MAX = 24
+
+	/** One persona is a voice, not a biography; the card fields carry those. */
+	const val CAST_PERSONA_MAX = 512
+
+	/** All personas together, so a cast cannot crowd the scene out of the window. */
+	const val MAX_CAST_CHARS = 4 * 1024
+
 	/** Sampling ranges the editor offers and the importer clamps to. */
 	const val TEMPERATURE_MAX = 2.0
 	const val TOP_P_MAX = 1.0
@@ -360,7 +456,11 @@ object RoleplayLimits {
 
 	fun sceneChars(scene: RoleplayScene): Int =
 		scene.world.length + scene.premise.length + scene.userPersona.length +
-			scene.format.length + scene.notes.length
+			scene.format.length + scene.notes.length + castChars(scene.cast)
+
+	/** The cast's text, so the scene total covers it like every other field. */
+	fun castChars(cast: List<RoleplayCastMember>): Int =
+		cast.sumOf { it.name.length + it.persona.length }
 
 	/** Every limit the card breaks, in field order, total last. */
 	fun cardErrors(card: RoleplayCard): List<RoleplayLimitError> {
@@ -385,6 +485,15 @@ object RoleplayLimits {
 		check(errors, RoleplayField.UserPersona, scene.userPersona, USER_PERSONA_MAX)
 		check(errors, RoleplayField.Format, scene.format, FORMAT_MAX)
 		check(errors, RoleplayField.Notes, scene.notes, NOTES_MAX)
+		val cast = scene.cast.filter { !it.isBlank }
+		if (cast.size > MAX_CAST) {
+			errors += RoleplayLimitError(RoleplayField.Cast, cast.size, MAX_CAST)
+		}
+		cast.forEach { member ->
+			check(errors, RoleplayField.Cast, member.name, CAST_NAME_MAX)
+			check(errors, RoleplayField.Cast, member.persona, CAST_PERSONA_MAX)
+		}
+		check(errors, RoleplayField.Cast, castChars(cast), MAX_CAST_CHARS)
 		check(errors, RoleplayField.SceneTotal, sceneChars(scene), MAX_SCENE_CHARS)
 		return errors
 	}

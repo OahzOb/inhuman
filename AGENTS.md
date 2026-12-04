@@ -84,9 +84,11 @@ Two consequences bind every future change, and neither is negotiable:
 the system message by `core/engine/.../roleplay/`; they add no tool, approval,
 SSH grant or network path, and nothing in the capability checks reads them. Do
 not turn role-play into a permission level, a global switch or a second turn
-loop: single character and single speaker is the implemented shape, and
-multi-character scenes (several calls per turn, `messages.speakerId`) are a
-separate design that answers `docs/08-port-philosophy.md` Q4. A greeting is a
+loop: a scene is either one character or a **single-call group chat** -- a cast
+(`scene.cast`) whose members the model writes in one reply, each line prefixed
+`名字：` -- while per-speaker model calls (several calls per turn,
+`messages.speakerId`) remain a separate design that answers
+`docs/08-port-philosophy.md` Q4. A greeting is a
 real assistant row and the request's wire-only start line must stay wire-only;
 see `docs/07-gotchas.md` A26.
 
@@ -645,8 +647,9 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   or under the header. Front matter (`scene.front`:
   place, time, epigraph, attribution) is drawn between the header and the
   transcript and is display-only too; a scene with front matter but no stage
-  still shows the header, and there is no static cast list because `state.people`
-  owns people. The workshop's `rp_preview` paints the same `ScenePageSurface`
+  still shows the header, and there is no static cast list in the page furniture
+  because `state.people` owns people -- `scene.cast` is the speaker roster of a
+  group chat, not a second status cast. The workshop's `rp_preview` paints the same `ScenePageSurface`
   offscreen three times (phone light, phone dark, tablet 1280x800; a one-pixel
   ComposeView in the activity's decor, drawn to JPEGs with the longest side
   capped at 1600px and removed), sends them in one message to the turn's vision
@@ -677,6 +680,20 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `THIRD-PARTY-NOTICES.md`); glyphs outside the subset fall back to the system
   font, so keep the notices entry and the script's source hash in sync when the
   font changes.
+- **A group chat is one reply and one assistant row, split at paint time.**
+  `scene.cast` is the roster (name + persona, at most 8, 4 KiB total, unique
+  names); the scene's own character is an implicit first member
+  (`RoleplayCast.roster`), so a character plus one authored member is already a
+  group. `RoleplayPrompt` adds a static `[GROUP CHAT ...]` block only when the
+  roster reaches two -- it lists the members, asks for `名字：`-prefixed
+  paragraphs, says the model decides who speaks and never writes the player --
+  and the rules block switches to "you write every character". `presentation =
+  "group"` turns a paragraph whose prefix is a roster name into that member's
+  bubble (avatar = deterministic tint + initial, nothing stored) and anything
+  else into narration; the split is display-only, so the raw reply, copy, export
+  and Source keep the cues. One request and one message row: no per-speaker
+  model calls, no `messages.speakerId`, no second turn loop (that is Phase 3) and
+  no new capability. See `docs/proposals/rp-group-chat.md`.
 - **A scene's typed status document is display data with two hidden passes, and
   nothing may block the turn.** `sceneJson.state` (`SceneState`,
   `core/engine/.../roleplay/RoleplayState.kt`: kinds/limits/`normalize`/

@@ -131,11 +131,50 @@ object RoleplayValidator {
 		RoleplayLimits.sceneErrors(scene).forEach { error ->
 			issues += Issue(fieldName(error.field), lengthProblem(error))
 		}
+		issues += castIssues(scene.cast)
 		scene.stage?.let { issues += RoleplayStage.validate(it) }
 		scene.front?.let { issues += RoleplayFront.validate(it) }
 		scene.state?.let { issues += RoleplayState.validate(it) }
 		scene.opening?.let { issues += RoleplayOpening.validate(it, scene.state) }
 		return Result(Kind.Scene, issues, sceneSummary(scene))
+	}
+
+	/**
+	 * Problems a hit list can only see: duplicates, nameless members, over-count.
+	 *
+	 * The findings name the field and the rule, never the authored name -- the
+	 * validator must not become a read path for scene text, the same rule the
+	 * stage findings follow.
+	 */
+	private fun castIssues(cast: List<RoleplayCastMember>): List<Issue> {
+		val issues = mutableListOf<Issue>()
+		val named = cast.filter { it.name.isNotBlank() }
+		if (named.size > RoleplayLimits.MAX_CAST) {
+			issues += Issue(
+				"cast",
+				"${named.size} members, over the ${RoleplayLimits.MAX_CAST} limit; " +
+					"tighten the roster rather than leaving the extra members unrendered",
+			)
+		}
+		if (cast.any { it.name.isBlank() && it.persona.isNotBlank() }) {
+			issues += Issue(
+				"cast",
+				"a member has a persona but no name; a nameless member is dropped",
+				warning = true,
+			)
+		}
+		val duplicates = named.map { it.name.trim().lowercase() }
+			.groupingBy { it }
+			.eachCount()
+			.count { it.value > 1 }
+		if (duplicates > 0) {
+			issues += Issue(
+				"cast",
+				"$duplicates member name(s) appear more than once; only the first of " +
+					"each is kept, so the reply's line cannot be attributed",
+			)
+		}
+		return issues
 	}
 
 	private fun empty(kind: Kind): Result = Result(
@@ -258,6 +297,13 @@ object RoleplayValidator {
 		scene.stage?.let { stage ->
 			append("; ").append(RoleplayStage.describe(stage))
 		}
+		val cast = RoleplayCast.normalize(scene.cast)
+		if (cast.isNotEmpty()) {
+			append("; cast: ").append(cast.size)
+			append(if (cast.size == 1) " member" else " members")
+			append(" (").append(cast.joinToString(", ") { it.name }).append(")")
+			append(if (RoleplayCast.isGroup(cast)) "; group chat" else "")
+		}
 		scene.front?.let { front ->
 			append("; ").append(RoleplayFront.describe(front))
 		}
@@ -296,6 +342,7 @@ object RoleplayValidator {
 		RoleplayField.UserPersona -> "userPersona"
 		RoleplayField.Format -> "format"
 		RoleplayField.Notes -> "notes"
+		RoleplayField.Cast -> "cast"
 		// The totals are reported under a name that cannot be mistaken for a
 		// field the model could shorten in isolation.
 		RoleplayField.CardTotal -> "total card text"

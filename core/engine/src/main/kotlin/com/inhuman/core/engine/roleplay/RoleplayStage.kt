@@ -280,6 +280,15 @@ enum class StagePresentation(val id: String) {
 
     /** Screenplay page: a speaker cue, then the line; directions are asides. */
     Screenplay("screenplay"),
+
+    /**
+     * Group chat: every `名字：` paragraph is that member's message, drawn with
+     * an avatar and a bubble; a paragraph without a name is narration.
+     *
+     * Requires a cast of two or more in the scene; with fewer it draws as an
+     * ordinary chat.
+     */
+    Group("group"),
     ;
 
     companion object {

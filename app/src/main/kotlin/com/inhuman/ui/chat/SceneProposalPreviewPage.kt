@@ -35,6 +35,8 @@ import com.inhuman.R
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.currentWindowFrame
 import com.inhuman.core.engine.roleplay.RoleplayCard
+import com.inhuman.core.engine.roleplay.RoleplayCast
+import com.inhuman.core.engine.roleplay.RoleplayCastMember
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayState
@@ -114,6 +116,10 @@ internal fun SceneProposalPreviewPage(
 								premise = scene?.premise.orEmpty(),
 								greeting = card?.greeting.orEmpty(),
 								state = state,
+								cast = RoleplayCast.roster(
+									scene?.cast.orEmpty(),
+									proposal.characterName,
+								),
 							)
 						}
 						PreviewSection(text = stringResource(R.string.chat_scene_preview_state)) {
@@ -235,6 +241,7 @@ private fun ScenePagePreview(
 	premise: String,
 	greeting: String,
 	state: SceneState?,
+	cast: List<RoleplayCastMember>,
 ) {
 	val hud = remember(state) { RoleplayState.hud(state) }
 	val hudAtHeader = StagePanelPlacement.from(skin?.stage?.panelPlacement ?: "") ==
@@ -277,7 +284,12 @@ private fun ScenePagePreview(
 					if (greeting.isNotBlank()) {
 						// The same painter the conversation uses, so the preview cannot
 						// promise a layout the created scene would not draw.
-						RoleplayText(text = greeting, isStreaming = false, stage = skin?.stage)
+						RoleplayText(
+							text = greeting,
+							isStreaming = false,
+							stage = skin?.stage,
+							cast = cast,
+						)
 					}
 					if (!hudAtHeader && state != null && !hud.isEmpty) {
 						// The same HUD the conversation page paints, so a proposed scene

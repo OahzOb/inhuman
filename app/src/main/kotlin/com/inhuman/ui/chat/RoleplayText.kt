@@ -36,6 +36,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.inhuman.core.design.Layout
+import com.inhuman.core.engine.roleplay.RoleplayCast
+import com.inhuman.core.engine.roleplay.RoleplayCastMember
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageOrnament
@@ -342,6 +344,11 @@ internal fun RoleplayText(
 	isStreaming: Boolean,
 	/** The scene page, or null for the app's neutral transcript. */
 	stage: SceneStage? = null,
+	/**
+	 * The scene's group roster. Only the group layout reads it, and only a cast
+	 * of two or more turns a line beginning `名字：` into that member's bubble.
+	 */
+	cast: List<RoleplayCastMember> = emptyList(),
 	modifier: Modifier = Modifier,
 ) {
 	val displayText = remember(text, isStreaming) { sceneStateVisible(text) }
@@ -354,6 +361,15 @@ internal fun RoleplayText(
 		StagePresentation.Chat -> ChatRoleplayText(blocks, isStreaming, stage, modifier)
 		StagePresentation.Screenplay -> ScreenplayRoleplayText(blocks, isStreaming, stage, modifier)
 		StagePresentation.Novel -> NovelRoleplayText(blocks, isStreaming, stage, modifier)
+		// A group layout without a real cast has nobody to attribute a line to;
+		// it falls back to the ordinary chat page instead of drawing bubbles
+		// with invented speakers.
+		StagePresentation.Group ->
+			if (RoleplayCast.isGroup(cast)) {
+				GroupRoleplayText(blocks, isStreaming, stage, cast, modifier)
+			} else {
+				ChatRoleplayText(blocks, isStreaming, stage, modifier)
+			}
 	}
 }
 
@@ -702,13 +718,60 @@ private fun RpBlock.Paragraph.paintedAfterCue(
  * reads as a rendering fault, not emphasis. The stage direction in a mixed
  * paragraph is already secondary because of its colour.
  */
-private fun spanStyle(span: RpSpan, narration: Color, speech: Color): SpanStyle =
+internal fun spanStyle(span: RpSpan, narration: Color, speech: Color): SpanStyle =
 	when (span.inline) {
 		RpInline.Plain -> SpanStyle(color = narration)
 		RpInline.Dialogue -> SpanStyle(color = speech, fontWeight = FontWeight.Medium)
 		RpInline.Action -> SpanStyle(color = narration)
 		RpInline.Emphasis -> SpanStyle(color = speech, fontWeight = FontWeight.Bold)
 	}
+
+/**
+ * Paints a span list with the scene's inline roles, plus the streaming caret.
+ *
+ * Shared with the group-chat painter, so a quoted line keeps the same colour
+ * hierarchy inside a bubble as it does in prose.
+ */
+internal fun paintedRoleplaySpans(
+	spans: List<RpSpan>,
+	narration: Color,
+	speech: Color,
+	accent: Color,
+	streamingTail: Boolean,
+): AnnotatedString = buildAnnotatedString {
+	spans.forEach { span ->
+		withStyle(spanStyle(span, narration, speech)) { append(span.paintedText) }
+	}
+	if (streamingTail) withStyle(SpanStyle(color = accent)) { append("▍") }
+}
+
+/**
+ * The spans after the first [chars] painted characters.
+ *
+ * Used to drop a screenplay cue (`名字：`) from a group-chat message while
+ * keeping the inline styling of the rest. A span that is only partly trimmed
+ * loses its markup identity: the visible remainder is plain text, which is
+ * correct -- half a `**` pair is not emphasis.
+ */
+internal fun spansAfter(spans: List<RpSpan>, chars: Int): List<RpSpan> {
+	if (chars <= 0) return spans
+	val result = mutableListOf<RpSpan>()
+	var consumed = 0
+	for (span in spans) {
+		val text = span.paintedText
+		val skip = if (consumed >= chars) 0 else (chars - consumed).coerceAtMost(text.length)
+		consumed += skip
+		if (skip == 0) {
+			result += span
+		} else {
+			val visible = text.substring(skip)
+			if (visible.isNotEmpty()) {
+				result += span.copy(text = visible, markers = RpMarkers.None)
+			}
+		}
+	}
+	return result
+}
 
 /**
  * One line of speech with the page's accent rail beside it.

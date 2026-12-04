@@ -2411,8 +2411,8 @@ code now prevents:
 - **The override is scoped to the transcript and composer.** `SceneTheme` wraps
   those two subtrees only: the app bar, menus and dialogs keep the workbench
   scheme. A staged reply also drops its per-message eyebrow, because the scene
-  header already names the single speaker; the transcript's chat grammar is not a
-  page's.
+  header already names the single speaker -- and in a group scene the bubble
+  names its own speaker; the transcript's chat grammar is not a page's.
 - **The page's identity is the frozen name.** The header and the staged message
   label read `ChatUiState.roleplayName`, which comes from `rpSnapshotJson` --
   not the scene title, not the live assistant. A scene titled "The lamp is lit"

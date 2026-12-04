@@ -92,7 +92,7 @@ class DemoProvider(
 		// the file script also keeps a scene with file tools from writing files
 		// while it is supposed to be telling a story.
 		if (isRoleplayRequest(request)) {
-			emitRoleplay()
+			emitRoleplay(groupNames(request))
 			return@flow
 		}
 
@@ -241,6 +241,33 @@ class DemoProvider(
 	}
 
 	/**
+	 * The cast names the app wrote into a group-chat block, or an empty list.
+	 *
+	 * The demo writes a reply for the scene's own roster rather than two fixed
+	 * names: the page attributes a line only to a member, so a script whose names
+	 * are not in the cast would render as narration and demonstrate nothing.
+	 * The block's member lines are app-written (`- name: persona`), not text a
+	 * card can forge, so reading them is not reading untrusted input.
+	 */
+	private fun groupNames(request: ChatRequest): List<String> {
+		val system = request.messages.firstOrNull { it.role == Role.System }?.content.orEmpty()
+		if (!system.contains(GROUP_MARKER)) return emptyList()
+		val start = system.indexOf(GROUP_MARKER)
+		val end = system.indexOf("[END GROUP CHAT]", start)
+		val block = system.substring(start, if (end < 0) system.length else end)
+		return block.lineSequence()
+			.mapNotNull { line ->
+				val trimmed = line.trim()
+				if (!trimmed.startsWith("- ")) {
+					null
+				} else {
+					trimmed.removePrefix("- ").substringBefore(':').trim().takeIf { it.isNotEmpty() }
+				}
+			}
+			.toList()
+	}
+
+	/**
 	 * The scripted scene answer.
 	 *
 	 * No reasoning block and no tool calls: a conversation in demo mode should
@@ -248,10 +275,18 @@ class DemoProvider(
 	 * copy of the file-tool script. The last line stays honest about what it
 	 * is -- a demo that pretended to be a model would be the same class of lie
 	 * as a comment that contradicts its code.
+	 *
+	 * A group scene gets a two-speaker answer built from the cast's own names,
+	 * so the bubbles, avatars and the per-speaker split are visible offline.
 	 */
-	private suspend fun FlowCollector<StreamChunk>.emitRoleplay() {
+	private suspend fun FlowCollector<StreamChunk>.emitRoleplay(groupNames: List<String>) {
+		val answer = if (groupNames.size >= 2) {
+			groupAnswer(groupNames[0], groupNames[1])
+		} else {
+			ROLEPLAY_ANSWER
+		}
 		emit(StreamChunk.TextStart())
-		for (piece in ROLEPLAY_ANSWER.split(" ")) {
+		for (piece in answer.split(" ")) {
 			emit(StreamChunk.TextDelta("$piece "))
 			delay(chunkDelayMillis)
 		}
@@ -259,8 +294,8 @@ class DemoProvider(
 		emit(
 			StreamChunk.Usage(
 				promptTokens = 96,
-				completionTokens = ROLEPLAY_ANSWER.length / 4,
-				totalTokens = 96 + ROLEPLAY_ANSWER.length / 4,
+				completionTokens = answer.length / 4,
+				totalTokens = 96 + answer.length / 4,
 			),
 		)
 		emit(
@@ -486,6 +521,31 @@ class DemoProvider(
 		 * text derived from a card, a scene or a user message.
 		 */
 		const val ROLEPLAY_MARKER = "[ROLE-PLAY"
+
+		/**
+		 * The opening of the app's group-chat block.
+		 *
+		 * `RoleplayPrompt.GROUP_MARKER` is the other half of this contract;
+		 * duplicated for the same reason as [ROLEPLAY_MARKER].
+		 */
+		const val GROUP_MARKER = "[GROUP CHAT"
+
+		/**
+		 * The scripted group-chat reply, using the scene's own member names.
+		 *
+		 * A speech line names its speaker with a full-width colon, which is the
+		 * convention the page parses; the parentheses are narration. Two members
+		 * are enough to show the split, the avatars and the narration rows.
+		 */
+		fun groupAnswer(first: String, second: String): String = """
+			（门上的雨声低下去。）
+
+			$first：你终于来了。
+
+			$second：坐吧，灯给你留着。
+
+			（谁都没有先看谁。）
+		""".trimIndent()
 
 		/**
 		 * The opening line of the hidden state pass's system prompt.

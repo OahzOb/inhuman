@@ -1990,12 +1990,14 @@ the app has no world-book, regex or HTML runtime to read them
 [proposals/rp-formatting.md](proposals/rp-formatting.md) §9). Over-limit fields
 are truncated and reported, and the raw file is not kept.
 
-**Not in this version.** World books/lorebooks, multi-character scenes
+**Not in this version.** World books/lorebooks, per-speaker model calls
 (`messages.speakerId` and several calls per turn), and copying a card or scene
 into an exported conversation bundle: the bundle carries the transcript, so a
 scene imported from one loses its setting (the card is not in the bundle at
 all). Scenes also do not bring a new permission, tool or network path; the only
-new data is prompt text.
+new data is prompt text. A scene **can** be a group chat: one reply writes every
+member of the scene's cast, and the page draws one avatar and bubble per speaker
+(`proposals/rp-group-chat.md`); that is still one request and one assistant row.
 
 ### The gauge (classic mode)
 

@@ -108,6 +108,31 @@ internal object RoleplayToolSchema {
 			"type" to "string",
 			"description" to "The user's notes for this story.",
 		),
+		"cast" to mapOf(
+			"type" to "array",
+			"description" to "Optional group-chat roster. With two or more members the " +
+				"reply is a group chat: each message starts with the speaker's name and a " +
+				"colon (`阿晚：...`), and the page draws one avatar and bubble per member. " +
+				"Set stage.presentation to \"group\" to draw it.",
+			"maxItems" to RoleplayLimits.MAX_CAST,
+			"items" to mapOf(
+				"type" to "object",
+				"properties" to mapOf(
+					"name" to mapOf(
+						"type" to "string",
+						"description" to "The page label and the reply prefix; unique in " +
+							"the cast, at most ${RoleplayLimits.CAST_NAME_MAX} characters.",
+					),
+					"persona" to mapOf(
+						"type" to "string",
+						"description" to "Who they are and how they talk, at most " +
+							"${RoleplayLimits.CAST_PERSONA_MAX} characters.",
+					),
+				),
+				"required" to listOf("name"),
+				"additionalProperties" to false,
+			),
+		),
 		// Appearance, not story. It is a closed vocabulary the app validates and
 		// draws; the model cannot invent a page. `panel` is deliberately absent:
 		// the engine accepts it but nothing renders it yet, and offering a value

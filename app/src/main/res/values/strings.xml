@@ -849,6 +849,13 @@
 	<string name="roleplay_field_user_persona">You play</string>
 	<string name="roleplay_field_format">Narration format</string>
 	<string name="roleplay_field_notes">Notes</string>
+<string name="roleplay_field_cast">Group members</string>
+<string name="scene_cast_title">Group chat</string>
+<string name="scene_cast_hint">The character this scene was created with is always in the room; add one more member and it becomes a group chat: every line of the reply names its speaker, the page draws one avatar and bubble per member, and the model decides who answers. Adding a member switches the layout to Group chat while the layout is still the default.</string>
+<string name="scene_cast_name">Name</string>
+<string name="scene_cast_persona">Persona</string>
+<string name="scene_cast_add">Add member</string>
+<string name="scene_cast_remove">Remove</string>
 	<string name="roleplay_field_card_total">Card total</string>
 	<string name="roleplay_field_scene_total">Scene total</string>
 	<string name="roleplay_limit_over">%1$s: %2$d of %3$d characters.</string>
@@ -953,6 +960,7 @@
 	<string name="scene_presentation_novel">Novel</string>
 	<string name="scene_presentation_chat">Chat</string>
 	<string name="scene_presentation_screenplay">Screenplay</string>
+<string name="scene_presentation_group">Group chat</string>
 	<string name="scene_stage_immersive">Window</string>
 	<string name="scene_immersive_standard">Standard</string>
 	<string name="scene_immersive_stage">Stage</string>
@@ -1033,6 +1041,7 @@
 	<string name="scene_stage_preview">Preview</string>
 	<string name="scene_preview_untitled">Untitled scene</string>
 	<string name="scene_preview_sample">Rain on the eaves.\n\n---\n\n“You came after all.”\n\n*She sets the lamp down.*</string>
+<string name="scene_preview_sample_group">Rain on the eaves.\n\n%1$s：You came after all.\n\n%2$s：Sit. The cup is yours.\n\n(The wick sputters.)</string>
 	<string name="scene_reload_persona">Reload card and assistant prompt</string>
 	<string name="scene_reload_persona_note">This scene keeps the character card and assistant prompt it started with. Editing the assistant does not change it; this reads them again for the next request.</string>
 	<string name="chat_error_roleplay_persona_reload">Could not reload the role-play persona: %1$s</string>

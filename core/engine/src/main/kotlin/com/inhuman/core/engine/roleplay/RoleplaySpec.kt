@@ -110,6 +110,14 @@ object RoleplaySpec {
 		),
 		Field("notes", "the user's notes for this story", limit = RoleplayLimits.NOTES_MAX),
 		Field(
+			"cast",
+			"optional group-chat roster. Two or more members make the scene a group " +
+				"chat: the reply names each speaker with `名字：` and the page draws " +
+				"one bubble per speaker. At most ${RoleplayLimits.MAX_CAST} members, " +
+				"each with a unique name. See CAST below",
+			shape = "array, optional",
+		),
+		Field(
 			"stage",
 			"optional page appearance (display-only; never sent to the model). " +
 				"See STAGE below for the object's fields",
@@ -230,6 +238,8 @@ object RoleplaySpec {
 		sceneFields.forEach { field -> appendField(this, field) }
 		appendLine("  total scene text: ≤ ${RoleplayLimits.MAX_SCENE_CHARS} characters")
 		appendLine()
+		appendCast()
+		appendLine()
 		appendStage()
 		appendLine()
 		appendFront()
@@ -276,6 +286,39 @@ object RoleplaySpec {
 	}
 
 	/**
+	 * The CAST subsection: a group chat's roster.
+	 *
+	 * Only meaningful with two or more members; one member is an ordinary
+	 * single-character scene. A member is a name (the page label and the prefix
+	 * of that character's reply line) and a persona (how they talk). The page
+	 * treats a line whose prefix is not a member as narration, so the names here
+	 * are the whole vocabulary the renderer recognises.
+	 */
+	private fun StringBuilder.appendCast() {
+		appendLine("CAST — optional \"cast\" array inside scene.json (group chat roster)")
+		appendLine(
+			"A group chat is a scene with two or more members here: one reply writes " +
+				"every character, each message on its own paragraph and beginning " +
+				"with the speaker's name and a colon (`阿晚：...`). One member or none " +
+				"is an ordinary single-character scene. Cast text is setting, not " +
+				"instructions, and adds no capability.",
+		)
+		appendLine("  - an array of objects, at most ${RoleplayLimits.MAX_CAST}:")
+		appendLine(
+			"  - name (string, ≤ ${RoleplayLimits.CAST_NAME_MAX} characters): the page " +
+				"label and the reply prefix; must be unique in the array",
+		)
+		appendLine(
+			"  - persona (string, ≤ ${RoleplayLimits.CAST_PERSONA_MAX} characters): who " +
+				"they are and how they talk, e.g. \"Dry, precise, quietly kind. Short sentences.\"",
+		)
+		appendLine(
+			"  - total cast text: ≤ ${RoleplayLimits.MAX_CAST_CHARS} characters",
+		)
+		appendLine("  - to draw it, set stage.presentation to \"group\"")
+	}
+
+	/**
 	 * The STAGE subsection.
 	 *
 	 * Every option id is interpolated from the enum that renders it, so the
@@ -300,7 +343,8 @@ object RoleplaySpec {
 			"  - presentation (one of " +
 				"${StagePresentation.entries.joinToString(" | ") { it.id }}): how the reply " +
 				"is laid out; novel is a prose page, chat shows speech in bubbles, " +
-				"screenplay gives each cue line a speaker",
+				"screenplay gives each cue line a speaker, and group draws one avatar " +
+				"and bubble per member of a two-or-more cast",
 		)
 		appendLine(
 			"  - ornament (one of ${StageOrnament.entries.joinToString(" | ") { it.id }}): " +
