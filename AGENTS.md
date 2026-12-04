@@ -710,7 +710,9 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   dot, and hidden fields a folded private section at both levels. The HUD shows
   the pins plus up to three present names and an explicit **Status ›** door, and
   both read the same `RoleplayState.hud`, so the glance and the page cannot
-  disagree. Every turn snapshots
+  disagree; above a 1.2 font scale the cast and the door move to a second line
+  so the pins keep the full width (`sceneHudStacks`, pinned by
+  `SceneHudLayoutTest`). Every turn snapshots
   the document onto its rows (`messages.rpStateJson`, schema v33): the user row
   before the turn, the assistant row after the state pass, and `rollbackTo` /
   `selectBranch` restore the matching snapshot so the page never describes a turn

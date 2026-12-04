@@ -1614,10 +1614,18 @@ fun ChatScreen(
 			}
 		},
 		snackbarHost = { SnackbarHost(snackbarHostState) },
-		containerColor = if (immersivePage) {
-			sceneSkin.background
-		} else {
-			MaterialTheme.colorScheme.background
+		// A scene's field is the window, not a band inside it. The page's own
+		// ground (or, under a sheet, the desk it lies on) continues behind the
+		// turn strip, the status surface and the composer, so those controls
+		// read as part of the page instead of as app chrome pasted under a
+		// coloured block. This used to be true only in stage mode, which left
+		// an ordinary scene sitting in a rectangle: on a light device the page
+		// was a grey band between a cream bar and a cream composer. The app
+		// bar above stays the tool's -- the scene is a stage inside it.
+		containerColor = when {
+			sceneSkin == null -> MaterialTheme.colorScheme.background
+			sceneSkin.sheet == StageSheet.Edge -> sceneSkin.background
+			else -> sceneSkin.surface
 		},
 	) { inner ->
 		// A scene page is read, not scanned. Cap it at the prose measure and
@@ -1869,35 +1877,42 @@ fun ChatScreen(
 							.widthIn(max = Layout.ChatMeasure)
 							.fillMaxWidth(),
 					) {
-						AssistChip(
-							onClick = {
-								Diag.i(
-									"scroll",
-									"turn picker open turn=${currentTurnIndex + 1}/${userTurns.size} " +
-										"first=${listState.firstVisibleItemIndex}",
-								)
-								showTurnPicker = true
-							},
-							label = {
-								Text(
-									stringResource(
-										R.string.chat_turn_position,
-										currentTurnIndex + 1,
-										userTurns.size,
-									),
-								)
-							},
-							leadingIcon = {
-								Icon(
-									Icons.AutoMirrored.Outlined.List,
-									contentDescription = null,
-									modifier = Modifier.size(16.dp),
-								)
-							},
-							modifier = Modifier
-								.align(Alignment.CenterEnd)
-								.padding(end = comfortableGutter(), bottom = 4.dp),
-						)
+						// The chip is app chrome, but it stands on the page: under
+						// the scene's theme its ink belongs to the page instead of
+						// the workbench, so the strip above the transcript is not a
+						// second, cream toolbar over a coloured band.
+						val turnChip: @Composable () -> Unit = {
+							AssistChip(
+								onClick = {
+									Diag.i(
+										"scroll",
+										"turn picker open turn=${currentTurnIndex + 1}/${userTurns.size} " +
+											"first=${listState.firstVisibleItemIndex}",
+									)
+									showTurnPicker = true
+								},
+								label = {
+									Text(
+										stringResource(
+											R.string.chat_turn_position,
+											currentTurnIndex + 1,
+											userTurns.size,
+										),
+									)
+								},
+								leadingIcon = {
+									Icon(
+										Icons.AutoMirrored.Outlined.List,
+										contentDescription = null,
+										modifier = Modifier.size(16.dp),
+									)
+								},
+								modifier = Modifier
+									.align(Alignment.CenterEnd)
+									.padding(end = comfortableGutter(), bottom = 4.dp),
+							)
+						}
+						if (sceneSkin != null) SceneTheme(sceneSkin) { turnChip() } else turnChip()
 					}
 				}
 			}
@@ -1951,13 +1966,20 @@ fun ChatScreen(
 					modifier = Modifier
 						.widthIn(max = Layout.ChatMeasure)
 						.fillMaxSize()
+						// Stage mode hides the app bar and floats its back and
+						// menu controls over the page. The viewport has to start
+						// below them: a content padding only moves the *first*
+						// item, so a scrolled transcript slid its rows underneath
+						// the buttons and they covered a usage line and the
+						// action row. The page still fills the window; only the
+						// scrolling area is inset, which leaves the controls on
+						// bare page.
+						.padding(top = if (immersivePage) 44.dp else 0.dp)
 						.nestedScroll(followConnection),
 					contentPadding = PaddingValues(
 						start = pageGutter,
 						end = pageGutter,
-						// Stage mode's floating controls own the first line of
-						// the page; leave the kicker room to start below them.
-						top = if (immersivePage) 56.dp else 12.dp,
+						top = 12.dp,
 						bottom = 12.dp,
 					),
 					verticalArrangement = Arrangement.spacedBy(

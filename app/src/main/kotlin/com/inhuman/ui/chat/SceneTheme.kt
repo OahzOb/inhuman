@@ -1,6 +1,7 @@
 package com.inhuman.ui.chat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -738,6 +740,19 @@ private fun panelLabel(field: StagePanelField): String = stringResource(
 )
 
 /**
+ * Whether the status strip must move the cast and the door to a second line.
+ *
+ * At the default font the strip is one row: the pins, a divider, the present
+ * cast, the door. At a large font those four no longer fit -- at 1.5x the last
+ * pin was clipped mid-number while the fixed slots kept their width -- so the
+ * cast and the door take a second line and the pins keep the whole width. The
+ * threshold is a constant, not a measurement: what changes is the text scale,
+ * and 1.2 is the first step where a three-pin strip with a cast name no longer
+ * fits on a 393dp phone. Pinned by `SceneHudLayoutTest`.
+ */
+internal fun sceneHudStacks(fontScale: Float): Boolean = fontScale > 1.2f
+
+/**
  * The status document's HUD: the pinned fields and who is in the scene.
  *
  * Same place and chrome as the stage's four-field strip, but every entry is
@@ -758,6 +773,12 @@ internal fun SceneStateHud(
     val openLabel = stringResource(R.string.scene_status_page)
     val pinScroll = rememberScrollState()
     val hudSurface = MaterialTheme.colorScheme.surface
+    // One row has to hold the pins, the cast and the door. At a large font the
+    // pins lose: at 1.5x the last value was clipped mid-number while the fixed
+    // slots kept their width. Stacking the cast and the door onto a second line
+    // gives the pins the whole width, and the strip grows taller instead of
+    // pretending a half-drawn value is the value.
+    val stacked = sceneHudStacks(LocalDensity.current.fontScale)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -768,77 +789,141 @@ internal fun SceneStateHud(
             ),
     ) {
         Hairline(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(hudSurface),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The pins scroll; presence and the door stay put. The Box exists so
-            // the right-edge fade is drawn *over* the scrolled row instead of
-            // scrolling with it.
-            Box(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(pinScroll)
-                        .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    hud.pins.forEach { entry -> HudPin(entry) }
-                }
-                // A fade at the right edge says "there is more" instead of
-                // letting the last pin end mid-word behind the fixed slots.
-                // Always emitted; the condition is read in draw so scrolling
-                // invalidates the draw, not the composition.
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .drawWithContent {
-                            drawContent()
-                            if (!pinScroll.canScrollForward) return@drawWithContent
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0.80f to hudSurface.copy(alpha = 0f),
-                                    1f to hudSurface,
-                                ),
+            if (stacked) {
+                HudPins(
+                    entries = hud.pins,
+                    scroll = pinScroll,
+                    surface = hudSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (hud.presentPeople.isNotEmpty() || onClick != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 14.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (hud.presentPeople.isNotEmpty()) {
+                            HudPresentPeople(
+                                people = hud.presentPeople,
+                                modifier = Modifier.weight(1f),
                             )
-                        },
-                )
-            }
-            // Presence is the one part that must stay visible: a pin can be
-            // scrolled to, but "who is in the scene" is the answer the strip
-            // exists for. It gets a fixed, capped slot before the door.
-            if (hud.presentPeople.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .height(22.dp)
-                        .width(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-                HudPresentPeople(
-                    people = hud.presentPeople,
-                    modifier = Modifier
-                        .padding(start = 12.dp)
-                        .widthIn(max = 132.dp),
-                )
-            }
-            // The strip is tappable as a whole; this is the visible promise of it.
-            if (onClick != null) {
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        if (onClick != null) HudDoor(label = openLabel)
+                    }
+                }
+            } else {
                 Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Eyebrow(text = openLabel, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        text = "›",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                    // The pins scroll; presence and the door stay put. The Box
+                    // exists so the right-edge fade is drawn *over* the scrolled
+                    // row instead of scrolling with it.
+                    HudPins(
+                        entries = hud.pins,
+                        scroll = pinScroll,
+                        surface = hudSurface,
+                        modifier = Modifier.weight(1f),
                     )
+                    // Presence is the one part that must stay visible: a pin can
+                    // be scrolled to, but "who is in the scene" is the answer the
+                    // strip exists for. It gets a fixed, capped slot before the
+                    // door.
+                    if (hud.presentPeople.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .height(22.dp)
+                                .width(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                        HudPresentPeople(
+                            people = hud.presentPeople,
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .widthIn(max = 132.dp),
+                        )
+                    }
+                    // The strip is tappable as a whole; this is the visible
+                    // promise of it.
+                    if (onClick != null) {
+                        HudDoor(
+                            label = openLabel,
+                            modifier = Modifier.padding(start = 12.dp, end = 14.dp),
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * The scrolling pins and the fade that says "there is more".
+ *
+ * The fade is drawn over the scrolled row, not with it, and is a fixed 48dp
+ * band with absolute stops: `Brush.horizontalGradient` builds its shader for
+ * the rect it paints, so fractional stops over a wider row would start past
+ * the band and paint nothing.
+ */
+@Composable
+private fun HudPins(
+    entries: List<StateHudEntry>,
+    scroll: ScrollState,
+    surface: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(scroll)
+                .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            entries.forEach { entry -> HudPin(entry) }
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawWithContent {
+                    drawContent()
+                    if (!scroll.canScrollForward) return@drawWithContent
+                    val fade = 48.dp.toPx()
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to surface.copy(alpha = 0f),
+                            1f to surface,
+                            startX = size.width - fade,
+                            endX = size.width,
+                        ),
+                    )
+                },
+        )
+    }
+}
+
+/** The visible promise that the strip opens the status page. */
+@Composable
+private fun HudDoor(label: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Eyebrow(text = label, color = MaterialTheme.colorScheme.primary)
+        Text(
+            text = "›",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
