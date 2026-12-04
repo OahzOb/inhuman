@@ -628,7 +628,15 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   gradient between the palette's background and surface, so it cannot lower the
   contrast floor) and `density` (`compact`/`balanced`/`airy`, block and message
   gaps only -- never the type scale); `docs/proposals/rp-visual-range.md`
-  records why the lever is dimensions, not parameters. Two structural axes sit
+  records why the lever is dimensions, not parameters. Three reading axes sit
+  beside them and are also names only: `paragraph` (`indent`/`flush`, the
+  first-line step-in and nothing else), `speech`
+  (`auto`/`plain`/`rail`/`bubble`: `auto` is each layout's own shape, the
+  explicit values apply to novel and chat, and the screenplay layout ignores
+  the axis because its cue already names the speaker) and `margin`
+  (`tight`/`regular`/`generous`: a signed delta of -8/0/+12dp on the window's
+  own gutter, applied to the transcript and the composer's inner gutter and
+  clamped at 12dp, so the two stay one column). Two structural axes sit
   beside them: `header` (`editorial`/`plate`/`bare`: what the opening block
   draws) and `panelPlacement` (`footer`/`header`: which of the two places the
   status surface -- HUD or strip -- occupies, never both).

@@ -20,11 +20,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -37,7 +39,9 @@ import com.inhuman.core.design.Layout
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageOrnament
+import com.inhuman.core.engine.roleplay.StageParagraph
 import com.inhuman.core.engine.roleplay.StagePresentation
+import com.inhuman.core.engine.roleplay.StageSpeech
 
 /**
  * The parts of a role-play reply, as the display sees them.
@@ -436,7 +440,17 @@ private fun NovelRoleplayText(
 	val accent = MaterialTheme.colorScheme.primary
 	val body = MaterialTheme.typography.bodyLarge
 	val small = MaterialTheme.typography.bodyMedium
-	val indented = body.copy(textIndent = TextIndent(firstLine = 2.em))
+	// The paragraph axis: the printed-CJK step-in, or a flush western block.
+	// Type size, leading and the measure stay the app's either way.
+	val prose = if (StageParagraph.from(stage.paragraph) == StageParagraph.Indent) {
+		body.copy(textIndent = TextIndent(firstLine = 2.em))
+	} else {
+		body
+	}
+	// The speech axis: auto is this page's own rail; plain/bubble override it.
+	val speech = StageSpeech.from(stage.speech).let {
+		if (it == StageSpeech.Auto) StageSpeech.Rail else it
+	}
 	val ornament = StageOrnament.from(stage.ornament)
 
 	Column(
@@ -463,19 +477,14 @@ private fun NovelRoleplayText(
 						if (streamingTail) withStyle(SpanStyle(color = accent)) { append("▍") }
 					}
 					when (block.kind()) {
-						RpParagraphKind.Dialogue -> Row(
-							modifier = Modifier
-								.fillMaxWidth()
-								.height(IntrinsicSize.Min),
-						) {
-							Box(
-								modifier = Modifier
-									.width(2.dp)
-									.fillMaxHeight()
-									.background(accent.copy(alpha = 0.72f)),
+						RpParagraphKind.Dialogue -> when (speech) {
+							StageSpeech.Plain, StageSpeech.Auto -> Text(
+								text = painted,
+								style = prose,
+								color = speechColor,
 							)
-							Spacer(Modifier.width(12.dp))
-							Text(text = painted, style = body, color = speechColor)
+							StageSpeech.Rail -> DialogueRail(painted, body, speechColor, accent)
+							StageSpeech.Bubble -> DialogueBubble(painted, body, speechColor, accent)
 						}
 						RpParagraphKind.Action -> Text(
 							text = painted,
@@ -484,7 +493,7 @@ private fun NovelRoleplayText(
 						)
 						RpParagraphKind.Prose -> Text(
 							text = painted,
-							style = indented,
+							style = prose,
 							color = narrationColor,
 						)
 					}
@@ -513,11 +522,13 @@ private fun ChatRoleplayText(
 	val narrationColor = MaterialTheme.colorScheme.onSurfaceVariant
 	val speechColor = MaterialTheme.colorScheme.onSurface
 	val accent = MaterialTheme.colorScheme.primary
-	val surface = MaterialTheme.colorScheme.surfaceVariant
 	val body = MaterialTheme.typography.bodyLarge
 	val small = MaterialTheme.typography.bodyMedium
 	val ornament = StageOrnament.from(stage.ornament)
-	val bubbleShape = RoundedCornerShape(12.dp)
+	// The speech axis: auto is this page's own bubble; plain/rail override it.
+	val speech = StageSpeech.from(stage.speech).let {
+		if (it == StageSpeech.Auto) StageSpeech.Bubble else it
+	}
 
 	Column(
 		modifier = modifier.fillMaxWidth(),
@@ -540,20 +551,14 @@ private fun ChatRoleplayText(
 						if (streamingTail) withStyle(SpanStyle(color = accent)) { append("▍") }
 					}
 					when (block.kind()) {
-						RpParagraphKind.Dialogue -> Row(
-							modifier = Modifier.fillMaxWidth(),
-							horizontalArrangement = Arrangement.Start,
-						) {
-							Box(
-								modifier = Modifier
-									.widthIn(max = 520.dp)
-									.clip(bubbleShape)
-									.background(surface)
-									.border(1.dp, accent.copy(alpha = 0.28f), bubbleShape)
-									.padding(horizontal = 12.dp, vertical = 10.dp),
-							) {
-								Text(text = painted, style = body, color = speechColor)
-							}
+						RpParagraphKind.Dialogue -> when (speech) {
+							StageSpeech.Plain, StageSpeech.Auto -> Text(
+								text = painted,
+								style = body,
+								color = speechColor,
+							)
+							StageSpeech.Rail -> DialogueRail(painted, body, speechColor, accent)
+							StageSpeech.Bubble -> DialogueBubble(painted, body, speechColor, accent)
 						}
 						RpParagraphKind.Action -> Text(
 							text = painted,
@@ -704,3 +709,65 @@ private fun spanStyle(span: RpSpan, narration: Color, speech: Color): SpanStyle 
 		RpInline.Action -> SpanStyle(color = narration)
 		RpInline.Emphasis -> SpanStyle(color = speech, fontWeight = FontWeight.Bold)
 	}
+
+/**
+ * One line of speech with the page's accent rail beside it.
+ *
+ * The rule is ornament (the accent is measured 3:1 against the page); the words
+ * keep the app's body style. Shared by the novel and chat pages, so a scene that
+ * asks for the rail gets the same rail on either.
+ */
+@Composable
+private fun DialogueRail(
+	painted: AnnotatedString,
+	style: TextStyle,
+	color: Color,
+	accent: Color,
+) {
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.height(IntrinsicSize.Min),
+	) {
+		Box(
+			modifier = Modifier
+				.width(2.dp)
+				.fillMaxHeight()
+				.background(accent.copy(alpha = 0.72f)),
+		)
+		Spacer(Modifier.width(12.dp))
+		Text(text = painted, style = style, color = color)
+	}
+}
+
+/**
+ * One line of speech in a soft block of the page's second tone.
+ *
+ * The block is `surface`, a colour the contrast check already measures the text
+ * against, so a bubble cannot lower the floor. It is capped so a tablet line
+ * still breaks at a reading width.
+ */
+@Composable
+private fun DialogueBubble(
+	painted: AnnotatedString,
+	style: TextStyle,
+	color: Color,
+	accent: Color,
+) {
+	val shape = RoundedCornerShape(12.dp)
+	Box(
+		modifier = Modifier.fillMaxWidth(),
+		contentAlignment = Alignment.CenterStart,
+	) {
+		Box(
+			modifier = Modifier
+				.widthIn(max = 520.dp)
+				.clip(shape)
+				.background(MaterialTheme.colorScheme.surface)
+				.border(1.dp, accent.copy(alpha = 0.28f), shape)
+				.padding(horizontal = 12.dp, vertical = 10.dp),
+		) {
+			Text(text = painted, style = style, color = color)
+		}
+	}
+}

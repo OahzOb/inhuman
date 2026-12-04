@@ -80,6 +80,9 @@ class RoleplayStageTest {
 				typeface = "future-face",
 				ground = "future-ground",
 				density = "future-density",
+				paragraph = "future-paragraph",
+				speech = "future-speech",
+				margin = "future-margin",
 				header = "future-header",
 				panelPlacement = "future-placement",
 				kicker = "  The hall  ",
@@ -97,6 +100,9 @@ class RoleplayStageTest {
 		assertEquals("none", stage.texture)
 		assertEquals("edge", stage.sheet)
 		assertEquals("balanced", stage.density)
+		assertEquals("indent", stage.paragraph)
+		assertEquals("auto", stage.speech)
+		assertEquals("regular", stage.margin)
 		assertEquals("editorial", stage.header)
 		assertEquals("quiet", stage.title)
 		assertEquals("footer", stage.panelPlacement)
@@ -128,6 +134,9 @@ class RoleplayStageTest {
 				texture = "secret-texture",
 				sheet = "secret-sheet",
 				density = "secret-density",
+				paragraph = "secret-paragraph",
+				speech = "secret-speech",
+				margin = "secret-margin",
 				header = "secret-header",
 				title = "secret-title",
 				panelPlacement = "secret-placement",
@@ -142,6 +151,9 @@ class RoleplayStageTest {
 		assertTrue(issues.any { it.field == "stage.texture" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.sheet" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.density" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.paragraph" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.speech" && !it.warning })
+		assertTrue(issues.any { it.field == "stage.margin" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.header" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.title" && !it.warning })
 		assertTrue(issues.any { it.field == "stage.panelPlacement" && !it.warning })
@@ -192,6 +204,15 @@ class RoleplayStageTest {
 		}
 		for (density in StageDensity.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(density = density.id)).none { !it.warning })
+		}
+		for (paragraph in StageParagraph.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(paragraph = paragraph.id)).none { !it.warning })
+		}
+		for (speech in StageSpeech.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(speech = speech.id)).none { !it.warning })
+		}
+		for (margin in StageMargin.entries) {
+			assertTrue(RoleplayStage.validate(SceneStage(margin = margin.id)).none { !it.warning })
 		}
 		for (style in StageHeaderStyle.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(header = style.id)).none { !it.warning })
@@ -288,6 +309,9 @@ class RoleplayStageTest {
 				texture = "grain",
 				sheet = "page",
 				density = "compact",
+				paragraph = "flush",
+				speech = "bubble",
+				margin = "generous",
 				header = "plate",
 				title = "display",
 				panelPlacement = "header",
@@ -304,6 +328,9 @@ class RoleplayStageTest {
 		assertTrue(text.contains("texture grain"))
 		assertTrue(text.contains("sheet page"))
 		assertTrue(text.contains("density compact"))
+		assertTrue(text.contains("paragraph flush"))
+		assertTrue(text.contains("speech bubble"))
+		assertTrue(text.contains("margin generous"))
 		assertTrue(text.contains("header plate"))
 		assertTrue(text.contains("title display"))
 		assertTrue(text.contains("placement header"))
@@ -372,6 +399,9 @@ class RoleplayStageTest {
 			addAll(StageTexture.entries.map { it.id })
 			addAll(StageSheet.entries.map { it.id })
 			addAll(StageDensity.entries.map { it.id })
+			addAll(StageParagraph.entries.map { it.id })
+			addAll(StageSpeech.entries.map { it.id })
+			addAll(StageMargin.entries.map { it.id })
 			addAll(StageHeaderStyle.entries.map { it.id })
 			addAll(StageTitleStyle.entries.map { it.id })
 			addAll(StagePanelPlacement.entries.map { it.id })

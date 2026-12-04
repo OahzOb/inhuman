@@ -10,12 +10,15 @@ import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
+import com.inhuman.core.engine.roleplay.StageMargin
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.core.engine.roleplay.StageParagraph
 import com.inhuman.core.engine.roleplay.StagePresentation
 import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageSpeech
 import com.inhuman.core.engine.roleplay.StageTexture
 import com.inhuman.core.engine.roleplay.StageTitleStyle
 import com.inhuman.core.engine.roleplay.StageTypeface
@@ -167,6 +170,24 @@ internal object RoleplayToolSchema {
 					"enum" to StageDensity.entries.map { it.id },
 					"description" to "The page's reading rhythm. " +
 						StageDensity.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"paragraph" to mapOf(
+					"type" to "string",
+					"enum" to StageParagraph.entries.map { it.id },
+					"description" to "How a prose paragraph is set on the novel page. " +
+						StageParagraph.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"speech" to mapOf(
+					"type" to "string",
+					"enum" to StageSpeech.entries.map { it.id },
+					"description" to "How a line of speech is drawn; auto follows the layout. " +
+						StageSpeech.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
+				),
+				"margin" to mapOf(
+					"type" to "string",
+					"enum" to StageMargin.entries.map { it.id },
+					"description" to "How much air the page keeps at its sides. " +
+						StageMargin.entries.joinToString("; ") { "${it.id}: ${it.bestFor}" },
 				),
 				"header" to mapOf(
 					"type" to "string",

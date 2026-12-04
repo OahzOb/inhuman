@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.ui.unit.dp
 import com.inhuman.core.engine.roleplay.RoleplayStage
 import com.inhuman.core.engine.roleplay.SceneStage
 import com.inhuman.core.engine.roleplay.StageAccent
@@ -7,11 +8,14 @@ import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
+import com.inhuman.core.engine.roleplay.StageMargin
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.core.engine.roleplay.StageParagraph
 import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageSpeech
 import com.inhuman.core.engine.roleplay.StageTexture
 import com.inhuman.core.engine.roleplay.StageTitleStyle
 import org.junit.Assert.assertEquals
@@ -183,14 +187,34 @@ class SceneSkinTest {
 	}
 
 	@Test
-	fun `an unknown stored value falls back instead of removing the page`() {
-		val skin = sceneSkin(SceneStage(mood = "future", kicker = "Dusk"), dark = false)!!
+	fun `paragraph speech and margin are resolved, fall back, and move the gutter`() {
+		val skin = sceneSkin(
+			SceneStage(mood = "paper", paragraph = "flush", speech = "bubble", margin = "generous"),
+			dark = false,
+		)!!
+		assertEquals(StageParagraph.Flush, skin.paragraph)
+		assertEquals(StageSpeech.Bubble, skin.speech)
+		assertEquals(StageMargin.Generous, skin.margin)
 
-		assertEquals(StageMood.Paper, skin.mood)
-		assertEquals("Dusk", skin.kicker)
-		// The stored form is canonical, so a later release's unknown value does
-		// not get written back by this one.
-		assertEquals("paper", skin.stage.mood)
-		assertEquals(RoleplayStage.VERSION, skin.stage.version)
+		val fallback = sceneSkin(
+			SceneStage(mood = "paper", paragraph = "future", speech = "future", margin = "future"),
+			dark = false,
+		)!!
+		assertEquals(StageParagraph.Indent, fallback.paragraph)
+		assertEquals(StageSpeech.Auto, fallback.speech)
+		assertEquals(StageMargin.Regular, fallback.margin)
+		// The stored form is canonical, so this release does not write a newer
+		// value back into an older scene.
+		assertEquals("indent", fallback.stage.paragraph)
+		assertEquals("auto", fallback.stage.speech)
+		assertEquals("regular", fallback.stage.margin)
+
+		// The margin is a signed delta on the window's own gutter, clamped so a
+		// tight page still keeps a margin.
+		assertEquals(12.dp, StageMargin.Tight.delta() + 20.dp)
+		assertEquals(20.dp, StageMargin.Regular.delta() + 20.dp)
+		assertEquals(32.dp, StageMargin.Generous.delta() + 20.dp)
+		val tight = sceneSkin(SceneStage(mood = "paper", margin = "tight"), dark = false)!!
+		assertEquals(12.dp, tight.pageGutter(4.dp))
 	}
 }

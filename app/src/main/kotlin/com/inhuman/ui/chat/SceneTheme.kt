@@ -68,12 +68,15 @@ import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
+import com.inhuman.core.engine.roleplay.StageMargin
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.core.engine.roleplay.StageParagraph
 import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageSpeech
 import com.inhuman.core.engine.roleplay.StageTexture
 import com.inhuman.core.engine.roleplay.StageTitleStyle
 import com.inhuman.core.engine.roleplay.StageTypeface
@@ -102,6 +105,9 @@ internal data class SceneSkin(
     val texture: StageTexture,
     val sheet: StageSheet,
     val density: StageDensity,
+    val paragraph: StageParagraph,
+    val speech: StageSpeech,
+    val margin: StageMargin,
     val header: StageHeaderStyle,
     val titleStyle: StageTitleStyle,
     val panelPlacement: StagePanelPlacement,
@@ -127,6 +133,16 @@ internal data class SceneSkin(
 
     /** The gap between messages on the page. */
     val messageSpacing: Dp get() = density.messageSpacing()
+
+    /**
+     * The page's horizontal gutter: the window's own reading gutter moved by the
+     * named margin, never below a readable minimum.
+     *
+     * The margin is a named width, not a number the author picks; the app scales
+     * it on the window's gutter so a tablet's generous margin is larger than a
+     * phone's in absolute terms while staying the same proportion.
+     */
+    fun pageGutter(base: Dp): Dp = (base + margin.delta()).coerceAtLeast(12.dp)
 
     /**
      * The status strip's visible fields: the authored order, with only the
@@ -161,6 +177,9 @@ internal fun sceneSkin(stage: SceneStage?, dark: Boolean): SceneSkin? {
         texture = StageTexture.from(normalized.texture),
         sheet = StageSheet.from(normalized.sheet),
         density = StageDensity.from(normalized.density),
+        paragraph = StageParagraph.from(normalized.paragraph),
+        speech = StageSpeech.from(normalized.speech),
+        margin = StageMargin.from(normalized.margin),
         header = StageHeaderStyle.from(normalized.header),
         titleStyle = StageTitleStyle.from(normalized.title),
         panelPlacement = StagePanelPlacement.from(normalized.panelPlacement),
@@ -276,6 +295,45 @@ internal fun Modifier.scenePageBackground(skin: SceneSkin): Modifier = drawWithC
                     y += step
                 }
             }
+            StageTexture.Hatch -> {
+                // One direction only: a plate, a pencil, an engraving. The line
+                // starts above the page so the top-left corner is covered.
+                val step = 12.dp.toPx()
+                var y = -size.width
+                while (y < size.height) {
+                    drawLine(
+                        surface.copy(alpha = 0.4f),
+                        Offset(0f, y),
+                        Offset(size.width, y + size.width),
+                        1.dp.toPx(),
+                    )
+                    y += step
+                }
+            }
+            StageTexture.Linen -> {
+                // Two directions at a fine step: the weave reads as cloth
+                // rather than as ruled paper. The crossing doubles the ink, so
+                // the alpha is lower than hatch's -- but not so low that a dark
+                // page swallows it; at 0.16 the weave was invisible on the
+                // near-black palettes.
+                val step = 7.dp.toPx()
+                var y = -size.width
+                while (y < size.height) {
+                    drawLine(
+                        surface.copy(alpha = 0.3f),
+                        Offset(0f, y),
+                        Offset(size.width, y + size.width),
+                        1.dp.toPx(),
+                    )
+                    drawLine(
+                        surface.copy(alpha = 0.3f),
+                        Offset(0f, y + size.width),
+                        Offset(size.width, y),
+                        1.dp.toPx(),
+                    )
+                    y += step
+                }
+            }
         }
     }
 }
@@ -382,6 +440,19 @@ internal fun StageDensity.messageSpacing(): Dp = when (this) {
     StageDensity.Compact -> 6.dp
     StageDensity.Balanced -> Layout.Space.BetweenMessages
     StageDensity.Airy -> 20.dp
+}
+
+/**
+ * The named margin as a delta on the window's reading gutter.
+ *
+ * Signed: tight removes 8dp, generous adds 12dp. [SceneSkin.pageGutter] clamps
+ * the result, so a tight page still keeps a margin and no window can be driven
+ * to zero.
+ */
+internal fun StageMargin.delta(): Dp = when (this) {
+    StageMargin.Tight -> (-8).dp
+    StageMargin.Regular -> 0.dp
+    StageMargin.Generous -> 12.dp
 }
 
 /**

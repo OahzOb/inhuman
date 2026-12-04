@@ -183,13 +183,16 @@ import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.core.engine.roleplay.StageGround
 import com.inhuman.core.engine.roleplay.StageHeaderStyle
+import com.inhuman.core.engine.roleplay.StageMargin
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.core.engine.roleplay.StageParagraph
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.core.engine.roleplay.StagePresentation
 import com.inhuman.core.engine.roleplay.StageSheet
+import com.inhuman.core.engine.roleplay.StageSpeech
 import com.inhuman.core.engine.roleplay.StageTexture
 import com.inhuman.core.engine.roleplay.StageTitleStyle
 import com.inhuman.core.engine.roleplay.StageTypeface
@@ -1641,7 +1644,7 @@ fun ChatScreen(
 			StageSheet.Panel -> 8
 			StageSheet.Edge -> 0
 		}
-		val pageGutter = if (sceneSkin == null) {
+		val pageGutterBase = if (sceneSkin == null) {
 			comfortableGutter()
 		} else {
 			val column = minOf(currentWindowFrame().widthDp, Layout.ChatMeasure.value.toInt()) -
@@ -1653,6 +1656,13 @@ fun ChatScreen(
 				maxOf(12.dp, centred.dp)
 			}
 		}
+		// The page's named margin moves the reading column; the composer's own
+		// gutter takes the same delta so the two stay one column. They use
+		// different bases -- the transcript is centred in the window, the
+		// composer inside its own measure -- so the delta, not the value, is
+		// what is shared.
+		val pageGutter = sceneSkin?.pageGutter(pageGutterBase) ?: pageGutterBase
+		val controlGutter = sceneSkin?.pageGutter(comfortableGutter()) ?: comfortableGutter()
 		// A scene's replies are painted by `RoleplayText` instead of the
 		// Markdown renderer. The flag is a property of the conversation, so it
 		// is read once here rather than per row.
@@ -2554,6 +2564,7 @@ fun ChatScreen(
 				onOpenMemory = { showSessionMemory = true },
 				roleplay = roleplayActive,
 				showComposer = !searchOpen,
+				gutter = controlGutter,
 				actions = composerActions,
 			)
 			}
@@ -7335,6 +7346,8 @@ private fun ChatBottomBar(
 	/** A scene writes actions and lines, not messages to an assistant. */
 	roleplay: Boolean,
 	showComposer: Boolean,
+	/** The page's margin for this scene; the app's gutter outside a scene. */
+	gutter: Dp,
 	actions: ChatComposerActions,
 ) {
 	// Read here, in the composer's own scope: the draft and the staged
@@ -7358,7 +7371,7 @@ private fun ChatBottomBar(
 				modifier = Modifier
 					.widthIn(max = Layout.ReadableMeasure)
 					.fillMaxWidth()
-					.padding(horizontal = comfortableGutter()),
+					.padding(horizontal = gutter),
 			) {
 				Text(stringResource(R.string.chat_try_demo_strip))
 			}
@@ -7373,7 +7386,7 @@ private fun ChatBottomBar(
 				modifier = Modifier
 					.widthIn(max = Layout.ChatMeasure)
 					.fillMaxWidth()
-					.padding(horizontal = comfortableGutter(), vertical = 2.dp),
+					.padding(horizontal = gutter, vertical = 2.dp),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				Text(
@@ -7407,7 +7420,7 @@ private fun ChatBottomBar(
 				modifier = Modifier
 					.widthIn(max = Layout.ChatMeasure)
 					.fillMaxWidth()
-					.padding(horizontal = comfortableGutter(), vertical = 4.dp),
+					.padding(horizontal = gutter, vertical = 4.dp),
 			) {
 				Row(
 					modifier = Modifier.fillMaxWidth(),
@@ -7501,6 +7514,7 @@ private fun ChatBottomBar(
 				onCompact = actions.onCompact,
 				onViewCompaction = actions.onViewCompaction,
 				onClearCompaction = actions.onClearCompaction,
+				gutter = gutter,
 				modifier = Modifier
 					.widthIn(max = Layout.ChatMeasure)
 					.fillMaxWidth(),
@@ -7544,6 +7558,8 @@ private fun Composer(
 	onCompact: () -> Unit,
 	onViewCompaction: () -> Unit,
 	onClearCompaction: () -> Unit,
+	/** The page's margin; the composer keeps the transcript's column. */
+	gutter: Dp,
 	modifier: Modifier = Modifier,
 ) {
 	val voiceContext = LocalContext.current
@@ -7750,7 +7766,7 @@ private fun Composer(
 				onCompact = onCompact,
 				onViewCompaction = onViewCompaction,
 				onClearCompaction = onClearCompaction,
-				modifier = Modifier.padding(horizontal = comfortableGutter(), vertical = 4.dp),
+				modifier = Modifier.padding(horizontal = gutter, vertical = 4.dp),
 			)
 		}
 
@@ -7764,7 +7780,7 @@ private fun Composer(
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = comfortableGutter(), vertical = 4.dp)
+					.padding(horizontal = gutter, vertical = 4.dp)
 					.horizontalScroll(rememberScrollState()),
 				horizontalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
 			) {
@@ -7813,8 +7829,8 @@ private fun Composer(
 					MaterialTheme.colorScheme.onSurfaceVariant
 				},
 				modifier = Modifier.padding(
-					start = comfortableGutter(),
-					end = comfortableGutter(),
+					start = gutter,
+					end = gutter,
 					top = 4.dp,
 				),
 			)
@@ -7832,6 +7848,7 @@ private fun Composer(
 				onInsert = onInsertQueued,
 				onCancel = onCancelQueued,
 				onSend = onSendQueued,
+				gutter = gutter,
 			)
 		}
 
@@ -7867,7 +7884,7 @@ private fun Composer(
 		Box(
 			modifier = Modifier
 				.fillMaxWidth()
-				.padding(horizontal = comfortableGutter(), vertical = 6.dp)
+				.padding(horizontal = gutter, vertical = 6.dp)
 				.clip(MaterialTheme.shapes.small)
 				.border(1.dp, fieldBorder, MaterialTheme.shapes.small),
 		) {
@@ -8147,12 +8164,13 @@ private fun QueuedMessagesStrip(
 	onInsert: (String) -> Unit,
 	onCancel: (String) -> Unit,
 	onSend: (String) -> Unit,
+	gutter: Dp,
 ) {
 	Column(
 		modifier = Modifier
 			.widthIn(max = Layout.ChatMeasure)
 			.fillMaxWidth()
-			.padding(horizontal = comfortableGutter(), vertical = 2.dp),
+			.padding(horizontal = gutter, vertical = 2.dp),
 		verticalArrangement = Arrangement.spacedBy(2.dp),
 	) {
 		for (entry in queued) {
@@ -8898,6 +8916,9 @@ private fun SceneSettingsDialog(
 	var texture by remember(initial) { mutableStateOf(base.stage?.texture.orEmpty()) }
 	var sheet by remember(initial) { mutableStateOf(base.stage?.sheet.orEmpty()) }
 	var density by remember(initial) { mutableStateOf(base.stage?.density.orEmpty()) }
+	var paragraph by remember(initial) { mutableStateOf(base.stage?.paragraph.orEmpty()) }
+	var speech by remember(initial) { mutableStateOf(base.stage?.speech.orEmpty()) }
+	var margin by remember(initial) { mutableStateOf(base.stage?.margin.orEmpty()) }
 	var header by remember(initial) { mutableStateOf(base.stage?.header.orEmpty()) }
 	var title by remember(initial) { mutableStateOf(base.stage?.title.orEmpty()) }
 	var panelPlacement by remember(initial) { mutableStateOf(base.stage?.panelPlacement.orEmpty()) }
@@ -8929,6 +8950,9 @@ private fun SceneSettingsDialog(
 			texture = texture,
 			sheet = sheet,
 			density = density,
+			paragraph = paragraph,
+			speech = speech,
+			margin = margin,
 			header = header,
 			title = title,
 			panelPlacement = panelPlacement,
@@ -9170,6 +9194,48 @@ private fun SceneSettingsDialog(
 				)
 			}
 		}
+		StageChoiceRow(stringResource(R.string.scene_stage_paragraph)) {
+			FilterChip(
+				selected = paragraph.isBlank(),
+				onClick = { paragraph = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageParagraph.entries.forEach { entry ->
+				FilterChip(
+					selected = paragraph == entry.id,
+					onClick = { paragraph = entry.id },
+					label = { Text(paragraphName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_speech)) {
+			FilterChip(
+				selected = speech.isBlank(),
+				onClick = { speech = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageSpeech.entries.forEach { entry ->
+				FilterChip(
+					selected = speech == entry.id,
+					onClick = { speech = entry.id },
+					label = { Text(speechName(entry)) },
+				)
+			}
+		}
+		StageChoiceRow(stringResource(R.string.scene_stage_margin)) {
+			FilterChip(
+				selected = margin.isBlank(),
+				onClick = { margin = "" },
+				label = { Text(stringResource(R.string.scene_stage_default)) },
+			)
+			StageMargin.entries.forEach { entry ->
+				FilterChip(
+					selected = margin == entry.id,
+					onClick = { margin = entry.id },
+					label = { Text(marginName(entry)) },
+				)
+			}
+		}
 		StageChoiceRow(stringResource(R.string.scene_stage_header)) {
 			FilterChip(
 				selected = header.isBlank(),
@@ -9384,6 +9450,8 @@ private fun moodName(mood: StageMood): String = stringResource(
 		StageMood.Tide -> R.string.scene_mood_tide
 		StageMood.Candy -> R.string.scene_mood_candy
 		StageMood.Moss -> R.string.scene_mood_moss
+		StageMood.Noir -> R.string.scene_mood_noir
+		StageMood.Blood -> R.string.scene_mood_blood
 	},
 )
 
@@ -9499,6 +9567,38 @@ private fun textureName(texture: StageTexture): String = stringResource(
 		StageTexture.Scanline -> R.string.scene_texture_scanline
 		StageTexture.Ruled -> R.string.scene_texture_ruled
 		StageTexture.Grid -> R.string.scene_texture_grid
+		StageTexture.Hatch -> R.string.scene_texture_hatch
+		StageTexture.Linen -> R.string.scene_texture_linen
+	},
+)
+
+/** The localized name of a paragraph style. */
+@Composable
+private fun paragraphName(style: StageParagraph): String = stringResource(
+	when (style) {
+		StageParagraph.Indent -> R.string.scene_paragraph_indent
+		StageParagraph.Flush -> R.string.scene_paragraph_flush
+	},
+)
+
+/** The localized name of a speech treatment. */
+@Composable
+private fun speechName(style: StageSpeech): String = stringResource(
+	when (style) {
+		StageSpeech.Auto -> R.string.scene_speech_auto
+		StageSpeech.Plain -> R.string.scene_speech_plain
+		StageSpeech.Rail -> R.string.scene_speech_rail
+		StageSpeech.Bubble -> R.string.scene_speech_bubble
+	},
+)
+
+/** The localized name of a page margin. */
+@Composable
+private fun marginName(margin: StageMargin): String = stringResource(
+	when (margin) {
+		StageMargin.Tight -> R.string.scene_margin_tight
+		StageMargin.Regular -> R.string.scene_margin_regular
+		StageMargin.Generous -> R.string.scene_margin_generous
 	},
 )
 

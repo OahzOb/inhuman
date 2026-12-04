@@ -81,6 +81,28 @@ data class SceneStage(
     val sheet: String = "",
     /** One of [StageDensity] ids; empty means the default. */
     val density: String = "",
+    /**
+     * One of [StageParagraph] ids; empty means the default.
+     *
+     * Whether a prose paragraph steps in (printed CJK) or runs flush and lets
+     * the gap separate paragraphs (western/web). One block of leading
+     * whitespace, not a type scale: the sizes stay the app's.
+     */
+    val paragraph: String = "",
+    /**
+     * One of [StageSpeech] ids; empty means the default.
+     *
+     * How a line of speech is drawn: the layout's own shape (auto), or one
+     * treatment for every layout -- plain prose, an accent rail, a bubble.
+     */
+    val speech: String = "",
+    /**
+     * One of [StageMargin] ids; empty means the default.
+     *
+     * How much air the page keeps at its sides. The app owns the numbers; the
+     * author chooses a named width.
+     */
+    val margin: String = "",
     /** One of [StageHeaderStyle] ids; empty means the default. */
     val header: String = "",
     /** One of [StageTitleStyle] ids; empty means the default. */
@@ -212,6 +234,22 @@ enum class StageMood(
         "fantasy, forest, adventure; sage paper and deep green",
         StagePalette(0xFFEAF0D5.toInt(), 0xFFDEE7C1.toInt(), 0xFF1B2410.toInt(), 0xFF55663F.toInt(), 0xFF4C7A1F.toInt()),
         StagePalette(0xFF0A1207.toInt(), 0xFF14200E.toInt(), 0xFFEAF2DC.toInt(), 0xFF9CB18A.toInt(), 0xFFA8D45A.toInt()),
+    ),
+
+    /** Bone, graphite and silver; a film still, a document, a monochrome page. */
+    Noir(
+        "noir",
+        "a film still, a document, monochrome; bone, graphite and silver",
+        StagePalette(0xFFF3F3F0.toInt(), 0xFFE6E6E2.toInt(), 0xFF17181B.toInt(), 0xFF4D5057.toInt(), 0xFF34383E.toInt()),
+        StagePalette(0xFF09090A.toInt(), 0xFF141416.toInt(), 0xFFF1F1ED.toInt(), 0xFFA4A4A0.toInt(), 0xFFDCDCD6.toInt()),
+    ),
+
+    /** Bone paper and oxblood; gothic, horror, a confession. */
+    Blood(
+        "blood",
+        "gothic, horror, a confession; bone paper and oxblood",
+        StagePalette(0xFFEFE6E5.toInt(), 0xFFE2D2D1.toInt(), 0xFF1B1111.toInt(), 0xFF5C4544.toInt(), 0xFF6E1B1A.toInt()),
+        StagePalette(0xFF100808.toInt(), 0xFF1D0E0F.toInt(), 0xFFF2E3DE.toInt(), 0xFFB08A84.toInt(), 0xFFC4514B.toInt()),
     ),
     ;
 
@@ -406,6 +444,12 @@ enum class StageTexture(val id: String, val bestFor: String) {
 
     /** A technical grid: a map, a deck, a synth page. */
     Grid("grid", "a technical grid; a map, a deck, a synth page"),
+
+    /** Diagonal hatching: a print, an engraving, a pencil sketch. */
+    Hatch("hatch", "diagonal hatching; a print, an engraving, a sketch"),
+
+    /** A woven cross-hatch: cloth, linen, a bound page. */
+    Linen("linen", "a woven cross-hatch; cloth, linen, a bound page"),
     ;
 
     companion object {
@@ -471,6 +515,94 @@ enum class StageDensity(val id: String, val bestFor: String) {
         }
 
         fun from(raw: String?): StageDensity = fromOrNull(raw) ?: Balanced
+    }
+}
+
+/**
+ * How a prose paragraph is set on the novel page.
+ *
+ * Both are printed conventions, not preferences: [Indent] is the Chinese page
+ * (the first line steps in two characters, paragraphs run on), [Flush] is the
+ * western/web page (no indent, the paragraph gap separates). The type scale,
+ * the line height and the measure stay the app's; this moves one block of
+ * leading whitespace.
+ */
+enum class StageParagraph(val id: String, val bestFor: String) {
+    /** The first line steps in; the printed Chinese page. */
+    Indent("indent", "a printed Chinese page; the first line steps in, paragraphs run on"),
+
+    /** No indent; the paragraph gap separates, as in a western book or on the web. */
+    Flush("flush", "a western or web page; no indent, the paragraph gap separates"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageParagraph? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageParagraph = fromOrNull(raw) ?: Indent
+    }
+}
+
+/**
+ * How the page draws a line of speech.
+ *
+ * [Auto] leaves the shape to the layout (the novel page uses [Rail], the chat
+ * page uses [Bubble]); the explicit values give both layouts the same
+ * treatment, so a scene can read as a script, a printed dialogue or a
+ * messenger whichever page it picked. The screenplay layout ignores this axis:
+ * its cue line already names the speaker.
+ */
+enum class StageSpeech(val id: String, val bestFor: String) {
+    /** The layout's own shape: rail on the novel page, bubble in chat. */
+    Auto("auto", "the layout's own shape: a rail on the novel page, a bubble in chat"),
+
+    /** Speech set like prose: only the colour and the weight separate it. */
+    Plain("plain", "speech set like prose, only colour and weight; a script, a transcript"),
+
+    /** A thin accent rule beside the line; a printed conversation. */
+    Rail("rail", "a thin accent rule marks the spoken line; a printed conversation"),
+
+    /** A soft block behind the words; a messenger, a close conversation. */
+    Bubble("bubble", "a soft block behind the speech; a messenger, a close conversation"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageSpeech? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageSpeech = fromOrNull(raw) ?: Auto
+    }
+}
+
+/**
+ * How much air the page keeps at its sides.
+ *
+ * The app owns the numbers (and scales them with the window's own gutter); the
+ * author chooses a named width. A margin never changes the reading face, the
+ * type scale or the contrast -- it moves the column, it does not redraw it.
+ */
+enum class StageMargin(val id: String, val bestFor: String) {
+    /** A narrow margin: a pocket book, a poster, a page filling its frame. */
+    Tight("tight", "a narrow margin; a pocket book, a poster, a page that fills its frame"),
+
+    /** The app's reading margin. */
+    Regular("regular", "the app's reading margin; the default"),
+
+    /** A wide margin: a letter, a title page, a page with air around it. */
+    Generous("generous", "a wide margin; a letter, a title page, a page with air around it"),
+    ;
+
+    companion object {
+        fun fromOrNull(raw: String?): StageMargin? {
+            val id = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == id }
+        }
+
+        fun from(raw: String?): StageMargin = fromOrNull(raw) ?: Regular
     }
 }
 
@@ -648,7 +780,9 @@ object RoleplayStage {
             stage.ornament.isNotBlank() || stage.accent.isNotBlank() ||
             stage.typeface.isNotBlank() || stage.ground.isNotBlank() ||
             stage.texture.isNotBlank() || stage.sheet.isNotBlank() ||
-            stage.density.isNotBlank() || stage.header.isNotBlank() ||
+            stage.density.isNotBlank() || stage.paragraph.isNotBlank() ||
+            stage.speech.isNotBlank() || stage.margin.isNotBlank() ||
+            stage.header.isNotBlank() ||
             stage.title.isNotBlank() || stage.panelPlacement.isNotBlank() ||
             stage.footer.isNotBlank() || stage.kicker.isNotBlank() ||
             stage.panel.any { it.isNotBlank() } ||
@@ -689,6 +823,9 @@ object RoleplayStage {
             texture = StageTexture.from(raw.texture).id,
             sheet = StageSheet.from(raw.sheet).id,
             density = StageDensity.from(raw.density).id,
+            paragraph = StageParagraph.from(raw.paragraph).id,
+            speech = StageSpeech.from(raw.speech).id,
+            margin = StageMargin.from(raw.margin).id,
             header = StageHeaderStyle.from(raw.header).id,
             title = StageTitleStyle.from(raw.title).id,
             panelPlacement = StagePanelPlacement.from(raw.panelPlacement).id,
@@ -773,6 +910,26 @@ object RoleplayStage {
             issues += RoleplayValidator.Issue(
                 "stage.density",
                 "unknown density; allowed: ${StageDensity.entries.joinToString(", ") { it.id }}",
+            )
+        }
+        if (raw.paragraph.isNotBlank() && StageParagraph.fromOrNull(raw.paragraph) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.paragraph",
+                "unknown paragraph style; allowed: " +
+                    StageParagraph.entries.joinToString(", ") { it.id },
+            )
+        }
+        if (raw.speech.isNotBlank() && StageSpeech.fromOrNull(raw.speech) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.speech",
+                "unknown speech style; allowed: " +
+                    StageSpeech.entries.joinToString(", ") { it.id },
+            )
+        }
+        if (raw.margin.isNotBlank() && StageMargin.fromOrNull(raw.margin) == null) {
+            issues += RoleplayValidator.Issue(
+                "stage.margin",
+                "unknown margin; allowed: " + StageMargin.entries.joinToString(", ") { it.id },
             )
         }
         if (raw.header.isNotBlank() && StageHeaderStyle.fromOrNull(raw.header) == null) {
@@ -883,6 +1040,9 @@ object RoleplayStage {
             append("; texture ").append(stage.texture)
             append("; sheet ").append(stage.sheet)
             append("; density ").append(stage.density)
+            append("; paragraph ").append(stage.paragraph)
+            append("; speech ").append(stage.speech)
+            append("; margin ").append(stage.margin)
             append("; header ").append(stage.header)
             append("; title ").append(stage.title)
             append("; placement ").append(stage.panelPlacement)

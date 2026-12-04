@@ -337,6 +337,30 @@ object RoleplaySpec {
 				"the page's reading rhythm; compact tightens the gaps, airy opens them",
 		)
 		appendLine(
+			"  - paragraph (one of ${StageParagraph.entries.joinToString(" | ") { it.id }}): " +
+				"how a prose paragraph is set on the novel page; indent is the printed " +
+				"Chinese step-in, flush is the western block",
+		)
+		StageParagraph.entries.forEach { paragraph ->
+			appendLine("      ${paragraph.id}: ${paragraph.bestFor}")
+		}
+		appendLine(
+			"  - speech (one of ${StageSpeech.entries.joinToString(" | ") { it.id }}): how " +
+				"a line of speech is drawn; auto is the layout's own shape (rail on the " +
+				"novel page, bubble in chat) and plain/rail/bubble apply to both. The " +
+				"screenplay layout ignores this axis: its cue already names the speaker",
+		)
+		StageSpeech.entries.forEach { speech ->
+			appendLine("      ${speech.id}: ${speech.bestFor}")
+		}
+		appendLine(
+			"  - margin (one of ${StageMargin.entries.joinToString(" | ") { it.id }}): how " +
+				"much air the page keeps at its sides; the app owns the numbers",
+		)
+		StageMargin.entries.forEach { margin ->
+			appendLine("      ${margin.id}: ${margin.bestFor}")
+		}
+		appendLine(
 			"  - header (one of ${StageHeaderStyle.entries.joinToString(" | ") { it.id }}): " +
 				"how the opening block is set; editorial is left-aligned, plate is centred " +
 				"over a short rule, bare shows the name only",
