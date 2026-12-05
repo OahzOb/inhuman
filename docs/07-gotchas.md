@@ -2542,7 +2542,14 @@ keep it from becoming a second prompt, a second turn loop or a broken page:
   and numbering stripped, at most three, 80 characters each). They are
   **transient** `ChatMessageUi.suggestions` -- not stored, not in the request,
   not a grant -- and a tap only fills the composer through `useSuggestion`; it
-  never sends. They are attached only while the reply is the visible tail. Do
+  never sends. They are attached to the reply they were written for until a
+  newer **finished** reply supersedes them; a later user message or a reply still
+  streaming does not drop them, so a pass that lands after the next send still
+  shows its lines (the earlier tail-only rule lost them in fast conversations).
+  The pass runs for every scene, not only one with a status document: the
+  suggestions are the recommendation channel, and a scene without a document
+  simply returns no updates. Starting a new pass cancels the previous one
+  instead of skipping, so every completed turn gets its own pass. Do
   not add a second recommendation request for scenes, and do not let the pass
   turn suggestions into narrator prose: they are the player's possible next
   move, not the story's next page. Malformed suggestions must not stop the

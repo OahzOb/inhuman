@@ -696,7 +696,7 @@ class ChatViewModel(
 	 * one. The launch site is after the turn has been stored, so the pass reads a
 	 * stable reply.
 	 */
-	private var scenePassRunning = false
+	private var scenePassJob: Job? = null
 
 	/**
 	 * The persona this conversation sends: the pinned snapshot, or the live
@@ -6278,17 +6278,13 @@ class ChatViewModel(
 						retryNoticeShown = false
 						_state.update {
 							it.copy(
-								// A new round retires the previous answer's
-								// suggestions: they were an offer about the
-								// composer as it was, not a property of the
-								// transcript.
-								messages = it.messages.map { old ->
-									if (old.suggestions.isEmpty()) {
-										old
-									} else {
-										old.copy(suggestions = emptyList())
-									}
-								} + ChatMessageUi(
+								// The previous answer's suggested next actions stay
+								// until a new set replaces them (the state pass is
+								// their only writer). Clearing them here raced the
+								// pass: sending the next message before it landed
+								// emptied the chips and then refused the late
+								// answer, so a fast conversation lost them.
+								messages = it.messages + ChatMessageUi(
 									id = replyId,
 									parentId = parent,
 									fromUser = false,
@@ -6920,27 +6916,29 @@ class ChatViewModel(
 	 */
 	private fun launchSceneStatePass(provider: ChatProvider, model: String) {
 		val scene = roleplayScene() ?: return
-		if (scene.state == null) return
-		if (scenePassRunning) return
-		scenePassRunning = true
+		// A scene without a status document still gets the pass: the suggestions
+		// are the recommendation channel, not a by-product of the status strip.
+		// The previous pass is cancelled rather than skipped -- it belongs to an
+		// older reply, and skipping made a quick second turn get no suggestions
+		// at all.
+		scenePassJob?.cancel()
 		val conversationAtStart = conversationId
 		// The row whose snapshot this pass owns. Captured now: the reply is
 		// stored and no later turn can start before this coroutine reads it.
 		val assistantAtStart = _state.value.messages
 			.lastOrNull { !it.fromUser && !it.isToolResult }
 			?.id
-		viewModelScope.launch(Dispatchers.IO) {
+		scenePassJob = viewModelScope.launch(Dispatchers.IO) {
 			try {
 				val messages = _state.value.messages
 				val reply = messages.lastOrNull { !it.fromUser && !it.isToolResult }?.plainText.orEmpty()
 				val user = messages.lastOrNull { it.isTurnRoot }?.plainText.orEmpty()
 				if (reply.isBlank() || user.isBlank()) return@launch
 				val current = roleplayScene() ?: return@launch
-				val state = current.state ?: return@launch
 				val answer = textPass(
 					provider = provider,
 					model = model,
-					messages = ScenePassPrompts.stateMessages(state, current, user, reply),
+					messages = ScenePassPrompts.stateMessages(current.state, current, user, reply),
 					maxTokens = ScenePassPrompts.STATE_MAX_TOKENS,
 					timeoutMs = STATE_PASS_TIMEOUT_MS,
 				) ?: return@launch
@@ -6970,19 +6968,30 @@ class ChatViewModel(
 						}
 					}
 					// Suggested next actions are an offer about the composer,
-					// not a property of the transcript: attached to the reply
-					// row only while it is still the visible tail, and dropped on
-					// the next round like every other suggestion.
+					// not a property of the transcript: one set, attached to the
+					// reply it was written for. A later *finished* reply
+					// supersedes it; a later user message or a reply still
+					// streaming does not, so a slow pass that lands after the
+					// next send still shows the lines instead of dropping them.
 					val rowId = assistantAtStart
-					if (parsed.suggestions.isNotEmpty() && rowId != null &&
-						_state.value.messages.lastOrNull()?.id == rowId
-					) {
-						updateMessage(rowId) { message ->
-							if (message.suggestions.isEmpty()) {
-								message.copy(suggestions = parsed.suggestions)
-							} else {
-								message
-							}
+					val currentMessages = _state.value.messages
+					val rowIndex = currentMessages.indexOfFirst { it.id == rowId }
+					val superseded = rowIndex >= 0 && currentMessages
+						.drop(rowIndex + 1)
+						.any { !it.fromUser && !it.isToolResult && !it.isStreaming }
+					if (parsed.suggestions.isNotEmpty() && rowIndex >= 0 && !superseded) {
+						_state.update { current ->
+							current.copy(
+								messages = current.messages.map { message ->
+									when {
+										message.id == rowId ->
+											message.copy(suggestions = parsed.suggestions)
+										message.suggestions.isNotEmpty() ->
+											message.copy(suggestions = emptyList())
+										else -> message
+									}
+								},
+							)
 						}
 						Diag.i("rp", "state pass offered ${parsed.suggestions.size} next action(s)")
 					}
@@ -6991,8 +7000,6 @@ class ChatViewModel(
 				throw e
 			} catch (e: Exception) {
 				Diag.w("rp", "state pass failed", e)
-			} finally {
-				scenePassRunning = false
 			}
 		}
 	}

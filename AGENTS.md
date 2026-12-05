@@ -717,7 +717,7 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   on the reply; they use `Advice.sanitize`, are transient (not stored, not sent,
   not an approval), and a tap only fills the composer (`useSuggestion`). That is
   the scene's recommendation channel: do not add a second request for it, and
-  only attach the lines while the reply is the visible tail. Both are hidden
+  attach the lines to the reply they were written for until a newer finished reply supersedes them (a later user message or a streaming reply does not drop them), and run the pass for every scene, not only one with a status document. Both are hidden
   completions of the same assistant
   configuration -- no tools, approval or capability -- and both fail safe (empty
   recall / last state stands): a GM timeout must never delay or fail the turn,
