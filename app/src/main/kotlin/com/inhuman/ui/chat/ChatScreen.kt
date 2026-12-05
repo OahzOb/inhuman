@@ -2519,36 +2519,14 @@ fun ChatScreen(
 			// under a paper stage must not be a graphite control strip. Wrapping
 			// the call keeps the app's composer geometry and only changes the
 			// scheme it reads.
-			// The continuous projection's own status. It has no gauge by design
-			// (the request is a rolling brief plus recent turns, not "history
-			// filling a window"), so this line answers the question the gauge
-			// cannot: what does the next request actually contain.
-			val memoryLine = if (isContinuous) {
-				val active = compaction
-				val folded = active?.omittedTurns
-				val boundaryId = active?.throughMessageId
-				// Null when the brief's boundary is not on this branch (a
-				// switch can leave it behind). "Recent turns" would then be a
-				// lie, so the line says the coverage is not recorded.
-				val recentTurns = remember(messages, boundaryId) {
-					val boundaryIndex = boundaryId?.let { id ->
-						messages.indexOfFirst { it.id == id }
-					} ?: -1
-					if (boundaryIndex >= 0) {
-						messages.drop(boundaryIndex + 1).count { it.isTurnRoot }
-					} else {
-						null
-					}
-				}
-				when {
-					active == null -> stringResource(R.string.chat_memory_line_none)
-					folded == null || recentTurns == null ->
-						stringResource(R.string.chat_memory_line_unknown)
-					else -> stringResource(R.string.chat_memory_line, folded, recentTurns)
-				}
-			} else {
-				null
-			}
+			//
+			// Continuous mode has no gauge and no status line here: what the
+			// next request will contain is read in the chat menu's **Session
+			// memory** sheet, not in a row above the input. The input's edge
+			// belongs to the conversation (or, in a scene, to the scene's own
+			// status surface), and a line that repeats a projection's coverage
+			// every time the screen is open is chrome the reader never asked
+			// for.
 			val composerBar: @Composable () -> Unit = {
 			ChatBottomBar(
 				configured = configured,
@@ -2566,8 +2544,6 @@ fun ChatScreen(
 				compaction = compaction,
 				isContinuous = isContinuous,
 				maintenancePreparing = maintenancePreparing,
-				memoryLine = memoryLine,
-				onOpenMemory = { showSessionMemory = true },
 				roleplay = roleplayActive,
 				showComposer = !searchOpen,
 				gutter = controlGutter,
@@ -7349,9 +7325,6 @@ private fun ChatBottomBar(
 	compaction: ContextCompactionUi?,
 	isContinuous: Boolean,
 	maintenancePreparing: Boolean,
-	/** Continuous projection line; null in classic mode. */
-	memoryLine: String?,
-	onOpenMemory: () -> Unit,
 	/** A scene writes actions and lines, not messages to an assistant. */
 	roleplay: Boolean,
 	showComposer: Boolean,
@@ -7386,43 +7359,11 @@ private fun ChatBottomBar(
 			}
 		}
 
-		// Continuous mode has no gauge and no compact button. This line is the
-		// daily answer to "what will the next request contain"; the sheet behind
-		// View is the audit surface. The maintenance pass a send waits for gets
-		// the same slot, because it is the one transient state of that answer.
-		if (isContinuous && showComposer) {
-			Row(
-				modifier = Modifier
-					.widthIn(max = Layout.ChatMeasure)
-					.fillMaxWidth()
-					.padding(horizontal = gutter, vertical = 2.dp),
-				verticalAlignment = Alignment.CenterVertically,
-			) {
-				Text(
-					text = if (maintenancePreparing) {
-						stringResource(R.string.chat_maintenance_preparing)
-					} else {
-						memoryLine.orEmpty()
-					},
-					style = MaterialTheme.typography.labelMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-					maxLines = 2,
-					overflow = TextOverflow.Ellipsis,
-					modifier = Modifier.weight(1f),
-				)
-				if (!maintenancePreparing) {
-					TextButton(
-						onClick = onOpenMemory,
-						contentPadding = PaddingValues(horizontal = 8.dp),
-					) {
-						Text(
-							stringResource(R.string.chat_view),
-							style = MaterialTheme.typography.labelLarge,
-						)
-					}
-				}
-			}
-		}
+		// Continuous mode has no gauge and no status line here. The projection's
+		// coverage is read in the chat menu's **Session memory** sheet: a row
+		// above the input is chrome on the page (in a scene it would take the
+		// slot the scene's own status surface owns), so the input's edge belongs
+		// to the conversation. A fold in progress still shows in the transcript.
 
 		error?.let { message ->
 			Column(

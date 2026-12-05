@@ -1992,9 +1992,6 @@
 	<string name="chat_select_text">选择文字</string>
 	<string name="chat_select_text_hint">拖动选择文字，完成后点“完成”。</string>
 	<string name="chat_copied">已复制</string>
-	<string name="chat_memory_line">会话记忆 · 已整理 %1$d 回合 · 最近 %2$d 回合原文</string>
-	<string name="chat_memory_line_none">会话记忆 · 尚未整理 · 全部原文</string>
-	<string name="chat_memory_line_unknown">会话记忆 · 覆盖范围未记录</string>
 	<string name="chat_answer_again_short">重答</string>
 	<string name="chat_usage_settings">打开用量设置</string>
 	<string name="home_group_pinned">置顶</string>

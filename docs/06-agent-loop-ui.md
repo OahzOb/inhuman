@@ -1676,16 +1676,18 @@ is the chat menu's **Session memory** sheet: mode, coverage (unknown coverage is
 "not recorded", never 0), last and total maintenance cost, the brief text with a
 truncated marker, **Rebuild**, **Stop maintaining**, **Turn on continuous**, and
 the existing in-conversation search. The wire inspector shows the brief as sent.
-**The composer carries the answer.** A one-line status above the input says what
-the next request will contain — `Session memory · N turns folded · last M in
-full`, or "nothing folded yet" before the first fold — with **View** opening the
-same sheet. It deliberately shows no percentage: the request is a rolling brief
-plus recent turns, not a window being filled, so a percentage would be a false
-claim. During a fold the line is replaced by the existing
-`Preparing earlier messages…` sentence. The figures come from the loaded brief
-boundary and the transcript in memory; the line never issues a request.
+**The composer carries no memory status.** A one-line status above the input
+(`Session memory · N turns folded · last M in full`, with **View**) was built and
+then removed: it cost a row on every conversation page for information read
+rarely, and in a scene it took the slot the scene's own status surface — the
+stage strip or the typed state HUD with its **Status ›** door — owns. The menu row
+is the only entry, and the sheet deliberately shows no percentage: the request is
+a rolling brief plus recent turns, not a window being filled, so a percentage
+would be a false claim. The figures come from the loaded brief boundary and the
+transcript in memory; opening the sheet never issues a request.
 A successful turn that leaves the projection over the high-water line shows the
-`chat_maintaining` line while a fold runs.
+`chat_maintaining` line in the transcript while a fold runs, and a send that
+waits for a fold shows `Preparing earlier messages…` in the same place.
 
 **Read-only recall.** In continuous mode the request also carries the `recall`
 tool (`RecallTool`): a deterministic search of the active branch's user and
