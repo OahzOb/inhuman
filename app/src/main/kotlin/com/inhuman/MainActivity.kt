@@ -447,7 +447,7 @@ private fun InhumanRoot(
 			onSharedConsumed()
 		} else {
 			shareDestinations = withContext(Dispatchers.IO) {
-				runCatching { repository.all() }
+				runCatching { repository.allActive() }
 					.onFailure { Diag.w("share", "destination list failed", it) }
 					.getOrElse { emptyList() }
 			}
@@ -995,9 +995,10 @@ private suspend fun startupConversation(
 	// first row, because creation touches `updatedAt`. The row alone is not
 	// enough to call it reusable: a no-greeting scene and a blank conversation
 	// in a permanent workspace are both "no messages" and neither is a new chat
-	// (`NewConversation.reuse`).
+	// (`NewConversation.reuse`). Archived rows are not considered at all: the
+	// app must not reopen a conversation the user put away.
 	val newest = runCatching {
-		repository.all().firstOrNull()?.let { conversation ->
+		repository.allActive().firstOrNull()?.let { conversation ->
 			val workspace = repository.workspaceRecord(conversation.workspaceId)
 			NewConversation.Candidate(
 				id = conversation.id,

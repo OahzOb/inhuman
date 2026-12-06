@@ -30,6 +30,8 @@ class CurrentSchemaTest {
 			// v23 tables and columns are queryable on the current schema.
 			assertTrue(db.maintenanceRuns().all().isEmpty())
 			assertNull(db.conversations().sessionMode("none"))
+			// v37's active-list query is valid SQL against the current schema.
+			assertTrue(db.conversations().allActive().isEmpty())
 		} finally {
 			db.close()
 		}

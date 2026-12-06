@@ -170,6 +170,8 @@
 		<item quantity="other">%d h ago</item>
 	</plurals>
 	<string name="home_empty_eyebrow">No sessions yet</string>
+	<string name="home_empty_archived_title">Nothing on the desk.</string>
+	<string name="home_empty_archived_body">The conversations you archived are still here, with their files and history. Open Archived below to find them, or start something new.</string>
 	<string name="home_empty_title">Start with a\nclean desk.</string>
 	<string name="home_empty_body">Each conversation gets its own folder. The assistant can read and write inside it, and nowhere else — enforced in code, not asked for in a prompt.</string>
 	<string name="home_create_back">Back</string>
@@ -208,6 +210,20 @@
 	<string name="home_delete_permanent_note">The conversation cannot be restored; the workspace files remain.</string>
 	<string name="home_delete_note">This cannot be undone.</string>
 	<string name="home_delete_failed">Could not delete this conversation. Nothing was removed.</string>
+	<string name="home_archive">Archive</string>
+	<string name="home_archived">Archived</string>
+	<string name="home_restore">Restore</string>
+	<plurals name="home_archived_count">
+		<item quantity="one">%d conversation</item>
+		<item quantity="other">%d conversations</item>
+	</plurals>
+	<string name="home_archived_on">Archived %1$s</string>
+	<string name="home_archive_search_placeholder">Search archived conversations</string>
+	<string name="home_archive_empty_title">Nothing archived.</string>
+	<string name="home_archive_empty_body">Archive a conversation from its row menu. Its transcript, files and settings stay as they are, and Restore puts it back in the list.</string>
+	<string name="home_archive_failed">Could not archive this conversation. It is still in the list.</string>
+	<string name="home_restore_failed">Could not restore this conversation. It is still archived.</string>
+	<string name="home_archive_partial">Archived %1$d of %2$d conversations.</string>
 
 
 	<!-- Settings: sections, provider list, web keys, runtime, limits, backup. -->

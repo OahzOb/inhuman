@@ -113,15 +113,26 @@ interface ConversationDao {
 	// order. An emission that reorders equal keys makes the list appear to
 	// shuffle itself with nothing having changed. `SAID_ORDER` next to the
 	// message queries exists for the same reason.
+	//
+	// Archived rows are included: the workspace hubs and the orphan sweep need
+	// every row, and the home list is the one caller that filters them out (it
+	// splits the flow into the active and archived lists, so one query serves
+	// both). A query that silently dropped them would make a workspace's
+	// conversation count disagree with what its bulk delete removes.
 	@Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC, id ASC")
 	fun observeAll(): Flow<List<ConversationEntity>>
 
 	/** Title-only search, for a conversation whose contents do not match. */
 	@Query(
 		"SELECT * FROM conversations WHERE title LIKE '%' || :query || '%' ESCAPE '\\' " +
+			"AND (CASE WHEN :archived THEN archivedAt IS NOT NULL ELSE archivedAt IS NULL END) " +
 			"ORDER BY pinned DESC, updatedAt DESC, id ASC LIMIT :limit",
 	)
-	suspend fun searchTitles(query: String, limit: Int): List<ConversationEntity>
+	suspend fun searchTitles(
+		query: String,
+		limit: Int,
+		archived: Boolean,
+	): List<ConversationEntity>
 
 	@Query("SELECT * FROM conversations WHERE id = :id")
 	suspend fun byId(id: String): ConversationEntity?
@@ -152,14 +163,29 @@ interface ConversationDao {
 	suspend fun byWorkspaceId(workspaceId: String): ConversationEntity?
 
 	/**
-	 * Every conversation, for the documents provider.
+	 * Every conversation, including the archived ones.
 	 *
 	 * A separate query from [observeAll] because that one is a `Flow` for the
 	 * list screen; the provider runs on a Binder thread and needs a plain
-	 * suspend read.
+	 * suspend read. The orphan sweep, the workspace bulk delete and the backup
+	 * count all need the archived rows: archiving does not detach a workspace.
 	 */
 	@Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
 	suspend fun all(): List<ConversationEntity>
+
+	/**
+	 * The conversations the home list shows: everything not archived.
+	 *
+	 * The ordering is the home list's own (`pinned` first, then activity). The
+	 * launch path and the share destination picker read this one, so opening
+	 * the app or sharing a file cannot land on a conversation the user put
+	 * away.
+	 */
+	@Query(
+		"SELECT * FROM conversations WHERE archivedAt IS NULL " +
+			"ORDER BY pinned DESC, updatedAt DESC, id ASC",
+	)
+	suspend fun allActive(): List<ConversationEntity>
 
 	@Query("SELECT * FROM conversations WHERE id = :id")
 	fun observe(id: String): Flow<ConversationEntity?>
@@ -201,6 +227,25 @@ interface ConversationDao {
 
 	@Query("UPDATE conversations SET pinned = :pinned WHERE id = :id")
 	suspend fun setPinned(id: String, pinned: Boolean)
+
+	/**
+	 * Move a conversation out of the home list, keeping everything else.
+	 *
+	 * `pinned` is cleared in the same statement: a pin only orders the home
+	 * list, and restoring must not silently put the conversation back at the
+	 * top. `updatedAt` is deliberately untouched, so unarchiving returns the
+	 * row to its old place instead of making it look freshly used.
+	 */
+	@Query("UPDATE conversations SET archivedAt = :at, pinned = 0 WHERE id = :id")
+	suspend fun archive(id: String, at: Long)
+
+	/** Move several conversations out of the home list in one statement. */
+	@Query("UPDATE conversations SET archivedAt = :at, pinned = 0 WHERE id IN (:ids)")
+	suspend fun archiveAll(ids: List<String>, at: Long): Int
+
+	/** Put a conversation back in the home list at its old position. */
+	@Query("UPDATE conversations SET archivedAt = NULL WHERE id = :id")
+	suspend fun unarchive(id: String)
 
 	/**
 	 * Record the last finished turn's unread state, or clear it.
@@ -502,6 +547,11 @@ interface MessageDao {
 	 * so searching for a literal percent sign does not turn into a wildcard.
 	 * Tool results are excluded: they are machinery, and searching them would
 	 * bury a conversation in matches the user never wrote or read as prose.
+	 *
+	 * [archived] is the list being searched rather than a filter the caller
+	 * applies afterwards. Filtering after the `LIMIT` would let active
+	 * conversation hits take the whole allowance and report no archived match
+	 * even when one exists.
 	 */
 	@Query(
 		"""
@@ -511,11 +561,12 @@ interface MessageDao {
 		FROM messages m JOIN conversations c ON c.id = m.conversationId
 		WHERE m.role IN ('user', 'assistant')
 		  AND m.content LIKE '%' || :query || '%' ESCAPE '\'
+		  AND (CASE WHEN :archived THEN c.archivedAt IS NOT NULL ELSE c.archivedAt IS NULL END)
 		ORDER BY m.createdAt DESC, m.id ASC
 		LIMIT :limit
 		""",
 	)
-	suspend fun search(query: String, limit: Int): List<MessageSearchRow>
+	suspend fun search(query: String, limit: Int, archived: Boolean): List<MessageSearchRow>
 
 
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -824,13 +875,14 @@ interface SavedPromptDao {
 	// assistant-level rehearsal model list, again for the per-message
 	// role-play status snapshot, again for the workshop's readable
 	// conversation list, and again for the home list's unseen-reply marker,
-	// and again for a conversation's timed run.
+	// and again for a conversation's timed run, and again for the home list's
+	// archived-conversation column.
 	// Room refuses to open a database whose schema
 	// hash does not match rather than guessing, which is how each was caught:
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 36,
+	version = 37,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -1651,6 +1703,24 @@ abstract class InhumanDatabase : RoomDatabase() {
 		}
 
 		/**
+		 * 36 -> 37: the home list's archived-conversation marker.
+		 *
+		 * Additive and nullable, so every existing conversation stays in the
+		 * list: "not archived" is the only safe reading for a row written before
+		 * archiving existed. No index: the home list already reads every
+		 * conversation row and splits it in memory, and an index on a column
+		 * with two values would not change which rows a table scan of a few
+		 * thousand rows reads.
+		 */
+		val MIGRATION_36_37 = object : Migration(36, 37) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"ALTER TABLE conversations ADD COLUMN archivedAt INTEGER",
+				)
+			}
+		}
+
+		/**
 		 * Every migration, in order.
 		 *
 		 * A builder must not copy this list. `:core:data` uses
@@ -1694,6 +1764,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_33_34,
 			MIGRATION_34_35,
 			MIGRATION_35_36,
+			MIGRATION_36_37,
 		)
 
 		/**

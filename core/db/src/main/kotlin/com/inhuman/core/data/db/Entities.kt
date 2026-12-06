@@ -599,6 +599,27 @@ data class ConversationEntity(
 	 */
 	@ColumnInfo(defaultValue = SessionMode.CLASSIC)
 	val sessionMode: String = SessionMode.CLASSIC,
+
+	/**
+	 * When the user archived this conversation, or null while it is in the home
+	 * list.
+	 *
+	 * Archive is a **list state**, not a delete and not a capability: the row,
+	 * its messages, its workspace (temporary or permanent), its rewind points
+	 * and its settings all stay exactly where they were. The home list asks for
+	 * `archivedAt IS NULL`; the archived view asks for the opposite, and
+	 * restoring writes null. Nothing else in the app reads this column -- a
+	 * scene still freezes its persona, an assistant still counts the
+	 * conversation, a timed run still runs, and a backup still carries it.
+	 *
+	 * No `pinned` value is kept while archived (see [ConversationDao.archive]):
+	 * pinned is an ordering rule for the home list, and a restored conversation
+	 * that jumped back to the top of the pinned group would be a surprise the
+	 * user did not ask for. `updatedAt` is untouched too, so a restore returns
+	 * the row to its old place in the transcript order instead of making it
+	 * look like it was just used.
+	 */
+	val archivedAt: Long? = null,
 ) {
 	/** The selection, or null for every tool. */
 	val tools: List<String>? get() = ToolsColumn.decode(toolsJson)

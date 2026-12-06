@@ -3062,3 +3062,50 @@ same `ChatViewModel` through `ChatWiring.chatViewModel` with
   `ScheduledTasks.bootstrap` must leave a queued or running occurrence alone
   (`hasPending` and `ScheduledRuns.isActive`), or an app launch cancels the
   run that is starting.
+
+### A53. Archive is a list state; it is not a delete, a trash can, or a capability
+
+`conversations.archivedAt` (schema v37) exists because the only way out of the
+home list used to be deletion, and deletion is the one action that cannot be
+undone. The column is the whole mechanism; the invariants are what keep it from
+becoming a second deletion route:
+
+- **One list filter, two callers.** `ConversationDao.observeAll` returns every
+  row; `ConversationsViewModel` splits the flow through
+  `splitConversations` (`ui/ConversationArchive.kt`) into the home list and the
+  archive. Do not add `archivedAt IS NULL` to `observeAll` or to
+  `db.conversations().all()`: the workspace hubs' conversation counts, the
+  orphan sweep (`sweepOrphanedWorkspaces`) and the bulk workspace delete need
+  the archived rows, and a count that omits them understates what a bulk delete
+  removes. `allActive()` is the deliberately separate query for launch and the
+  share picker.
+- **Archive never touches files, messages or snapshots.** It is one `UPDATE`
+  of `archivedAt` (and `pinned = 0`); `unarchive` writes `NULL`. If you find
+  yourself deleting a workspace, a rollback directory or an approval audit row
+  here, you have re-implemented delete under a safer-sounding name. The archive
+  window's Delete uses the ordinary `ConversationRepository.delete`, with its
+  confirmation and file count.
+- **`pinned` is cleared, `updatedAt` is not.** A pin orders the home list only,
+  and a restore must return the row to its old position; touching `updatedAt`
+  would also move it above genuinely newer conversations. Both rules live in
+  `ConversationDao.archive`.
+- **Search filters before `LIMIT`, and each list searches itself.** The home
+  field passes `archived = false`, the archive window `true`; both the title
+  query and the message query carry the CASE condition. Dropping the SQL filter
+  and filtering results afterwards would let home hits exhaust the limit and
+  make the archive report no match.
+- **`deleteIfUntouched` refuses an archived conversation.** The auto-delete
+  when leaving a conversation with no messages was written for an abandoned
+  draft; an archived empty row is a decision, not an abandoned draft, and
+  deleting it would silently reverse that decision.
+- **Archive changes no capability.** No tool, approval, SSH/download/local-fetch
+  consent, trial budget, scene snapshot or schedule is read or written.
+  A timed run on an archived conversation still runs and still notifies;
+  opening that notification is the ordinary chat, and the conversation stays
+  archived until the user restores it. Opening a row from the archive window
+  does not auto-restore it either.
+- **Backups keep the column; a single-conversation bundle does not.** The
+  encrypted backup copies the database, so archived rows come back archived.
+  `ConversationBundle` is a transcript document, not list state, so importing
+  one creates an active conversation -- that is intentional, and the bundle
+  format does not change.

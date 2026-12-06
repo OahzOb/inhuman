@@ -20,10 +20,10 @@ The app installs `InhumanDatabase.MIGRATIONS` and
 `Context` builder. The callback seeds the DeepSeek provider and the default
 assistant on create, so an install does not start from an empty schema.
 
-## The schema, version 36
+## The schema, version 37
 
 `InhumanDatabase` (`core/db/src/main/kotlin/com/inhuman/core/data/db/InhumanDatabase.kt`):
-`version = 36`, `exportSchema = true`, database file `inhuman.db`. Schemas are
+`version = 37`, `exportSchema = true`, database file `inhuman.db`. Schemas are
 exported to `core/db/schemas/` by KSP — configured in `core/db/build.gradle`
 with the reason stated: without it the schemas exist only inside the build
 directory and are lost on clean, which makes a missed migration impossible to
@@ -52,6 +52,36 @@ assistant, provider, model or tool list: those stay on the conversation, which
 is what keeps a timed run from holding a capability the conversation does not.
 `nextRunAt` is a cache for the list and the menu; WorkManager's queue is the
 trigger and is re-armed from `minuteOfDay`/`daysMask` on every launch and run.
+
+### `conversations.archivedAt` — added in 36→37
+
+Nullable. `NULL` means "in the home list"; a timestamp means the user archived
+it, and that timestamp orders the archived list (newest archive first, then the
+conversation's last activity, then the id as the final tie-break -- the bulk
+action archives several rows with one timestamp). Archive is a **list state**,
+not a delete and not a capability:
+
+- The row, its messages, its workspace (temporary or permanent), its rewind
+  snapshots and every setting are untouched. `unarchive` writes `NULL` and the
+  conversation is the same conversation it was.
+- Archiving clears `pinned`, because a pin only orders the home list, and does
+  **not** touch `updatedAt`, so a restore returns the row to its old position
+  instead of making it look freshly used.
+- Only the home list filters. The workspace hubs' counts, the orphan sweep, the
+  bulk workspace delete and the backup read every row: a workspace's
+  conversation count must equal what its bulk delete removes.
+- Each list searches in SQL before its `LIMIT` (`archived = false` for the home
+  field, `true` for the archive window), so one list cannot consume the other
+  list's result allowance and report no match.
+- `deleteIfUntouched` refuses an archived conversation. Leaving an empty
+  archived row must not silently undo the user's decision.
+- Nothing else reads the column: a scene keeps its frozen persona, a timed run
+  still runs, grants and consents are unchanged, and a full backup carries it.
+
+The home screen splits the one `observeAll` flow into the active and archived
+lists (`ui/ConversationArchive.kt`, covered by `ConversationArchiveTest`)
+instead of issuing a second query: two queries could disagree for a frame while
+the archive write lands, and a row belongs to exactly one list.
 
 ### `messages.reasoningSignature` — added in 16→17
 
@@ -657,6 +687,8 @@ order below.
 | 32→33 | `messages` gains nullable `rpStateJson TEXT`: the per-row role-play status snapshot (see its section above). Display/context data only; no request reads it, and null means "no state recorded", not "empty state". |
 | 33→34 | `workspaces` gains `readableConversationsJson TEXT NOT NULL DEFAULT ''`: the built-in workshop's readable-conversation list (ids plus each conversation's shared turn window). Empty means nothing is shared and the `read_conversation` helper is absent from the next request; only the workshop share sheet writes it. Information, not a capability (see its section above). |
 | 34→35 | `conversations` gains `unreadState TEXT NOT NULL DEFAULT ''`: the last finished turn the home list should mark (`ready` / `failed`), cleared when the conversation is opened. Empty is the upgrade default, so no existing conversation arrives with a badge it did not earn. Display state only; no request or capability reads it (see its section above). |
+| 35→36 | `scheduled_tasks` is created: one timed run per conversation (prompt, local wall clock, day mask, next/last run and status). The foreign key cascades, so deleting the conversation deletes its schedule. |
+| 36→37 | `conversations` gains nullable `archivedAt INTEGER`: null is "in the home list", a timestamp is an archived conversation. Additive and nullable, so every existing conversation stays in the list; archiving is reversible and changes no file, message, snapshot or grant (see its section above). |
 
 The 7→8 comment records a product change that is *not* in the migration:
 deletion no longer asks for approval, and that lives in `DeleteFileTool`, not
@@ -680,7 +712,9 @@ asserts the newest columns; `ContinuousSessionMigrationTest` runs
 reads `classic`, an old summary reads `manual` with null coverage, and
 `maintenance_runs` exists and cascades); `UnreadStateMigrationTest` runs
 `MIGRATION_34_35` against a minimal `conversations` table and asserts the
-default is "nothing unseen"; `WorkshopKindMigrationTest` runs
+default is "nothing unseen"; `ArchiveMigrationTest` runs `MIGRATION_36_37`
+against a minimal `conversations` table and asserts the new column starts null
+while pin and timestamp are untouched; `WorkshopKindMigrationTest` runs
 `MIGRATION_27_28` and `MIGRATION_28_29` directly against a minimal `workspaces`
 table (the empty default, a lone role-play or configuration row, and both rows
 keeping the role-play one as the workshop); `CurrentSchemaTest` opens the current

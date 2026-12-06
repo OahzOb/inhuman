@@ -2332,7 +2332,7 @@ class ChatViewModel(
 		val currentId = conversationId
 		viewModelScope.launch {
 			val candidates = runCatching {
-				repository.all()
+				repository.allActive()
 					.filter { it.id != currentId }
 					.map { entity ->
 						ShareCandidateUi(

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -180,6 +181,11 @@ fun ConversationsScreen(
 	var renameTitle by remember { mutableStateOf("") }
 	var showCreateSheet by remember { mutableStateOf(false) }
 	var showBulkDelete by remember { mutableStateOf(false) }
+	// The archive is a window over the home list, not a fourth destination:
+	// opening a row is the same chat, and closing returns to the list the user
+	// was looking at. Its search lives in the view model so it survives the
+	// window's recompositions but is cleared on close.
+	var showArchive by rememberSaveable { mutableStateOf(false) }
 	// A bundle import creates a conversation the user did not configure; when
 	// that fails, the reason is the only thing they can act on, so it is shown
 	// rather than dropped. Success is a navigation, not a message.
@@ -233,9 +239,13 @@ fun ConversationsScreen(
 	 * by id against the live rows, which is the only question that matters:
 	 * "is the thing this dialog is about still here".
 	 */
-	LaunchedEffect(state.conversations) {
+	LaunchedEffect(state.conversations, state.archivedConversations) {
 		val id = pendingDelete?.id ?: return@LaunchedEffect
-		if (state.conversations.none { it.id == id }) pendingDelete = null
+		if (state.conversations.none { it.id == id } &&
+			state.archivedConversations.none { it.id == id }
+		) {
+			pendingDelete = null
+		}
 	}
 
 	val frame = currentWindowFrame()
@@ -315,7 +325,8 @@ fun ConversationsScreen(
 
 				twoPane -> Row(modifier = Modifier.fillMaxSize()) {
 					HomeRail(
-						conversationCount = state.conversations.size,
+						conversationCount = state.conversations.size +
+							state.archivedConversations.size,
 						sshToolEnabled = sshToolEnabled,
 						bilibiliEnabled = bilibiliEnabled,
 						downloadEnabled = downloadEnabled,
@@ -334,6 +345,7 @@ fun ConversationsScreen(
 							agentNames = state.agentNames,
 							speechReady = state.speechReadyConversations,
 							activeTurns = state.activeTurns,
+							archivedCount = state.archivedConversations.size,
 							searchQuery = state.searchQuery,
 							searchResults = state.searchResults,
 							searching = state.searching,
@@ -346,12 +358,15 @@ fun ConversationsScreen(
 							onToggleSelectAll = viewModel::toggleSelectAll,
 							onCancelSelection = viewModel::cancelSelection,
 							onDeleteSelected = { showBulkDelete = true },
+							onArchiveSelected = viewModel::archiveSelected,
+							onOpenArchive = { showArchive = true },
 							onClearError = viewModel::clearError,
 							onSearchChange = viewModel::onSearchQueryChange,
 							onClearSearch = viewModel::clearSearch,
 							onOpenSearchHit = onOpenSearchHit,
 							onOpen = onOpenConversation,
 							onTogglePin = viewModel::setPinned,
+							onArchive = viewModel::archive,
 							onRequestDelete = { pendingDelete = it },
 							onRename = { pendingRename = it; renameTitle = it.title },
 							onCreate = { showCreateSheet = true },
@@ -380,6 +395,7 @@ fun ConversationsScreen(
 					agentNames = state.agentNames,
 					speechReady = state.speechReadyConversations,
 					activeTurns = state.activeTurns,
+					archivedCount = state.archivedConversations.size,
 					searchQuery = state.searchQuery,
 					searchResults = state.searchResults,
 					searching = state.searching,
@@ -392,12 +408,15 @@ fun ConversationsScreen(
 					onToggleSelectAll = viewModel::toggleSelectAll,
 					onCancelSelection = viewModel::cancelSelection,
 					onDeleteSelected = { showBulkDelete = true },
+					onArchiveSelected = viewModel::archiveSelected,
+					onOpenArchive = { showArchive = true },
 					onClearError = viewModel::clearError,
 					onSearchChange = viewModel::onSearchQueryChange,
 					onClearSearch = viewModel::clearSearch,
 					onOpenSearchHit = onOpenSearchHit,
 					onOpen = onOpenConversation,
 					onTogglePin = viewModel::setPinned,
+					onArchive = viewModel::archive,
 					onRequestDelete = { pendingDelete = it },
 					onRename = { pendingRename = it; renameTitle = it.title },
 					onCreate = { showCreateSheet = true },
@@ -422,6 +441,42 @@ fun ConversationsScreen(
 				)
 			}
 		}
+	}
+
+	// The archive, over the list. Rendered before the confirmation dialogs so
+	// "Delete permanently?" from an archived row appears above it, not behind
+	// it: a Compose dialog opens in composition order.
+	if (showArchive) {
+		ArchivedConversationsDialog(
+			conversations = state.archivedConversations,
+			workspaceNames = state.workspaceNames,
+			agentNames = state.agentNames,
+			query = state.archiveSearchQuery,
+			results = state.archiveSearchResults,
+			searching = state.archiveSearching,
+			error = state.error,
+			onQueryChange = viewModel::onArchiveSearchQueryChange,
+			onClearQuery = viewModel::clearArchiveSearch,
+			onClearError = viewModel::clearError,
+			onOpen = { conversation ->
+				showArchive = false
+				// Opening a row ends the visit; leaving the typed query behind
+				// would greet the next open with a stale result list.
+				viewModel.clearArchiveSearch()
+				onOpenConversation(conversation.id)
+			},
+			onOpenHit = { hit ->
+				showArchive = false
+				viewModel.clearArchiveSearch()
+				onOpenSearchHit(hit)
+			},
+			onRestore = viewModel::unarchive,
+			onRequestDelete = { pendingDelete = it },
+			onDismiss = {
+				showArchive = false
+				viewModel.clearArchiveSearch()
+			},
+		)
 	}
 
 	if (showCreateSheet) {
@@ -1284,6 +1339,8 @@ private fun ConversationPanel(
 	workspaceNames: Map<String, String>,
 	speechReady: Set<String>,
 	activeTurns: Map<String, TurnStatus>,
+	/** How many conversations are in the archive; zero hides the entry. */
+	archivedCount: Int,
 	searchQuery: String,
 	searchResults: List<ConversationSearchHit>,
 	searching: Boolean,
@@ -1296,6 +1353,8 @@ private fun ConversationPanel(
 	onToggleSelectAll: () -> Unit,
 	onCancelSelection: () -> Unit,
 	onDeleteSelected: () -> Unit,
+	onArchiveSelected: () -> Unit,
+	onOpenArchive: () -> Unit,
 	onClearError: () -> Unit,
 	onSearchChange: (String) -> Unit,
 	onClearSearch: () -> Unit,
@@ -1303,6 +1362,7 @@ private fun ConversationPanel(
 	agentNames: Map<String, String>,
 	onOpen: (String) -> Unit,
 	onTogglePin: (ConversationEntity, Boolean) -> Unit,
+	onArchive: (ConversationEntity) -> Unit,
 	onRequestDelete: (ConversationEntity) -> Unit,
 	onRename: (ConversationEntity) -> Unit,
 	onCreate: () -> Unit,
@@ -1455,6 +1515,7 @@ private fun ConversationPanel(
 					onToggleSelection = onToggleSelection,
 					onBeginSelection = onBeginSelection,
 					onTogglePin = onTogglePin,
+					onArchive = onArchive,
 					onRequestDelete = onRequestDelete,
 					onRename = onRename,
 					modifier = Modifier.weight(1f),
@@ -1473,6 +1534,12 @@ private fun ConversationPanel(
 					)
 					TextButton(onClick = onCancelSelection, enabled = !deletingSelection) {
 						Text(stringResource(R.string.common_cancel))
+					}
+					TextButton(
+						onClick = onArchiveSelected,
+						enabled = selectedIds.isNotEmpty() && !deletingSelection,
+					) {
+						Text(stringResource(R.string.home_archive))
 					}
 					TextButton(
 						onClick = onDeleteSelected,
@@ -1541,6 +1608,7 @@ private fun ConversationPanel(
 						onOpenAssistants = onOpenAssistants,
 						scenesOnly = scenesOnly,
 						onNewScene = onNewScene,
+						archivedCount = archivedCount,
 					)
 
 					else -> ConversationList(
@@ -1555,9 +1623,24 @@ private fun ConversationPanel(
 						onToggleSelection = onToggleSelection,
 						onBeginSelection = onBeginSelection,
 						onTogglePin = onTogglePin,
+						onArchive = onArchive,
 						onRequestDelete = onRequestDelete,
 						onRename = onRename,
 						modifier = Modifier.weight(1f),
+					)
+				}
+				// The archive's door appears only once something is in it: an
+				// entry that leads to an empty list on every home screen would
+				// be furniture, while after the first archive it is the answer
+				// to "where did that conversation go?". Hidden during search:
+				// the archive has its own search, and a footer under a full
+				// result list would be both invisible and misleading.
+				if (!selecting && searchQuery.isBlank() && archivedCount > 0) {
+					Spacer(Modifier.height(8.dp))
+					Hairline()
+					ArchivedEntryRow(
+						count = archivedCount,
+						onClick = onOpenArchive,
 					)
 				}
 			}
@@ -1573,8 +1656,58 @@ private fun ConversationPanel(
  * least one of them, including a pre-snapshot scene and a scene created from a
  * card with no scene text yet. Reading only the title would be guesswork.
  */
-private fun ConversationEntity.isRoleplayScene(): Boolean =
+internal fun ConversationEntity.isRoleplayScene(): Boolean =
 	sceneJson.isNotBlank() || rpSnapshotJson.isNotBlank()
+
+/**
+ * The archive's door, under the home list.
+ *
+ * It appears only when the archive is non-empty: before the first archive there
+ * is nothing to show, and a permanent row leading to an empty list would be
+ * furniture. After it, the row is the answer to "where did that conversation
+ * go?" -- the row menu's Archive item is the only way in, so without this door
+ * the archived list would be unreachable on a device where the item had been
+ * used once and forgotten.
+ */
+@Composable
+private fun ArchivedEntryRow(count: Int, onClick: () -> Unit) {
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.clickable(role = Role.Button, onClick = onClick)
+			.padding(vertical = 12.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Icon(
+			imageVector = Icons.Outlined.Archive,
+			contentDescription = null,
+			modifier = Modifier.size(18.dp),
+			tint = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Spacer(Modifier.width(12.dp))
+		Text(
+			text = stringResource(R.string.home_archived),
+			style = MaterialTheme.typography.bodyMedium,
+			color = MaterialTheme.colorScheme.onSurface,
+			modifier = Modifier.weight(1f),
+		)
+		Text(
+			text = pluralStringResource(
+				R.plurals.home_archived_count,
+				count,
+				count,
+			),
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Icon(
+			imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+			contentDescription = null,
+			modifier = Modifier.size(18.dp),
+			tint = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+}
 
 /**
  * The persistent scene entry.
@@ -1742,7 +1875,7 @@ private fun WorkshopEntryRow(
 }
 
 @Composable
-private fun SearchResults(
+internal fun SearchResults(
 	query: String,
 	results: List<ConversationSearchHit>,
 	searching: Boolean,
@@ -1837,6 +1970,7 @@ private fun ConversationList(
 	onToggleSelection: (String) -> Unit,
 	onBeginSelection: (String?) -> Unit,
 	onTogglePin: (ConversationEntity, Boolean) -> Unit,
+	onArchive: (ConversationEntity) -> Unit,
 	onRequestDelete: (ConversationEntity) -> Unit,
 	onRename: (ConversationEntity) -> Unit,
 	modifier: Modifier = Modifier,
@@ -1898,6 +2032,7 @@ private fun ConversationList(
 					onToggleSelection = { onToggleSelection(conversation.id) },
 					onLongPress = { actionTarget = conversation },
 					onTogglePin = { onTogglePin(conversation, !conversation.pinned) },
+					onArchive = { onArchive(conversation) },
 					onRename = { onRename(conversation) },
 					onDelete = { onRequestDelete(conversation) },
 				)
@@ -1939,6 +2074,13 @@ private fun ConversationList(
 					onClick = {
 						actionTarget = null
 						onTogglePin(target, !target.pinned)
+					},
+				)
+				SheetAction(
+					label = stringResource(R.string.home_archive),
+					onClick = {
+						actionTarget = null
+						onArchive(target)
 					},
 				)
 				SheetAction(
@@ -2037,6 +2179,7 @@ private fun ConversationRow(
 	onToggleSelection: () -> Unit,
 	onLongPress: () -> Unit,
 	onTogglePin: () -> Unit,
+	onArchive: () -> Unit,
 	onRename: () -> Unit,
 	onDelete: () -> Unit,
 ) {
@@ -2208,6 +2351,16 @@ private fun ConversationRow(
 						},
 					)
 					DropdownMenuItem(
+						text = { Text(stringResource(R.string.home_archive)) },
+						leadingIcon = {
+							Icon(Icons.Outlined.Archive, contentDescription = null)
+						},
+						onClick = {
+							menu = false
+							onArchive()
+						},
+					)
+					DropdownMenuItem(
 						text = { Text(stringResource(R.string.chat_rename)) },
 						leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
 						onClick = {
@@ -2345,6 +2498,7 @@ private fun EmptyState(
 	onOpenAssistants: () -> Unit,
 	scenesOnly: Boolean = false,
 	onNewScene: () -> Unit = {},
+	archivedCount: Int = 0,
 ) {
 	Column(
 		modifier = Modifier.fillMaxWidth(),
@@ -2372,6 +2526,35 @@ private fun EmptyState(
 				Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
 				Spacer(Modifier.width(7.dp))
 				Text(stringResource(R.string.scene_new), style = MaterialTheme.typography.labelLarge)
+			}
+			return@Column
+		}
+		if (archivedCount > 0) {
+			// "No sessions yet" would contradict the archive row below: the
+			// sessions exist, they are simply put away. The create action stays,
+			// because an empty home is still the place to start something new.
+			Eyebrow(stringResource(R.string.home_archived))
+			Text(
+				text = stringResource(R.string.home_empty_archived_title),
+				style = MaterialTheme.typography.headlineMedium,
+				color = MaterialTheme.colorScheme.onBackground,
+			)
+			Text(
+				text = stringResource(R.string.home_empty_archived_body),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			if (showStartButton) {
+				Button(
+					onClick = onCreate,
+					modifier = Modifier.padding(top = 6.dp),
+					shape = MaterialTheme.shapes.small,
+					contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
+				) {
+					Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+					Spacer(Modifier.width(7.dp))
+					Text(stringResource(R.string.common_create), style = MaterialTheme.typography.labelLarge)
+				}
 			}
 			return@Column
 		}

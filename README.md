@@ -68,10 +68,10 @@ Stop/Stop all and an approval **Review** action, a readable wire inspector for
 the exact system message, tool schemas, messages and raw tool calls (including
 final replies and reasoning), with long text collapsed, an in-app text editor,
 Open with… support so another app can edit and save a workspace file, and
-multi-select deletion for conversations (with select all) and permanent
+multi-select deletion or archiving for conversations (with select all) and permanent
 workspaces, **long-press message actions** (copy, select text, source, speak,
 rewind, answer again, edit the latest question), a **time-grouped home list**
-with a row action sheet and a bottom bulk bar, **Settings deep links and
+with an archive, a row action sheet and a bottom bulk bar, **Settings deep links and
 search hits that jump to their block**, and a **continuous-session memory line**
 above the composer. The app
 starts in Chinese; Settings → **11 / Language** switches to English, as does

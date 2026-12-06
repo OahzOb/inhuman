@@ -159,6 +159,8 @@
 		<item quantity="other">%d 小时前</item>
 	</plurals>
 	<string name="home_empty_eyebrow">还没有对话</string>
+	<string name="home_empty_archived_title">桌面已经清空。</string>
+	<string name="home_empty_archived_body">归档的对话、文件和记录都还在。点下面的“已归档”找到它们，或者开始新的对话。</string>
 	<string name="home_empty_title">从一张\n干净的书桌开始。</string>
 	<string name="home_empty_body">每个对话都有自己的文件夹，助手只能在这里读写，无法访问别处——这是代码强制的，不是提示词里的请求。</string>
 	<string name="home_create_back">返回</string>
@@ -194,6 +196,19 @@
 	<string name="home_delete_permanent_note">对话无法恢复；工作区文件会保留。</string>
 	<string name="home_delete_note">此操作无法撤销。</string>
 	<string name="home_delete_failed">删除这个对话失败，没有删掉任何东西。</string>
+	<string name="home_archive">归档</string>
+	<string name="home_archived">已归档</string>
+	<string name="home_restore">恢复</string>
+	<plurals name="home_archived_count">
+		<item quantity="other">%d 个对话</item>
+	</plurals>
+	<string name="home_archived_on">归档于 %1$s</string>
+	<string name="home_archive_search_placeholder">搜索已归档对话</string>
+	<string name="home_archive_empty_title">还没有归档的对话。</string>
+	<string name="home_archive_empty_body">在对话行的菜单里选择“归档”。记录、文件和设置都会保留；点“恢复”就回到列表。</string>
+	<string name="home_archive_failed">归档这个对话失败，它仍在列表里。</string>
+	<string name="home_restore_failed">恢复这个对话失败，它仍在归档里。</string>
+	<string name="home_archive_partial">已归档 %1$d/%2$d 个对话。</string>
 
 
 	<!-- 设置：分区、服务商列表、网络密钥、运行时、上限、备份。 -->

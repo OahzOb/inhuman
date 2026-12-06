@@ -114,10 +114,27 @@ class ConversationRepository(
 
 	private val store = ConversationStore(db)
 
+	/**
+	 * Every conversation, archived ones included.
+	 *
+	 * The home list splits this flow into the active and archived rows; the
+	 * workspace hubs use it for their conversation counts, which must include a
+	 * conversation the user archived -- its workspace still exists and a bulk
+	 * delete still removes it.
+	 */
 	fun observeAll(): Flow<List<ConversationEntity>> = db.conversations().observeAll()
 
 	/** A one-shot list, for a host that has no flow collection at start-up. */
 	suspend fun all(): List<ConversationEntity> = db.conversations().all()
+
+	/**
+	 * The conversations the home list shows, for launch and share destinations.
+	 *
+	 * Archived conversations are deliberately absent: a plain launch must not
+	 * reopen one, and sharing a file into one would hide the result. The
+	 * archived view opens them by id, which does not go through this query.
+	 */
+	suspend fun allActive(): List<ConversationEntity> = db.conversations().allActive()
 
 	/**
 	 * The timed-run rows.
@@ -156,14 +173,23 @@ class ConversationRepository(
 	 * dataset of at most a few thousand messages, and an FTS table would add a
 	 * schema version and a second copy of every message without changing the
 	 * result a person sees. The query escapes `%`/`_` so punctuation is literal.
+	 *
+	 * [archived] selects the list being searched: the home search looks at
+	 * active conversations, the archived view at archived ones. The filter is
+	 * in SQL, before each query's `LIMIT`, so one list cannot consume the whole
+	 * result allowance and make the other look empty.
 	 */
-	suspend fun search(rawQuery: String, limit: Int = 60): List<ConversationSearchHit> =
+	suspend fun search(
+		rawQuery: String,
+		limit: Int = 60,
+		archived: Boolean = false,
+	): List<ConversationSearchHit> =
 		withContext(Dispatchers.IO) {
 			val query = rawQuery.trim()
 			if (query.isEmpty()) return@withContext emptyList()
 			val pattern = likePattern(query)
-			val messageHits = db.messages().search(pattern, limit)
-			val titleHits = db.conversations().searchTitles(pattern, limit)
+			val messageHits = db.messages().search(pattern, limit, archived)
+			val titleHits = db.conversations().searchTitles(pattern, limit, archived)
 			// Search can match a message on an inactive branch. Opening that
 			// conversation would show a different transcript and the jump would
 			// silently fail, so keep only rows on the branch the app displays.
@@ -517,6 +543,37 @@ class ConversationRepository(
 	}
 
 	suspend fun setPinned(id: String, pinned: Boolean) = db.conversations().setPinned(id, pinned)
+
+	/**
+	 * Move a conversation out of the home list.
+	 *
+	 * The inverse of [delete], and deliberately not a step towards it: no row,
+	 * message, file or snapshot is touched. Pinning is cleared and `updatedAt`
+	 * is left alone, so [unarchive] returns the row to its old place rather
+	 * than to the top of the list. There is no filesystem work and therefore no
+	 * ordering to get wrong.
+	 */
+	suspend fun archive(id: String) {
+		db.conversations().archive(id, System.currentTimeMillis())
+	}
+
+	/** Put an archived conversation back in the home list, at its old position. */
+	suspend fun unarchive(id: String) {
+		db.conversations().unarchive(id)
+	}
+
+	/**
+	 * Archive several conversations in one statement.
+	 *
+	 * @return how many rows were archived. A row deleted between the selection
+	 *   and the update is simply absent, which is why the caller compares the
+	 *   count with the list it saw.
+	 */
+	suspend fun archiveConversations(conversations: List<ConversationEntity>): Int {
+		val ids = conversations.map { it.id }.distinct()
+		if (ids.isEmpty()) return 0
+		return db.conversations().archiveAll(ids, System.currentTimeMillis())
+	}
 
 	/**
 	 * Mark the last finished turn as unseen, for the home list's badge.
@@ -954,6 +1011,10 @@ class ConversationRepository(
 	 * - **a role-play scene is kept.** A scene is content the user created (card,
 	 *   title, frozen persona) and may legitimately have no greeting row, so it
 	 *   is not a blank conversation.
+	 * - **an archived conversation is kept.** Archiving is an explicit
+	 *   decision to put the conversation away, not to abandon it; an empty
+	 *   archived row may be one the user is about to fill after restoring it.
+	 *   Deleting it silently when they leave would undo that decision.
 	 * - **a temporary workspace holding files is kept.** Files can be imported
 	 *   through the Files screen without a message ever being sent, and deleting
 	 *   them would be the one irreversible outcome this delete must not produce.
@@ -976,6 +1037,7 @@ class ConversationRepository(
 			if (db.scheduledTasks().byConversation(conversationId) != null) {
 				return@withContext false
 			}
+			if (conversation.archivedAt != null) return@withContext false
 			if (conversation.sceneJson.isNotBlank() ||
 				conversation.rpSnapshotJson.isNotBlank()
 			) {

@@ -734,6 +734,105 @@ class ConversationRepositoryTest {
 		assertEquals(source.workspaceId, db.conversations().byId(source.id)?.workspaceId)
 	}
 
+	@Test
+	fun `archiving keeps the row, its messages and its workspace`() = runBlocking {
+		val conversation = repository.create(title = "Old thread")
+		repository.appendMessage(
+			message("archive-user", conversation.id, null, "user", "hello", 1L),
+			null,
+		)
+		repository.setPinned(conversation.id, true)
+		val before = repository.conversationEntity(conversation.id)!!
+
+		repository.archive(conversation.id)
+
+		val archived = repository.conversationEntity(conversation.id)!!
+		assertNotNull(archived.archivedAt)
+		// A pin belongs to the home list; restoring must not resurrect it.
+		assertFalse(archived.pinned)
+		// Archive is not activity: the row keeps its old place in the order.
+		assertEquals(before.updatedAt, archived.updatedAt)
+		assertTrue(repository.allActive().none { it.id == conversation.id })
+		assertTrue(repository.all().any { it.id == conversation.id })
+		assertEquals(1, db.messages().countFor(conversation.id))
+		assertTrue(paths.workspaceDir(conversation.workspaceId).isDirectory)
+	}
+
+	@Test
+	fun `unarchiving returns the row to the active list at its old position`() = runBlocking {
+		val first = repository.create(title = "First")
+		val second = repository.create(title = "Second")
+		repository.appendMessage(
+			message("second-user", second.id, null, "user", "newer", 2L),
+			null,
+		)
+		val orderBefore = repository.allActive().map { it.id }
+		val timestampBefore = repository.conversationEntity(first.id)!!.updatedAt
+
+		repository.archive(first.id)
+		repository.unarchive(first.id)
+
+		val restored = repository.conversationEntity(first.id)!!
+		assertNull(restored.archivedAt)
+		assertEquals(timestampBefore, restored.updatedAt)
+		assertEquals(orderBefore, repository.allActive().map { it.id })
+	}
+
+	@Test
+	fun `bulk archive moves exactly the named conversations`() = runBlocking {
+		val a = repository.create(title = "A")
+		val b = repository.create(title = "B")
+		val kept = repository.create(title = "Kept")
+
+		val count = repository.archiveConversations(listOf(a, b))
+
+		assertEquals(2, count)
+		assertEquals(
+			listOf(kept.id),
+			repository.allActive().map { it.id },
+		)
+		assertEquals(2, repository.all().count { it.archivedAt != null })
+	}
+
+	@Test
+	fun `search reads only the list it is asked for`() = runBlocking {
+		val active = repository.create(title = "Needle active")
+		val archived = repository.create(title = "Needle archived")
+		repository.appendMessage(
+			message("active-msg", active.id, null, "user", "a visible phrase", 1L),
+			null,
+		)
+		repository.appendMessage(
+			message("archived-msg", archived.id, null, "user", "a hidden phrase", 2L),
+			null,
+		)
+		repository.archive(archived.id)
+
+		val home = repository.search("Needle")
+		val archive = repository.search("Needle", archived = true)
+
+		assertEquals(listOf(active.id), home.map { it.conversationId }.distinct())
+		assertEquals(listOf(archived.id), archive.map { it.conversationId }.distinct())
+		// The message query filters before its LIMIT too, not after.
+		assertEquals(
+			listOf(active.id),
+			repository.search("phrase").map { it.conversationId }.distinct(),
+		)
+		assertEquals(
+			listOf(archived.id),
+			repository.search("phrase", archived = true).map { it.conversationId }.distinct(),
+		)
+	}
+
+	@Test
+	fun `an archived conversation is never deleted for being empty`() = runBlocking {
+		val conversation = repository.create(title = "Empty but kept")
+		repository.archive(conversation.id)
+
+		assertFalse(repository.deleteIfUntouched(conversation.id))
+		assertNotNull(repository.conversationEntity(conversation.id))
+	}
+
 	private fun message(
 		id: String,
 		conversationId: String,

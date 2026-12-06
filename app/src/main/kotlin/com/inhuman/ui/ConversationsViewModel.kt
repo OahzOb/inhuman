@@ -44,7 +44,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 data class ConversationsUiState(
+	/** The home list: conversations that are not archived. */
 	val conversations: List<ConversationEntity> = emptyList(),
+	/**
+	 * The archive, newest archived first.
+	 *
+	 * Split from the same flow as [conversations] rather than observed
+	 * separately: one row belongs to exactly one of the two lists, and two
+	 * queries could disagree for a frame while the archive write lands.
+	 */
+	val archivedConversations: List<ConversationEntity> = emptyList(),
 	/** Names by agent id, so a row can say which assistant it belongs to. */
 	val agentNames: Map<String, String> = emptyMap(),
 	/** Workspace display names and lifetime, for delete confirmations. */
@@ -80,6 +89,16 @@ data class ConversationsUiState(
 	val searchQuery: String = "",
 	val searchResults: List<ConversationSearchHit> = emptyList(),
 	val searching: Boolean = false,
+	/**
+	 * The archive's own search, kept separate from the home search.
+	 *
+	 * The two lists are searched independently (the repository filters by
+	 * archived state before its limit), so sharing one query would make a
+	 * search typed in one place reappear in the other.
+	 */
+	val archiveSearchQuery: String = "",
+	val archiveSearchResults: List<ConversationSearchHit> = emptyList(),
+	val archiveSearching: Boolean = false,
 	/**
 	 * Assistants to choose from, non-null only while the picker is open.
 	 *
@@ -200,6 +219,7 @@ class ConversationsViewModel(
 	 */
 	private var pendingWorkspaceId: String? = null
 	private var searchJob: Job? = null
+	private var archiveSearchJob: Job? = null
 	/**
 	 * The card-list presentation the user last chose.
 	 *
@@ -212,10 +232,12 @@ class ConversationsViewModel(
 	init {
 		viewModelScope.launch {
 			repository.observeAll().collect { list ->
-				val ids = list.mapTo(mutableSetOf()) { it.id }
+				val split = splitConversations(list)
+				val ids = split.active.mapTo(mutableSetOf()) { it.id }
 				_state.update { current ->
 					current.copy(
-						conversations = list,
+						conversations = split.active,
+						archivedConversations = split.archived,
 						loaded = true,
 						selectedIds = current.selectedIds.intersect(ids),
 						// Keep selection mode while nothing is checked yet. The
@@ -1077,6 +1099,46 @@ class ConversationsViewModel(
 	}
 
 	/**
+	 * Move a conversation into the archive.
+	 *
+	 * Not a delete and not a capability change: the row, its messages, its
+	 * workspace and its rewind points stay where they are, and the archive view
+	 * can open it or restore it. No confirmation is asked for the same reason
+	 * deleting files in the workspace does not ask by default -- the action is
+	 * reversible, and asking "are you sure?" when the answer is always yes
+	 * trains people to click through the questions that matter.
+	 *
+	 * The row leaves the list when the database emits, not before: a failed
+	 * write must not make a conversation look archived when it is not.
+	 */
+	fun archive(conversation: ConversationEntity) {
+		Diag.i("conv", "archive id=${Diag.shortId(conversation.id)}")
+		viewModelScope.launch {
+			runCatching { repository.archive(conversation.id) }
+				.onFailure { failure ->
+					Diag.w("conv", "archive failed id=${Diag.shortId(conversation.id)}", failure)
+					_state.update {
+						it.copy(error = context.getString(R.string.home_archive_failed))
+					}
+				}
+		}
+	}
+
+	/** Put an archived conversation back in the home list at its old position. */
+	fun unarchive(conversation: ConversationEntity) {
+		Diag.i("conv", "unarchive id=${Diag.shortId(conversation.id)}")
+		viewModelScope.launch {
+			runCatching { repository.unarchive(conversation.id) }
+				.onFailure { failure ->
+					Diag.w("conv", "unarchive failed id=${Diag.shortId(conversation.id)}", failure)
+					_state.update {
+						it.copy(error = context.getString(R.string.home_restore_failed))
+					}
+				}
+		}
+	}
+
+	/**
 	 * Rename a conversation from the home list.
 	 *
 	 * The chat menu has always had this; the list did not, so changing a title
@@ -1188,6 +1250,45 @@ class ConversationsViewModel(
 	}
 
 	/**
+	 * Archive every selected conversation.
+	 *
+	 * The targets are read from the active list at tap time, like the bulk
+	 * delete's, so the count the error names is exactly the rows the user saw
+	 * checked. Selection mode ends whether the write succeeds or not: a partial
+	 * archive reports what happened instead of leaving a selection that no
+	 * longer means what it meant.
+	 */
+	fun archiveSelected() {
+		val current = _state.value
+		if (current.selectedIds.isEmpty()) return
+		val targets = current.conversations.filter { it.id in current.selectedIds }
+		if (targets.isEmpty()) {
+			cancelSelection()
+			return
+		}
+		_state.update { it.copy(selecting = false, selectedIds = emptySet()) }
+		viewModelScope.launch {
+			val archived = runCatching { repository.archiveConversations(targets) }
+				.onFailure { failure ->
+					Diag.w("conv", "bulk archive failed requested=${targets.size}", failure)
+				}
+				.getOrDefault(0)
+			if (archived != targets.size) {
+				_state.update {
+					it.copy(
+						error = context.getString(
+							R.string.home_archive_partial,
+							archived,
+							targets.size,
+						),
+					)
+				}
+			}
+			Diag.i("conv", "bulk archive requested=${targets.size} archived=$archived")
+		}
+	}
+
+	/**
 	 * Debounced global search.
 	 *
 	 * The field is deliberately not backed by a database flow: each keystroke
@@ -1223,6 +1324,51 @@ class ConversationsViewModel(
 	fun clearSearch() {
 		searchJob?.cancel()
 		_state.update { it.copy(searchQuery = "", searchResults = emptyList(), searching = false) }
+	}
+
+	/**
+	 * Search the archive, with its own query and debounce.
+	 *
+	 * The same repository search as the home field, restricted to archived
+	 * rows in SQL. Keeping the typed text here rather than reusing
+	 * [searchQuery] is what stops a search started on the home screen from
+	 * appearing in the archive window (and the reverse).
+	 */
+	fun onArchiveSearchQueryChange(query: String) {
+		_state.update { it.copy(archiveSearchQuery = query) }
+		archiveSearchJob?.cancel()
+		if (query.isBlank()) {
+			_state.update {
+				it.copy(archiveSearchResults = emptyList(), archiveSearching = false)
+			}
+			return
+		}
+		archiveSearchJob = viewModelScope.launch {
+			delay(250)
+			_state.update { it.copy(archiveSearching = true) }
+			val results = runCatching { repository.search(query, archived = true) }
+				.onFailure { failure ->
+					Diag.w("search", "archive query failed chars=${query.length}", failure)
+				}
+				.getOrDefault(emptyList())
+			if (_state.value.archiveSearchQuery == query) {
+				_state.update {
+					it.copy(archiveSearchResults = results, archiveSearching = false)
+				}
+			}
+		}
+	}
+
+	/** Forget the archive's search when its window closes. */
+	fun clearArchiveSearch() {
+		archiveSearchJob?.cancel()
+		_state.update {
+			it.copy(
+				archiveSearchQuery = "",
+				archiveSearchResults = emptyList(),
+				archiveSearching = false,
+			)
+		}
 	}
 }
 

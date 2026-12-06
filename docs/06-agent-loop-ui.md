@@ -2131,7 +2131,8 @@ conversation — the files are not visible from that screen, and "delete this
 conversation?" reads like it removes a list entry. One shared `closeDialog`
 serves all three dismissal paths (Cancel, outside tap, Back) because the first
 version handled them inconsistently. The dialog self-dismisses if its
-conversation disappears.
+conversation disappears, including when the delete was started from the archive
+window: the check reads the active and archived lists together.
 
 Multi-select is list-level: the header shows the checked count and a **Select
 all / Deselect all** action. The set is derived from the conversation list at
@@ -2155,20 +2156,47 @@ presentation only, so search, selection and the Scenes filter still operate on
 the same flat list.
 
 **Long press is the row's own menu.** It opens a bottom sheet with Pin/Unpin,
-Rename, Delete and Select; a long press inside selection mode still toggles the
-check, and the header's **Select** button still enters selection with no row
-chosen. The sheet's Select enters selection with that row checked. The row's
-`⋮` menu remains as the discoverable fallback for anyone who does not think to
-long-press; both paths call the same callbacks.
+Archive, Rename, Delete and Select; a long press inside selection mode still
+toggles the check, and the header's **Select** button still enters selection
+with no row chosen. The sheet's Select enters selection with that row checked.
+The row's `⋮` menu remains as the discoverable fallback for anyone who does not
+think to long-press; both paths call the same callbacks.
+
+**Archive is the other way out of the list, and it is not a delete.** The row
+menu and the long-press sheet both offer **Archive**; it asks nothing, because
+it is reversible and asking would be friction where the answer is always yes.
+An archived conversation leaves the home list (and the Scenes filter) with its
+transcript, workspace, rollback snapshots and settings intact; the same gesture
+is not a capability change -- tool selections, approvals, SSH/download consent
+and a saved schedule are all untouched, and a timed run on an archived
+conversation still runs. When the archive is non-empty, a compact
+**Archived · N conversations** row sits under the list (hidden while searching
+or selecting); it opens a full-screen window with its own search, and every row
+can be opened, restored, or deleted through the same confirmation the home list
+uses. **Restore** writes one column and puts the row back at its old position
+(archiving clears the pin and leaves `updatedAt` alone). Opening an archived
+conversation does not silently restore it. Bulk selection offers **Archive**
+beside Delete and applies to exactly the checked rows.
+`ui/ArchiveScreen.kt`, `ui/ConversationArchive.kt`, schema v37
+(`docs/04-data-persistence.md`).
+
+**The home search does not look in the archive.** The two lists have separate
+queries and separate filters, and the filter is applied before each query's
+`LIMIT`; a search typed in the archive window cannot surface a home row, and
+the reverse. That is what keeps "archived" meaning "out of the way" without
+making old material unreachable: the archive's own field searches titles and
+message text there.
 
 The home list also has **Select**: row taps toggle checkboxes and Back cancels
 it. Delete asks once for the whole selection and says explicitly that temporary
 workspace files go while a permanent workspace and its files stay. The bulk
 action calls `ConversationRepository.deleteConversations`, which applies the
 same per-conversation cleanup rather than a shortcut that could skip rollback
-snapshots. The bulk bar (hint, Cancel, Delete) sits **under** the list in a fixed
-row; the list takes the remaining height with `weight(1f)`, so deleting from the
-bottom of a long list no longer means scrolling back to the top.
+snapshots. Archive on the same bar calls `archiveConversations`, a single
+`UPDATE` that moves no files. The bulk bar (hint, Cancel, Archive, Delete) sits
+**under** the list in a fixed row; the list takes the remaining height with
+`weight(1f)`, so deleting from the bottom of a long list no longer means
+scrolling back to the top.
 
 #### The row's reply state
 

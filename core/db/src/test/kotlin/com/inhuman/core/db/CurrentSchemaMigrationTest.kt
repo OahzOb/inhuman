@@ -80,6 +80,9 @@ class CurrentSchemaMigrationTest {
 			// v27 added the frozen role-play persona. An upgraded conversation is
 			// not a scene and has nothing pinned, so it reads as empty.
 			assertEquals("", canary?.rpSnapshotJson)
+			// v37 added the archive marker; every existing row starts in the
+			// home list, and a null is what says so.
+			assertEquals(null, canary?.archivedAt)
 		} finally {
 			db.close()
 		}
