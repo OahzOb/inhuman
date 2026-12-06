@@ -42,5 +42,10 @@ _research/android-sandbox/out/
 # leave lying around in a repository either.
 .tmp/
 
+# Local debug exports (conversation bundles, pulled files). Scratch data from a
+# debugging session, not source; the root folder only, so a future source
+# package named "debug" is not silently ignored.
+/debug/
+
 # The offline ASR runtime is a local binary; tools/fetch-sherpa-aar.ps1 fetches it.
 app/libs/*.aar
