@@ -909,6 +909,29 @@ them as something the user can fix. Settings' dialog also has a **test** (asks
 for the checkpoints) and a per-recipe **试渲染** that runs the real path once:
 validate, submit, wait, fetch, report size and seconds, saving nothing.
 
+**The user can use it without the agent, and edit what the agent made.** Three
+surfaces share one store and one pipeline:
+
+- **The chat menu's "ComfyUI 出图"** (`ComfyRenderDialog`) picks a recipe, takes a
+  prompt, an optional size and an optional seed, and writes the image into the
+  open conversation's workspace under `generated/comfy/` -- the same place the
+  tool writes, so the file is in Files, attachable, and inside the ordinary
+  quota. The row appears only while an address resolves. It calls
+  `ComfyRender.run`, the *same* function `comfy_image` calls: one pipeline, so
+  "works from the agent but not by hand" cannot happen.
+- **The settings dialog's per-recipe test** runs that pipeline once with a fixed
+  prompt and saves nothing: the cheap check that the graph and the server agree.
+- **The recipe editor** (`ComfyRecipeEditorDialog`) opens on a recipe's name and
+  shows the whole JSON. It offers no per-field form on purpose -- a recipe is a
+  ComfyUI graph plus bindings, and inventing inputs for it would stop the graph
+  matching what ComfyUI exports, which is what makes "export on the PC, edit on
+  the phone" work. Saving validates with the **import's** rules
+  (`ComfyRecipeSource.User`, so any node class the server has is allowed), keeps
+  the text when it is refused, and treats a changed `name` as a rename: the old
+  file is deleted by name, not by path, because a rename changes the file name.
+  The agent may write a recipe; the user may edit or delete any recipe,
+  including the agent's.
+
 
 The version notes below describe the original capability gate (the assistant's
 provider chose the backend); the per-tool backend above is the current rule.

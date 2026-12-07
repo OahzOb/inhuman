@@ -2633,8 +2633,106 @@ class SettingsViewModel(
 		}
 	}
 
-	fun testComfyRecipeNamed(name: String) {
+	// ---- the recipe editor -------------------------------------------------
+
+	/**
+	 * Open one recipe for editing.
+	 *
+	 * The text is the stored recipe, re-encoded: same graph, same bindings, one
+	 * JSON object the user can change in place. Validation on save is the same
+	 * one the import uses (`ComfyRecipeSource.User`, so any node class is
+	 * allowed) -- this is the user's own machine and their own trust decision.
+	 */
+	fun editComfyRecipe(name: String) {
 		val recipe = comfyStore.find(name) ?: return
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(
+				editing = ComfyRecipeEdit(
+					originalName = recipe.name,
+					json = ComfyRecipeCodec.encode(recipe),
+				),
+			),
+		)
+	}
+
+	/** Open the editor on a copy, so "change this one thing" needs no JSON typing. */
+	fun duplicateComfyRecipe(name: String) {
+		val recipe = comfyStore.find(name) ?: return
+		val existing = comfyStore.recipes().mapTo(mutableSetOf()) { it.name }
+		var index = 2
+		var candidate = "$name $index"
+		while (candidate in existing) {
+			index += 1
+			candidate = "$name $index"
+		}
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(
+				editing = ComfyRecipeEdit(
+					originalName = null,
+					json = ComfyRecipeCodec.encode(recipe.copy(name = candidate)),
+				),
+			),
+		)
+	}
+
+	fun setComfyEditJson(text: String) {
+		val editing = _state.value.comfy.editing ?: return
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(editing = editing.copy(json = text, error = null)),
+		)
+	}
+
+	/**
+	 * Save the editor.
+	 *
+	 * A changed `name` is a rename: the old file is deleted so the list does not
+	 * grow a ghost. A refusal keeps the editor open with the reason, because the
+	 * text is the user's and throwing it away would be the worst outcome.
+	 */
+	fun saveComfyEdit() {
+		val editing = _state.value.comfy.editing ?: return
+		when (val parsed = ComfyRecipeCodec.parse(editing.json, ComfyRecipeSource.User)) {
+			is ComfyRecipeResult.Invalid -> {
+				_state.value = _state.value.copy(
+					comfy = _state.value.comfy.copy(
+						editing = editing.copy(error = parsed.reasons.joinToString("; ")),
+					),
+				)
+			}
+			is ComfyRecipeResult.Ok -> {
+				val recipe = parsed.recipe
+				comfyStore.save(recipe)
+				val original = editing.originalName
+				if (original != null && original != recipe.name) comfyStore.deleteByName(original)
+				Diag.i("settings", "comfy recipe saved name=${recipe.name}")
+				_state.value = _state.value.copy(
+					comfy = loadComfyState().copy(
+						dialogOpen = true,
+						status = context.getString(R.string.settings_comfy_recipe_saved, recipe.name),
+					),
+				)
+			}
+		}
+	}
+
+	fun deleteComfyEdit() {
+		val editing = _state.value.comfy.editing ?: return
+		editing.originalName?.let { comfyStore.deleteByName(it) }
+		_state.value = _state.value.copy(
+			comfy = loadComfyState().copy(
+				dialogOpen = true,
+				status = context.getString(R.string.settings_comfy_recipe_removed),
+			),
+		)
+	}
+
+	fun closeComfyEdit() {
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(editing = null),
+		)
+	}
+
+	fun testComfyRecipeNamed(name: String) {		val recipe = comfyStore.find(name) ?: return
 		testComfyRecipe(recipe)
 	}
 

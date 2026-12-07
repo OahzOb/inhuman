@@ -37,6 +37,7 @@ import com.inhuman.core.ai.policy.ToolPolicy
 import com.inhuman.core.ai.capability.ProviderCapabilities
 import com.inhuman.core.ai.capability.ProviderCapability
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
+import com.inhuman.core.ai.provider.comfy.ComfyWorkflowBuilder
 import com.inhuman.core.ai.provider.demo.DemoProvider
 import com.inhuman.core.ai.provider.deepseek.DeepSeekOcrApi
 import com.inhuman.core.ai.provider.deepseek.DeepSeekSpeechApi
@@ -1613,6 +1614,97 @@ class ChatViewModel(
 			)
 			GeneratedImage(relativePath, result.bytes.size, result.model, result.mimeType)
 		}
+
+	/** What one manual ComfyUI render produced, for the dialog and the log. */
+	data class ComfyManualImage(
+		val relativePath: String,
+		val width: Int,
+		val height: Int,
+		val seconds: Double,
+		val seed: Long,
+		val recipe: String,
+		val bytes: Long,
+	)
+
+	/** The saved recipes, for the chat menu's manual render dialog. */
+	suspend fun comfyRecipes(): List<ComfyRecipeSummary> = withContext(Dispatchers.IO) {
+		ComfyRecipeStore(ComfySettings.recipeDirectory(context.filesDir)).summaries()
+	}
+
+	/**
+	 * Render one image by hand, without the agent.
+	 *
+	 * The same pipeline the `comfy_image` tool runs ([ComfyRender]), writing into
+	 * the open conversation's workspace so the file is where every other file the
+	 * conversation made lives: visible in Files, attachable to a message, and
+	 * subject to the ordinary quota. The recipe is named, never edited -- editing
+	 * happens in Settings.
+	 */
+	suspend fun comfyRender(
+		prompt: String,
+		recipeName: String,
+		size: String?,
+		seed: Long?,
+	): Result<ComfyManualImage> = runCatching {
+		val entity = conversation ?: error("conversation is not ready")
+		val url = ComfySettings.baseUrl(secure) ?: error("no ComfyUI server is configured")
+		val workspace = repository.workspace(entity)
+		val store = ComfyRecipeStore(ComfySettings.recipeDirectory(context.filesDir))
+		val recipe = store.recipes().firstOrNull { it.name == recipeName }
+			?: error("no recipe named \"$recipeName\"")
+		val (width, height) = ComfyWorkflowBuilder.parseSize(size)
+			?: (recipe.defaultWidth to recipe.defaultHeight)
+		val useSeed = seed ?: ComfyRender.randomSeed()
+		val rendered = ComfyRender.run(
+			client = ComfyUiClient(url),
+			recipe = recipe,
+			prompt = prompt,
+			width = width,
+			height = height,
+			seed = useSeed,
+		)
+		val extension = rendered.filename.substringAfterLast('.', "png").lowercase()
+		val relativePath = "generated/comfy/${System.currentTimeMillis()}.$extension"
+		val resolution = workspace.resolve(relativePath)
+		if (resolution !is SessionWorkspace.Resolution.Ok) {
+			error("workspace refused the generated image path")
+		}
+		workspace.quotaRefusal(
+			stagingBytes = 0,
+			stagingFiles = 0,
+			replacedBytes = 0,
+			addsFiles = 1,
+			newBytes = rendered.bytes.size.toLong(),
+		)?.let { error(it) }
+		resolution.file.parentFile?.mkdirs()
+		resolution.file.writeBytes(rendered.bytes)
+		val mimeType = if (extension == "webp") "image/webp" else "image/$extension"
+		if (_state.value.modelSupportsVision) {
+			_state.update {
+				it.copy(
+					pendingAttachments = it.pendingAttachments + PendingAttachment(
+						relativePath = relativePath,
+						mimeType = mimeType,
+						sizeBytes = rendered.bytes.size.toLong(),
+					),
+				)
+			}
+		}
+		Diag.i(
+			"comfy",
+			"manual render conv=${Diag.shortId(conversationId)} recipe=${recipe.name} " +
+				"path=$relativePath bytes=${rendered.bytes.size}",
+		)
+		ComfyManualImage(
+			relativePath = relativePath,
+			width = width,
+			height = height,
+			seconds = rendered.seconds,
+			seed = useSeed,
+			recipe = recipe.name,
+			bytes = rendered.bytes.size.toLong(),
+		)
+	}
 
 	/** Profiles the conversation may switch to. */
 	suspend fun providerProfiles(): List<ProviderProfileEntity> = agents.providers()

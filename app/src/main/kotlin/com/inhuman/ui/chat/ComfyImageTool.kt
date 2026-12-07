@@ -2,19 +2,13 @@ package com.inhuman.ui.chat
 
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
-import com.inhuman.core.ai.provider.comfy.ComfyImage
-import com.inhuman.core.ai.provider.comfy.ComfyRun
 import com.inhuman.core.ai.provider.comfy.ComfyWorkflowBuilder
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
-import com.inhuman.core.ai.provider.comfy.ComfyUiException
-import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.files.SessionWorkspace
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import com.inhuman.core.common.diag.Diag
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.math.abs
 
 /**
  * Generate an image on the user's own ComfyUI server.
@@ -26,6 +20,10 @@ import kotlin.math.abs
  * recipe's business, because the model cannot see the image it just made
  * (`ToolResult` is text-only), and a decision it cannot check is one the user
  * ends up paying attention to.
+ *
+ * The render itself lives in [ComfyRender], shared with the chat menu's manual
+ * entry: "it works from the agent but not by hand" is not a failure mode this
+ * app should be able to have.
  */
 class ComfyImageTool(
 	private val client: ComfyUiClient,
@@ -111,49 +109,16 @@ class ComfyImageTool(
 		val size = ComfyWorkflowBuilder.parseSize(arguments["size"]?.jsonPrimitive?.contentOrNull)
 			?: (recipe.defaultWidth to recipe.defaultHeight)
 		val seed = arguments["seed"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
-			?: abs(System.nanoTime() % 2_000_000_000L)
+			?: ComfyRender.randomSeed()
 
-		val problems = runCatching { client.validate(recipe) }
-			.getOrElse { return ToolResult("cannot reach the ComfyUI server: ${it.message}", true) }
-		if (problems.isNotEmpty()) {
-			return ToolResult(
-				"this recipe cannot run on that server: " + problems.joinToString("; "),
-				isError = true,
-			)
+		val rendered = runCatching {
+			ComfyRender.run(client, recipe, prompt, size.first, size.second, seed)
+		}.getOrElse {
+			Diag.w("comfy", "render failed for ${recipe.name}", it)
+			return ToolResult(it.message ?: "ComfyUI did not finish", isError = true)
 		}
 
-		val prefix = "comfy/${System.currentTimeMillis()}"
-		val workflow = ComfyWorkflowBuilder.build(
-			recipe = recipe,
-			prompt = prompt,
-			width = size.first,
-			height = size.second,
-			seed = seed,
-			filenamePrefix = prefix,
-		)
-		val started = System.currentTimeMillis()
-		val depthBefore = runCatching { client.queueDepth() }.getOrNull() ?: 0
-		val submitted = runCatching { client.submit(workflow) }
-			.getOrElse {
-				Diag.w("comfy", "submit failed for ${recipe.name}", it)
-				return ToolResult(it.message ?: "ComfyUI refused the workflow", isError = true)
-			}
-
-		val image = try {
-			await(submitted.promptId, started)
-		} catch (cancel: CancellationException) {
-			// Stopping the turn must not leave the GPU working on an image nobody
-			// will read. `/interrupt` is global, so it is only safe when this job
-			// is the one running.
-			if (depthBefore <= 1) runCatching { client.interrupt() }
-			throw cancel
-		} catch (failure: Exception) {
-			return ToolResult(failure.message ?: "ComfyUI did not finish", isError = true)
-		}
-
-		val bytes = runCatching { client.image(image) }
-			.getOrElse { return ToolResult("could not fetch the image: ${it.message}", true) }
-		val extension = image.filename.substringAfterLast('.', "png").lowercase()
+		val extension = rendered.filename.substringAfterLast('.', "png").lowercase()
 		val path = "generated/comfy/${System.currentTimeMillis()}.$extension"
 		val resolution = workspace.resolve(path)
 		if (resolution !is SessionWorkspace.Resolution.Ok) {
@@ -164,34 +129,16 @@ class ComfyImageTool(
 			stagingFiles = 0,
 			replacedBytes = 0,
 			addsFiles = 1,
-			newBytes = bytes.size.toLong(),
+			newBytes = rendered.bytes.size.toLong(),
 		)?.let { return ToolResult(it, isError = true) }
 		resolution.file.parentFile?.mkdirs()
-		resolution.file.writeBytes(bytes)
+		resolution.file.writeBytes(rendered.bytes)
 
-		val seconds = (System.currentTimeMillis() - started) / 1000.0
-		val waited = if (depthBefore > 0) ", waited behind $depthBefore" else ""
-		Diag.i("comfy", "tool image recipe=${recipe.name} path=$path bytes=${bytes.size}")
+		val waited = if (rendered.queuedBehind > 0) ", waited behind ${rendered.queuedBehind}" else ""
+		Diag.i("comfy", "tool image recipe=${recipe.name} path=$path bytes=${rendered.bytes.size}")
 		return ToolResult.ok(
-			"Generated image saved at $path (${size.first}×${size.second}, " +
-				"${"%.1f".format(seconds)} s$waited, recipe ${recipe.name}, seed $seed).",
-		)
-	}
-
-	/** Poll until the job finishes, fails, or the recipe's budget runs out. */
-	private suspend fun await(promptId: String, started: Long): ComfyImage {
-		val deadline = started + ComfyWorkflowBuilder.DEFAULT_TIMEOUT_MS
-		while (System.currentTimeMillis() < deadline) {
-			when (val run = client.run(promptId)) {
-				is ComfyRun.Completed -> return run.images.first()
-				is ComfyRun.Failed -> throw ComfyUiException(run.message)
-				ComfyRun.Pending -> delay(700)
-			}
-		}
-		throw ComfyUiException(
-			"the image did not finish within " +
-				"${ComfyWorkflowBuilder.DEFAULT_TIMEOUT_MS / 1000} s; " +
-				"it may still be in the server's queue",
+			"Generated image saved at $path (${rendered.width}×${rendered.height}, " +
+				"${"%.1f".format(rendered.seconds)} s$waited, recipe ${recipe.name}, seed $seed).",
 		)
 	}
 }

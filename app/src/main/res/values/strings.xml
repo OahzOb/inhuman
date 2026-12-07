@@ -2152,4 +2152,19 @@
 	<string name="settings_comfy_rendering">Rendering %1$s…</string>
 	<string name="settings_comfy_render_ok">%1$s rendered %2$d×%3$d in %4$.1f s (%5$d KB).</string>
 	<string name="settings_comfy_render_failed">Render failed: %1$s</string>
+	<string name="chat_comfy_render">ComfyUI 出图（免费）</string>
+	<string name="chat_comfy_render_title">用 ComfyUI 出图</string>
+	<string name="chat_comfy_render_body">在你的 ComfyUI 上渲染一张，存进本对话的工作区。配方和服务器在设置里改。</string>
+	<string name="chat_comfy_recipe">配方</string>
+	<string name="chat_comfy_no_recipes">还没有配方：去 设置 → 网络与媒体 → ComfyUI 服务器 导入，或让 agent 写一份。</string>
+	<string name="chat_comfy_size">尺寸（可留空）</string>
+	<string name="chat_comfy_size_hint">例如 832*1216；留空用配方自己的默认尺寸</string>
+	<string name="chat_comfy_seed">种子（可留空）</string>
+	<string name="chat_comfy_seed_hint">留空则随机；填上一次的种子可以复现</string>
+	<string name="chat_comfy_saved">已保存到 %1$s（%2$d×%3$d，%4$.1f 秒，种子 %5$d）。</string>
+	<string name="settings_comfy_edit_title">编辑配方</string>
+	<string name="settings_comfy_edit_new">新的配方副本</string>
+	<string name="settings_comfy_edit_body">整份配方的 JSON：workflow 是 ComfyUI 的 API 格式图，bindings 说明提示词、宽高、种子写进哪个节点的哪个输入。改 name 会重命名（旧名字的文件会被删掉）。保存时按导入的规则校验。</string>
+	<string name="settings_comfy_edit_json">配方 JSON</string>
+	<string name="settings_comfy_recipe_saved">配方「%1$s」已保存。</string>
 </resources>

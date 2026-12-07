@@ -1,0 +1,207 @@
+package com.inhuman.ui.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.inhuman.R
+import com.inhuman.ui.common.FlowRowCompat
+import com.inhuman.ui.common.openWorkspaceFile
+import kotlinx.coroutines.launch
+
+/**
+ * Render an image on the user's ComfyUI server by hand.
+ *
+ * The point of this dialog is that the agent is not in the loop: pick a recipe,
+ * type a prompt, press generate. It uses the same pipeline the `comfy_image`
+ * tool uses, so a recipe that works here works there -- and it saves into the
+ * open conversation's workspace, which is where the user can find it, attach it
+ * and send it to the model later.
+ *
+ * Editing a recipe is deliberately *not* here: that lives in Settings, where a
+ * mistake in the graph is a configuration change rather than a chat action.
+ */
+@Composable
+internal fun ComfyRenderDialog(
+	workspaceId: String?,
+	loadRecipes: suspend () -> List<ComfyRecipeSummary>,
+	onRender: suspend (String, String, String?, Long?) -> Result<ChatViewModel.ComfyManualImage>,
+	onDismiss: () -> Unit,
+) {
+	val scope = rememberCoroutineScope()
+	val context = LocalContext.current
+	var recipes by remember { mutableStateOf<List<ComfyRecipeSummary>>(emptyList()) }
+	var loaded by remember { mutableStateOf(false) }
+	var recipe by remember { mutableStateOf("") }
+	var prompt by remember { mutableStateOf("") }
+	var size by remember { mutableStateOf("") }
+	var seedText by remember { mutableStateOf("") }
+	var busy by remember { mutableStateOf(false) }
+	var saved by remember { mutableStateOf<ChatViewModel.ComfyManualImage?>(null) }
+	var error by remember { mutableStateOf<String?>(null) }
+	var reloadKey by remember { mutableLongStateOf(0L) }
+
+	LaunchedEffect(reloadKey) {
+		val list = runCatching { loadRecipes() }.getOrDefault(emptyList())
+		recipes = list
+		loaded = true
+		if (recipe.isBlank() || list.none { it.name == recipe }) {
+			recipe = list.firstOrNull()?.name.orEmpty()
+		}
+		Unit
+	}
+
+	AlertDialog(
+		onDismissRequest = { if (!busy) onDismiss() },
+		title = { Text(stringResource(R.string.chat_comfy_render_title)) },
+		text = {
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.heightIn(max = 460.dp)
+					.verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(10.dp),
+			) {
+				Text(
+					text = stringResource(R.string.chat_comfy_render_body),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				if (loaded && recipes.isEmpty()) {
+					Text(
+						text = stringResource(R.string.chat_comfy_no_recipes),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.error,
+					)
+				}
+				if (recipes.isNotEmpty()) {
+					Text(
+						text = stringResource(R.string.chat_comfy_recipe),
+						style = MaterialTheme.typography.labelLarge,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+					FlowRowCompat {
+						recipes.filter { it.problem == null }.forEach { summary ->
+							FilterChip(
+								selected = summary.name == recipe,
+								enabled = !busy,
+								onClick = { recipe = summary.name },
+								label = { Text(summary.name) },
+							)
+						}
+					}
+				}
+				OutlinedTextField(
+					value = prompt,
+					onValueChange = { prompt = it },
+					modifier = Modifier.fillMaxWidth(),
+					label = { Text(stringResource(R.string.chat_image_prompt)) },
+					minLines = 3,
+					enabled = !busy,
+				)
+				OutlinedTextField(
+					value = size,
+					onValueChange = { size = it },
+					modifier = Modifier.fillMaxWidth(),
+					label = { Text(stringResource(R.string.chat_comfy_size)) },
+					supportingText = { Text(stringResource(R.string.chat_comfy_size_hint)) },
+					singleLine = true,
+					enabled = !busy,
+				)
+				OutlinedTextField(
+					value = seedText,
+					onValueChange = { seedText = it.filter(Char::isDigit) },
+					modifier = Modifier.fillMaxWidth(),
+					label = { Text(stringResource(R.string.chat_comfy_seed)) },
+					supportingText = { Text(stringResource(R.string.chat_comfy_seed_hint)) },
+					singleLine = true,
+					enabled = !busy,
+				)
+				if (busy) {
+					Row(
+						verticalAlignment = Alignment.CenterVertically,
+						horizontalArrangement = Arrangement.spacedBy(10.dp),
+					) {
+						CircularProgressIndicator(strokeWidth = 2.dp)
+						Text(stringResource(R.string.chat_generating))
+					}
+				}
+				saved?.let { image ->
+					Text(
+						text = stringResource(
+							R.string.chat_comfy_saved,
+							image.relativePath,
+							image.width,
+							image.height,
+							image.seconds,
+							image.seed,
+						),
+					)
+					workspaceId?.let { id ->
+						TextButton(onClick = {
+							openWorkspaceFile(context, id, image.relativePath, "image/png")
+						}) { Text(stringResource(R.string.chat_open)) }
+					}
+				}
+				error?.let {
+					Text(it, color = MaterialTheme.colorScheme.error)
+				}
+			}
+		},
+		confirmButton = {
+			TextButton(
+				enabled = prompt.isNotBlank() && recipe.isNotBlank() && !busy,
+				onClick = {
+					busy = true
+					error = null
+					saved = null
+					scope.launch {
+						onRender(
+							prompt.trim(),
+							recipe,
+							size.trim().takeIf { it.isNotBlank() },
+							seedText.trim().toLongOrNull(),
+						).fold(
+							onSuccess = {
+								saved = it
+								busy = false
+							},
+							onFailure = {
+								error = it.message ?: "render failed"
+								busy = false
+							},
+						)
+					}
+				},
+			) { Text(stringResource(R.string.common_generate)) }
+		},
+		dismissButton = {
+			TextButton(onClick = onDismiss, enabled = !busy) {
+				Text(stringResource(R.string.common_cancel))
+			}
+		},
+	)
+}

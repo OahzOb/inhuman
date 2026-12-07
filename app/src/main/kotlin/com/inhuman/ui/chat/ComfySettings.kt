@@ -138,6 +138,27 @@ class ComfyRecipeStore(private val directory: File) {
 
 	fun delete(file: File): Boolean = file.exists() && file.delete()
 
+	/**
+	 * Delete every file whose recipe is called [name].
+	 *
+	 * By name rather than by path because a rename changes the file name: after
+	 * the user edits `name` inside the JSON, the old slug is no longer derivable
+	 * from the new one, and the old file must not survive as a ghost entry.
+	 */
+	fun deleteByName(name: String): Boolean {
+		var removed = false
+		for (file in files()) {
+			val raw = runCatching { file.readText() }.getOrNull() ?: continue
+			val parsed = ComfyRecipeCodec.parse(raw, ComfyRecipeSource.User)
+			if (parsed is ComfyRecipeResult.Ok && parsed.recipe.name == name) {
+				removed = file.delete() || removed
+			}
+		}
+		val canonical = fileFor(name)
+		if (canonical.exists()) removed = canonical.delete() || removed
+		return removed
+	}
+
 	private fun fileFor(name: String): File {
 		val slug = name.lowercase()
 			.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
@@ -160,6 +181,21 @@ class ComfyRecipeStore(private val directory: File) {
  * call. `paste` is the import box -- one recipe at a time, pasted from
  * ComfyUI's "Save (API Format)" output.
  */
+/**
+ * One recipe open in the editor.
+ *
+ * [originalName] is the recipe the edit started from, or null for a copy/new
+ * one; a rename is therefore just a different `name` in the JSON, and the save
+ * path removes the old file. The JSON is the whole contract -- the editor does
+ * not try to offer fields for it, because a recipe's shape is ComfyUI's, not
+ * this app's (`docs/proposals/comfyui-backend.md` §3.2).
+ */
+data class ComfyRecipeEdit(
+	val originalName: String?,
+	val json: String,
+	val error: String? = null,
+)
+
 data class ComfyUiState(
 	val url: String = "",
 	val paste: String = "",
@@ -168,4 +204,6 @@ data class ComfyUiState(
 	val statusIsError: Boolean = false,
 	val busy: Boolean = false,
 	val dialogOpen: Boolean = false,
+	/** Non-null while a recipe is open in the editor. */
+	val editing: ComfyRecipeEdit? = null,
 )

@@ -793,6 +793,7 @@ fun ChatScreen(
 	var showScheduleDialog by remember { mutableStateOf(false) }
 	var showStatusPage by remember { mutableStateOf(false) }
 	var showGenerateImage by remember { mutableStateOf(false) }
+	var showComfyRender by remember { mutableStateOf(false) }
 	var showDecision by remember { mutableStateOf(false) }
 	// The reply that the speech dialog was opened for. Null means closed; an
 	// empty string is the chat-menu entry with no text to start from.
@@ -1225,7 +1226,7 @@ fun ChatScreen(
 			// The media, upload, speech and retention dialogs live in this
 			// screen too; leaving one out let Back close the conversation
 			// while its dialog was still on top.
-			showUploadDialog || showGenerateImage || showDecision || showVideo ||
+			showUploadDialog || showGenerateImage || showComfyRender || showDecision || showVideo ||
 			showContextDetail ||
 			messageSheet != null ||
 			speechDraft != null || speechConsentFor != null || pendingRetention != null
@@ -2702,6 +2703,20 @@ fun ChatScreen(
 		)
 	}
 
+	// The user's own ComfyUI server, without the agent in the loop: the recipe
+	// picker is the same store `comfy_image` reads, and the result lands in this
+	// conversation's workspace.
+	if (showComfyRender) {
+		ComfyRenderDialog(
+			workspaceId = workspaceId,
+			loadRecipes = { viewModel.comfyRecipes() },
+			onRender = { prompt, recipe, size, seed ->
+				viewModel.comfyRender(prompt, recipe, size, seed)
+			},
+			onDismiss = { showComfyRender = false },
+		)
+	}
+
 	// The opening questionnaire is the start of the scene, not a dialog over it:
 	// it appears on a scene with no user turn yet and blocks Begin until the
 	// required answers exist. Submitting consumes it in the scene document, so
@@ -2913,6 +2928,11 @@ fun ChatScreen(
 					),
 				)
 			},
+			onComfyRender = {
+				showChatMenu = false
+				showComfyRender = true
+			},
+			comfyEnabled = AppCapabilities.comfyConfigured,
 			onGenerateImage = {
 				showChatMenu = false
 				showGenerateImage = true
@@ -5029,6 +5049,8 @@ private fun ChatWorkbenchDialog(
 	onUploadConversation: () -> Unit,
 	onExportWorkspaceZip: () -> Unit,
 	onGenerateImage: () -> Unit,
+	onComfyRender: () -> Unit,
+	comfyEnabled: Boolean,
 	onGenerateVideo: () -> Unit,
 	onTextToSpeech: () -> Unit,
 	onTranscribeAudio: () -> Unit,
@@ -5413,6 +5435,16 @@ private fun ChatWorkbenchDialog(
 					paid = true,
 					onClick = onGenerateImage,
 				)
+				// The free sibling, only while a server is configured: an entry
+				// that opened a dialog with nothing in it would be the inert row
+				// the tool pickers already refuse.
+				if (comfyEnabled) {
+					ChatWorkbenchRow(
+						title = stringResource(R.string.chat_comfy_render),
+						leadingIcon = Icons.Outlined.Image,
+						onClick = onComfyRender,
+					)
+				}
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_generate_video),
 					leadingIcon = Icons.Outlined.PlayArrow,

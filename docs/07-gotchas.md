@@ -3187,6 +3187,19 @@ execution with the model holding the pen:
   network. Both tools are `optIn`, so a null "everything" selection does not
   grant them.
 
+- **One render pipeline, three callers.** `comfy_image`, the chat menu's manual
+  dialog and the settings dialog's per-recipe test all call `ComfyRender.run`.
+  A second copy of validate/build/submit/poll/fetch would let "works from the
+  agent but not by hand" exist, and that is the bug this shape prevents. The
+  pipeline writes no file: each caller decides where the bytes go, which is why
+  the manual path can land in a conversation workspace and the test can save
+  nothing.
+- **The user owns the recipe, including the agent's.** The editor edits the whole
+  JSON with the import's rules (`ComfyRecipeSource.User`), so a user may use any
+  node their server has; the model's whitelist applies at `comfy_recipe save`,
+  never to a user edit. A changed `name` is a rename: `ComfyRecipeStore.deleteByName`
+  removes the old file, because a rename changes the file name and deleting by
+  path would leave the old one as a ghost. A refused edit keeps the text.
 `ComfyRecipeTest`, `ComfyUiClientTest`, `ToolCatalogTest` and the media
 availability tests pin the pieces; the device run that proved it (Settings →
 ComfyUI → 测试 → 4 checkpoints, 试渲染 → 832×1216 in 22.6 s) is in

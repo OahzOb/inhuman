@@ -2411,6 +2411,11 @@ fun SettingsScreen(
 			onPaste = viewModel::setComfyPaste,
 			onImport = viewModel::importComfyRecipe,
 			onTestRecipe = viewModel::testComfyRecipeNamed,
+			onEdit = viewModel::editComfyRecipe,
+			onEditJson = viewModel::setComfyEditJson,
+			onSaveEdit = viewModel::saveComfyEdit,
+			onDeleteEdit = viewModel::deleteComfyEdit,
+			onCloseEdit = viewModel::closeComfyEdit,
 			onDelete = viewModel::deleteComfyRecipe,
 			onClose = viewModel::closeComfy,
 		)

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -37,6 +38,11 @@ internal fun ComfyUiDialog(
 	onPaste: (String) -> Unit,
 	onImport: () -> Unit,
 	onTestRecipe: (String) -> Unit,
+	onEdit: (String) -> Unit,
+	onEditJson: (String) -> Unit,
+	onSaveEdit: () -> Unit,
+	onDeleteEdit: () -> Unit,
+	onCloseEdit: () -> Unit,
 	onDelete: (java.io.File) -> Unit,
 	onClose: () -> Unit,
 ) {
@@ -104,7 +110,11 @@ internal fun ComfyUiDialog(
 							horizontalArrangement = Arrangement.SpaceBetween,
 							verticalAlignment = Alignment.CenterVertically,
 						) {
-							Column(modifier = Modifier.weight(1f)) {
+							Column(
+								modifier = Modifier
+									.weight(1f)
+									.clickable { onEdit(recipe.name) },
+							) {
 								Text(
 									text = recipe.name,
 									style = MaterialTheme.typography.bodyMedium,
@@ -162,4 +172,14 @@ internal fun ComfyUiDialog(
 		titleContentColor = MaterialTheme.colorScheme.onSurface,
 		textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 	)
+
+	state.editing?.let { editing ->
+		ComfyRecipeEditorDialog(
+			edit = editing,
+			onJson = onEditJson,
+			onSave = onSaveEdit,
+			onDelete = onDeleteEdit,
+			onClose = onCloseEdit,
+		)
+	}
 }
