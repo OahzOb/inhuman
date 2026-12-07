@@ -51,10 +51,14 @@ class ComfyImageTool(
 		machine), but it is not instant -- a 832x1216 SDXL image takes some
 		seconds, and the first one after the model was unloaded can take longer.
 
-		You may name the output path, and you may ask for up to
-		${ComfyOutput.MAX_COUNT} images in one call (same prompt, consecutive
-		seeds, one server job each). The result lists every saved path; put
-		`![](path)` on its own line to show one in your reply.
+		Output: pass `path` to name the file (workspace-relative, e.g.
+		art/fox.png; the image suffix follows the file), and pass `count` (1-4)
+		whenever the user asks for several images or variants. `count` is ONE
+		call with consecutive seeds, and it is what to use instead of calling
+		this tool repeatedly: every separate call re-queues and re-sends the whole
+		request, so a "three images" ask should be count=3, not three calls. The
+		result lists every saved path; put `![](path)` on its own line to show one
+		in your reply.
 	""".trimIndent()
 
 	override val parameters: Map<String, Any?> = mapOf(
