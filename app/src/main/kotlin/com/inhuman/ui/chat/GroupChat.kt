@@ -169,7 +169,6 @@ internal fun GroupRoleplayText(
 	val speechColor = MaterialTheme.colorScheme.onSurface
 	val accent = MaterialTheme.colorScheme.primary
 	val body = MaterialTheme.typography.bodyLarge
-	val small = MaterialTheme.typography.bodyMedium
 	val bubbleShape = RoundedCornerShape(12.dp)
 	val bubbleTint = MaterialTheme.colorScheme.surface
 	val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -195,7 +194,7 @@ internal fun GroupRoleplayText(
 						accent = accent,
 						streamingTail = streamingTail,
 					),
-					style = small,
+					style = body,
 					color = narrationColor,
 					modifier = Modifier.padding(start = 6.dp),
 				)

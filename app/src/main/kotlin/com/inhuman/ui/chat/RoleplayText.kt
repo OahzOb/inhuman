@@ -327,10 +327,12 @@ internal object RoleplayTypography {
  *   secondary colour, speech in the reading colour, a `---` paragraph a hairline.
  * - **Staged** (a scene designed a page): the same hierarchy with the page's
  *   language -- a dialogue paragraph becomes a block with a thin accent rule,
- *   an action paragraph drops to the small size, prose gets a first-line indent,
- *   the scene break uses the stage's ornament, and the streaming tail gets a
- *   caret. Colours and the reading face come from `SceneTheme`; this file never
- *   picks a palette.
+ *   an action paragraph stays the reading size but in the secondary colour,
+ *   prose gets a first-line indent, the scene break uses the stage's ornament,
+ *   and the streaming tail gets a caret. Colours and the reading face come from
+ *   `SceneTheme`; this file never picks a palette. Type size is the app's for
+ *   every story paragraph: an aside is differentiated by colour and indent, not
+ *   by shrinking it below the page's reading size.
  *
  * Both are display-only, and both re-parse on every stream snapshot rather than
  * building a second incremental renderer: the parser is a single linear scan
@@ -439,10 +441,11 @@ private fun RpBlock.Paragraph.kind(): RpParagraphKind {
  *
  * The block shapes are deliberately few: a scene is read, not scanned. Speech
  * gets the only rule on the page so the eye can find who is talking; stage
- * direction is smaller because it is not the story; prose keeps the app's line
- * height and gains a two-character indent so a Chinese scene reads like a page
- * rather than a chat log. There is no per-character colour: the implemented
- * shape is a single speaker.
+ * direction is muted because it is not the story, but it keeps the page's
+ * reading size -- a direction is never harder to read than the prose around it;
+ * prose keeps the app's line height and gains a two-character indent so a
+ * Chinese scene reads like a page rather than a chat log. There is no
+ * per-character colour: the implemented shape is a single speaker.
  */
 @Composable
 private fun NovelRoleplayText(
@@ -455,7 +458,6 @@ private fun NovelRoleplayText(
 	val speechColor = MaterialTheme.colorScheme.onSurface
 	val accent = MaterialTheme.colorScheme.primary
 	val body = MaterialTheme.typography.bodyLarge
-	val small = MaterialTheme.typography.bodyMedium
 	// The paragraph axis: the printed-CJK step-in, or a flush western block.
 	// Type size, leading and the measure stay the app's either way.
 	val prose = if (StageParagraph.from(stage.paragraph) == StageParagraph.Indent) {
@@ -504,7 +506,7 @@ private fun NovelRoleplayText(
 						}
 						RpParagraphKind.Action -> Text(
 							text = painted,
-							style = small,
+							style = body,
 							color = narrationColor,
 						)
 						RpParagraphKind.Prose -> Text(
@@ -524,9 +526,11 @@ private fun NovelRoleplayText(
  *
  * Speech is the only block that looks like a message: it gets a bubble, the
  * page's surface and an accent hairline, so a conversation is read at a glance.
- * Narration and stage direction are smaller asides, not bubbles -- they are
- * what frames the speech, and the scene header already names the speaker. The
- * bubble is capped so a tablet line still breaks at a reading width.
+ * Narration and stage direction are muted asides, not bubbles -- they are what
+ * frames the speech, and the scene header already names the speaker -- but they
+ * keep the page's reading size, so an aside is never smaller than the speech it
+ * frames. The bubble is capped so a tablet line still breaks at a reading
+ * width.
  */
 @Composable
 private fun ChatRoleplayText(
@@ -539,7 +543,6 @@ private fun ChatRoleplayText(
 	val speechColor = MaterialTheme.colorScheme.onSurface
 	val accent = MaterialTheme.colorScheme.primary
 	val body = MaterialTheme.typography.bodyLarge
-	val small = MaterialTheme.typography.bodyMedium
 	val ornament = StageOrnament.from(stage.ornament)
 	// The speech axis: auto is this page's own bubble; plain/rail override it.
 	val speech = StageSpeech.from(stage.speech).let {
@@ -578,12 +581,12 @@ private fun ChatRoleplayText(
 						}
 						RpParagraphKind.Action -> Text(
 							text = painted,
-							style = small,
+							style = body,
 							color = narrationColor,
 						)
 						RpParagraphKind.Prose -> Text(
 							text = painted,
-							style = small,
+							style = body,
 							color = narrationColor,
 						)
 					}
@@ -598,8 +601,9 @@ private fun ChatRoleplayText(
  *
  * A speech line is recognized by its leading cue -- `名字：` or `名字:` -- and
  * rendered as a speaker label above the line, the way a script reads. A
- * paragraph without a cue is a stage direction: smaller, secondary and
- * indented, so it frames the dialogue without competing with it. The cue is
+ * paragraph without a cue is a stage direction: secondary, muted and indented,
+ * so it frames the dialogue without competing with it -- but it keeps the
+ * page's reading size. The cue is
  * found in the painted text, so no parser change is needed: any plain
  * `Name:` line an author writes gets the shape, and the label never appears in
  * the stored reply.
@@ -615,7 +619,6 @@ private fun ScreenplayRoleplayText(
 	val speechColor = MaterialTheme.colorScheme.onSurface
 	val accent = MaterialTheme.colorScheme.primary
 	val body = MaterialTheme.typography.bodyLarge
-	val small = MaterialTheme.typography.bodyMedium
 	val cueStyle = MaterialTheme.typography.labelMedium
 	val ornament = StageOrnament.from(stage.ornament)
 
@@ -664,7 +667,7 @@ private fun ScreenplayRoleplayText(
 						}
 						Text(
 							text = painted,
-							style = small,
+							style = body,
 							color = narrationColor,
 							modifier = Modifier.padding(start = 16.dp),
 						)

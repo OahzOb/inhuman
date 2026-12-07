@@ -658,13 +658,20 @@ and the composer -- while the type scale, sizes and spacing stay the app's.
 
 The staged painter in `RoleplayText` gives the page its hierarchy: a paragraph
 that is only dialogue becomes a block with a thin accent rule, an action
-paragraph drops to the small size, prose gets a two-character first-line indent,
-a scene break uses the stage's ornament, and the streaming tail gets a caret.
-`stage.presentation` picks the layout: `novel` (the above), `chat`, where the
-same dialogue paragraph becomes a bubble on the page's surface with an accent
-hairline and narration becomes small asides, or `screenplay`, where a line that
-starts with `名字：` becomes a speaker label over its line and every other line is
-an indented stage direction. Four axes were added on 2026-12-01
+paragraph keeps the page's reading size and takes the secondary colour, prose
+gets a two-character first-line indent, a scene break uses the stage's ornament,
+and the streaming tail gets a caret. `stage.presentation` picks the layout:
+`novel` (the above), `chat`, where the same dialogue paragraph becomes a bubble
+on the page's surface with an accent hairline and narration is a muted aside at
+the same reading size, or `screenplay`, where a line that starts with `名字：`
+becomes a speaker label over its line and every other line is an indented,
+muted stage direction. **Type size is the app's and a story paragraph is never
+shrunk below the reading size** (2026-12-07): narration, actions and directions
+are differentiated by colour, indent and shape, not by a smaller font, because
+device use showed that a 14sp serif aside next to 16sp prose reads as "too
+small" rather than as hierarchy. Only chrome (HUD labels, panel strip, footer,
+usage line, status-page labels) keeps the smaller label sizes. Four axes were
+added on 2026-12-01
 (`docs/proposals/rp-visual-range.md`): `stage.ground` is a gradient between the
 palette's `background` and `surface` (`plain`, `canopy`, `room`), so it cannot
 lower the contrast floor; `stage.density` (`compact`, `balanced`, `airy`) changes
