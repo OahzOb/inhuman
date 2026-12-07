@@ -3244,6 +3244,13 @@ dressed as a renderer feature. The fence is the URL shape, in `ReplyImages`:
 - **A missing or undecodable file stays a link.** That is the correct failure: a
   broken image link is what a person expects, and a placeholder box would claim
   the file exists.
+- **A bounded list must be reported, never silently cut.** The cap is twelve
+  images per reply (downsampled to 900 px, because twelve full-size pictures is
+  tens of megabytes), and `ReplyImages.omitted` counts what the cap left out so
+  the bubble can say so. This was a real bug: the cap was four with no notice,
+  and a reply carrying eleven `![](…)` lines drew four and turned the rest into
+  un-clickable placeholders, which a user correctly reported as "the images are
+  missing and cannot be opened". A hidden bound reads as data loss.
 - The model is told the syntax in the tool result (`comfy_image` ends with "write
   ![]($path) to show it"), not in a static prompt block, so the instruction is
   only present when there is an image to show and it costs no cache prefix.

@@ -33,19 +33,34 @@ import kotlinx.coroutines.withContext
  */
 internal object ReplyImages {
 
-	const val MAX_IMAGES = 4
-	const val MAX_DIMENSION = 1200
+	/**
+	 * How many images one reply may draw.
+	 *
+	 * Four was chosen when this drew a single generated picture. A reply that
+	 * lists a batch (`![](a.png)` on eleven lines, which the model writes when
+	 * the user asks for eleven) then showed four and *silently* dropped the
+	 * rest -- the user sees "the images are missing", which is exactly what
+	 * happened. Twelve covers a batch of three calls without turning a transcript
+	 * into a gallery, and anything beyond it is reported rather than hidden.
+	 */
+	const val MAX_IMAGES = 12
+	const val MAX_DIMENSION = 900
 
 	private val LINK = Regex("""!\[[^\]]*]\(\s*([^)\s]+)\s*\)""")
 	private val EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif")
 
-	/** Workspace-relative image paths named by `![](…)` in [text], in order. */
-	fun paths(text: String): List<String> = LINK.findAll(text)
+	/** Every workspace-relative image path named by `![](…)` in [text], in order. */
+	fun allPaths(text: String): List<String> = LINK.findAll(text)
 		.map { it.groupValues[1] }
 		.filter { isWorkspaceImage(it) }
 		.distinct()
-		.take(MAX_IMAGES)
 		.toList()
+
+	/** The ones that will be drawn: [allPaths], capped at [MAX_IMAGES]. */
+	fun paths(text: String): List<String> = allPaths(text).take(MAX_IMAGES)
+
+	/** How many named images this reply has that will not be drawn inline. */
+	fun omitted(text: String): Int = (allPaths(text).size - MAX_IMAGES).coerceAtLeast(0)
 
 	/** Whether [path] is something this app will draw from the workspace. */
 	fun isWorkspaceImage(path: String): Boolean {

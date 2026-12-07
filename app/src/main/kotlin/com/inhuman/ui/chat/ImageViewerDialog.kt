@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -179,6 +180,18 @@ internal fun ReplyMarkdown(
 		workspaceImages = workspaceImages,
 		onImageClick = { path -> viewing = path },
 	)
+	// Say what is not drawn. The cap exists so a transcript does not turn into a
+	// gallery; hiding the rest turns a bounded list into "the images are
+	// missing", which is what a user reported when a reply carried eleven.
+	val omitted = ReplyImages.omitted(text)
+	if (omitted > 0) {
+		Text(
+			text = stringResource(R.string.chat_images_omitted, omitted),
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+			modifier = Modifier.padding(top = 4.dp),
+		)
+	}
 	viewing?.let { start ->
 		ImageViewerDialog(
 			paths = allPaths.ifEmpty { listOf(start) },

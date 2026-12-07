@@ -43,8 +43,19 @@ class ReplyImagesTest {
 	}
 
 	@Test
+	fun `what the cap leaves out is reported, not hidden`() {
+		// Eleven images in one reply is what a batch ask produces. Four of them
+		// used to be drawn and the rest became un-clickable placeholders, which
+		// reads as "the images were lost" -- so the count is surfaced instead.
+		val eleven = (1..11).joinToString("\n") { "![](generated/$it.png)" }
+		assertEquals(0, ReplyImages.omitted(eleven))
+		val many = (1..20).joinToString("\n") { "![](generated/$it.png)" }
+		assertEquals(20 - ReplyImages.MAX_IMAGES, ReplyImages.omitted(many))
+	}
+
+	@Test
 	fun `duplicates collapse and the count is capped`() {
-		val text = (1..8).joinToString("\n") { "![](generated/$it.png)" } +
+		val text = (1..20).joinToString("\n") { "![](generated/$it.png)" } +
 			"\n![](generated/1.png)"
 		val paths = ReplyImages.paths(text)
 		assertEquals(ReplyImages.MAX_IMAGES, paths.size)
