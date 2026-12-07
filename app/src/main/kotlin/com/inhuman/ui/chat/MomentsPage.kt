@@ -389,6 +389,33 @@ private fun MomentCard(
 
 			else -> Unit
 		}
+		if (post.comments.isNotEmpty()) {
+			HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+			MomentComments(post.comments)
+		}
+	}
+}
+
+/** The generated comments under a post, one name-and-text line each. */
+@Composable
+private fun MomentComments(comments: List<MomentsComment>) {
+	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+		comments.forEach { comment ->
+			Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+				Text(
+					text = comment.author.ifBlank {
+						stringResource(R.string.moments_page_anonymous)
+					},
+					style = MaterialTheme.typography.labelMedium,
+					color = MaterialTheme.colorScheme.primary,
+				)
+				Text(
+					text = comment.text,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+		}
 	}
 }
 

@@ -49,7 +49,10 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
             "{\"version\":1,\"posts\":[...]}, 1-${Moments.MAX_POSTS} posts. A post is " +
             "{\"type\":\"text\"|\"photo\"|\"link\",\"text\":...,\"author\":optional," +
             "\"time\":optional display time,\"images\":[workspace paths] for photo, " +
-            "\"title\"/\"source\"/\"summary\" for link}. Body at most ${Moments.MAX_TEXT} " +
+            "\"title\"/\"source\"/\"summary\" for link, and optional \"comments\":" +
+            "[{\"author\":...,\"text\":...}] (1-${Moments.MAX_COMMENTS} generated comments " +
+            "from other voices under the post; comments are content, the user has no reply " +
+            "button). Body at most ${Moments.MAX_TEXT} " +
             "characters; photo has 1-${Moments.MAX_IMAGES} images; images must be workspace " +
             "files (for example the path a generate_image/comfy_image call returned), never " +
             "URLs. Generate images with the image tools only when the user asked for pictures; " +

@@ -1385,7 +1385,7 @@ Two special cases that exist for real reasons:
   the request offers `post_moments` and the file tools, the script writes
   `moments/demo.json` (a text post, a link card and another text post) and then
   calls `post_moments`, so the chat card and the separate Moments page are
-  reachable offline. It publishes no photo post: the demo cannot generate an
+  reachable offline. The text post carries two comments and the link post one, so the generated-comment rows are visible offline too. It publishes no photo post: the demo cannot generate an
   image, and `post_moments` refuses one that names a missing file. The image grid
   is exercised by a real image-tool turn instead (`DemoProvider.kt`, the
   `MOMENTS_*` constants).

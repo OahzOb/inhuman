@@ -758,8 +758,8 @@ class DemoProvider(
 		 */
 		val MOMENTS_FILE = """
 			{"version":1,"posts":[
-			  {"type":"text","author":"雨夜电台","time":"23:40","text":"凌晨的电台只剩电流声。导播间的人说，停播的频道今晚又亮了一次。"},
-			  {"type":"link","author":"雨夜电台","time":"23:52","title":"停播频道的收听记录","source":"旧电台档案","summary":"1998 年到 2003 年，凌晨两点到三点，只有电流声和一首没放完的歌。"},
+			  {"type":"text","author":"雨夜电台","time":"23:40","text":"凌晨的电台只剩电流声。导播间的人说，停播的频道今晚又亮了一次。","comments":[{"author":"白露","text":"这个点还醒着的人，算我一个。"},{"author":"旧档案","text":"灯留着，人总会回来。"}]},
+			  {"type":"link","author":"雨夜电台","time":"23:52","title":"停播频道的收听记录","source":"旧电台档案","summary":"1998 年到 2003 年，凌晨两点到三点，只有电流声和一首没放完的歌。","comments":[{"author":"白露","text":"我看过那盘带子，最后半首没录完。"}]},
 			  {"type":"text","author":"雨夜电台","time":"00:07","text":"今晚不播了。有人把导播间的灯留着，像是等一个不会来的人。"}
 			]}
 		""".trimIndent()

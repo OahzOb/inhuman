@@ -68,6 +68,17 @@ object Moments {
     const val MAX_SOURCE = 60
     const val MAX_SUMMARY = 400
 
+    /** Comments under one post: a few other voices, not a thread. */
+    const val MAX_COMMENTS = 5
+
+    /** One comment is a line or two, not a post. */
+    const val MAX_COMMENT_TEXT = 300
+
+    /** A comment's author, when it is not the post's author. */
+    const val MAX_COMMENT_AUTHOR = 40
+
+    const val MAX_COMMENT_TIME = 30
+
     /** A moments file is text; anything larger is not the format this app writes. */
     const val MAX_FILE_BYTES = 64L * 1024
 
@@ -158,6 +169,13 @@ object Moments {
         val title = obj.text("title")
         val source = obj.text("source")
         val summary = obj.text("summary")
+        val commentArray = obj["comments"] as? JsonArray
+        if (commentArray != null && commentArray.size > MAX_COMMENTS) {
+            problems += "$subject has ${commentArray.size} comments, over the $MAX_COMMENTS limit"
+        }
+        val comments = commentArray.orEmpty().mapIndexedNotNull { commentIndex, commentElement ->
+            parseComment(commentElement, "$subject.comments[$commentIndex]", problems)
+        }
 
         if (text.length > MAX_TEXT) problems += "$subject.text is ${text.length} characters, over the $MAX_TEXT limit"
         if (author.length > MAX_AUTHOR) problems += "$subject.author is over the $MAX_AUTHOR-character limit"
@@ -198,7 +216,40 @@ object Moments {
             title = title,
             source = source,
             summary = summary,
+            comments = comments,
         )
+    }
+
+    /**
+     * One comment under a post.
+     *
+     * Comments are content like the posts: the agent writes them in the same
+     * file, with the speaker's name. There is no user reply or like in this
+     * format; the reader can still talk to the agent in the chat.
+     */
+    private fun parseComment(
+        element: kotlinx.serialization.json.JsonElement,
+        subject: String,
+        problems: MutableList<String>,
+    ): MomentsComment? {
+        val obj = element as? JsonObject ?: run {
+            problems += "$subject must be an object"
+            return null
+        }
+        val text = obj.text("text")
+        val author = obj.text("author")
+        val time = obj.text("time")
+        if (text.isBlank()) problems += "$subject.text is required"
+        if (text.length > MAX_COMMENT_TEXT) {
+            problems += "$subject.text is over the $MAX_COMMENT_TEXT-character limit"
+        }
+        if (author.length > MAX_COMMENT_AUTHOR) {
+            problems += "$subject.author is over the $MAX_COMMENT_AUTHOR-character limit"
+        }
+        if (time.length > MAX_COMMENT_TIME) {
+            problems += "$subject.time is over the $MAX_COMMENT_TIME-character limit"
+        }
+        return MomentsComment(author = author, text = text, time = time)
     }
 
     /**
@@ -351,6 +402,15 @@ data class MomentsPost(
     val title: String,
     val source: String,
     val summary: String,
+    /** Other voices under this post, in display order. */
+    val comments: List<MomentsComment> = emptyList(),
+)
+
+/** One name-and-text line under a post. */
+data class MomentsComment(
+    val author: String,
+    val text: String,
+    val time: String,
 )
 
 /** One valid file's posts, in the order they were written. */

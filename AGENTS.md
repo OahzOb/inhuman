@@ -851,8 +851,9 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   database table. The page scans `moments/` on open (bounded), draws text / photo
   grid / link card, loads images through `loadWorkspaceImage` (workspace-relative
   only -- no URLs, no network) and opens them in `ImageViewerDialog`. Keep the
-  format parser and the tool's validation in the same place (`Moments.kt`), do not
-  add likes/comments or a second turn loop for v1, and note the demo script
+  format parser and the tool's validation in the same place (`Moments.kt`).
+  Comments are post content in the same file (`comments`); do not add likes,
+  user replies or a second turn loop for v1, and note the demo script
   (`README` marker `moments`) is the offline verification path. Design:
   `docs/proposals/moments.md`; invariant: `docs/07-gotchas.md` A57.
 - **The final-answer retry keeps tools but suppresses calls.** The **Answer

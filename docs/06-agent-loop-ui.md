@@ -1741,7 +1741,7 @@ listed as broken rather than failing the page) and draws each post as a card: av
 monogram, author (`post.author`, falling back to the conversation title), time
 (`post.time`, falling back to the file mtime), body text, a 1/2/3-column photo grid,
 or a link card (title/source/summary, never fetched). Images load through
-`loadWorkspaceImage` from the same workspace (`generated/...` files the image tools
+`loadWorkspaceImage` from a post may also carry up to five generated comments (author + text) drawn under it; comments are content in the same file, not a user reply surface. Images load from the same workspace (`generated/...` files the image tools
 made, or files the user imported) and open in `ImageViewerDialog`; nothing is
 fetched, and a missing image is a placeholder. There is no likes/comments surface in
 v1 -- the chat is the interaction -- and no database change: posts are workspace

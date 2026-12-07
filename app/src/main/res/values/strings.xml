@@ -49,6 +49,7 @@
 	<string name="moments_page_broken_line">%1$s: %2$s</string>
 	<string name="moments_page_truncated">Too many files; showing the newest ones.</string>
 	<string name="moments_page_photo_missing">Image file missing</string>
+	<string name="moments_page_anonymous">Anonymous</string>
 	<string name="chat_tools_group_ssh_read">SSH read-only</string>
 	<string name="chat_tools_group_ssh_write">SSH exec &amp; write</string>
 	<string name="chat_tools_group_other">Other</string>
@@ -2206,4 +2207,5 @@
 	<string name="chat_comfy_progress_finishing">正在保存图片…</string>
 	<string name="settings_vision_title">让 agent 看图</string>
 	<string name="settings_vision_body">允许 agent 把工作区里的图片附到它自己的下一次请求里，这样它能看到自己生成的图、或你放进去的截图。图片会随请求发送给你的模型服务商；关闭时这个工具在列表里不出现。</string>
+	<string name="chat_images_omitted">另有 %1$d 张图没有内联显示；它们在会话的工作区里，可从对应的工具结果那条记录看到。</string>
 </resources>

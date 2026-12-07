@@ -3292,5 +3292,5 @@ a format" rule again), do not render the full posts in the transcript, and do no
 a URL or an absolute path as an image: images are workspace-relative paths drawn by
 `loadWorkspaceImage`, normally a path an image tool just returned. Keep the format parser
 and the tool's checks in `Moments.kt`, keep the root flat and bounded
-(`moments/<slug>.json`, 100 files, 8 MiB), and do not add likes/comments or a second
-turn loop to the page without a separate product decision.
+(`moments/<slug>.json`, 100 files, 8 MiB), and remember comments are post content in the same file: do not add likes,
+writable replies or a second turn loop to the page without a separate product decision.

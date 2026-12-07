@@ -65,6 +65,41 @@ class MomentsTest {
     }
 
     @Test
+    fun `comments are generated content under a post`() {
+        val check = Moments.parse(
+            """{"posts":[{"type":"text","text":"hello","comments":[
+              {"author":"白露","text":"算我一个。","time":"00:01"},
+              {"author":"","text":"匿名也可以"}
+            ]}]}""",
+        )
+
+        assertTrue(check.issues(), check.ok)
+        val comments = check.file!!.posts.first().comments
+        assertEquals(2, comments.size)
+        assertEquals("白露", comments[0].author)
+        assertEquals("", comments[1].author)
+        assertEquals("00:01", comments[0].time)
+    }
+
+    @Test
+    fun `comment caps and an empty comment are reported`() {
+        val many = (1..(Moments.MAX_COMMENTS + 1)).joinToString(",") {
+            """{"author":"a","text":"c$it"}"""
+        }
+        val over = Moments.parse(
+            """{"posts":[{"type":"text","text":"x","comments":[$many]}]}""",
+        )
+        assertFalse(over.ok)
+        assertTrue(over.problems.any { it.contains("over the ${Moments.MAX_COMMENTS} limit") })
+
+        val empty = Moments.parse(
+            """{"posts":[{"type":"text","text":"x","comments":[{"author":"a","text":""}]}]}""",
+        )
+        assertFalse(empty.ok)
+        assertTrue(empty.problems.any { it.contains("comments[0].text is required") })
+    }
+
+    @Test
     fun `a photo post needs images and a text post does not take them`() {
         val photo = Moments.parse("""{"posts":[${post("photo")}]}""")
         assertFalse(photo.ok)
