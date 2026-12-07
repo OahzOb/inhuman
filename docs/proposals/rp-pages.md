@@ -187,3 +187,21 @@
 6. **状态**：用户决定先把这条线放一边，转去打磨已有功能（故事描写、状态页等）。
    本文继续作为方向记录保留；重新开始时从这一节和 §4 的问题开始，不要回到 §2 的
    页面/调度机制。
+
+---
+
+## 7. 2026-12-07 落地：群聊暂时关闭
+
+用户决定**先把群聊功能关掉**（不是删除），等这一轮打磨和方向重审之后再说。做法是
+新增 `core/engine/.../roleplay/RoleplayFeatures.groupChat = false` 这一个产品闸，
+所有集成点读它：
+
+- 场景设置不显示名册编辑器；`rp_create_scene` / `rp_format` 不再发布 `cast` 字段，
+  版式枚举与工具 schema 不再列出 `group`；
+- 提示词不加 `[GROUP CHAT]` 块，规则块保持单说话人；
+- 已存的群聊场景照常打开：`normalize` 保留存储的 `group` id，`from` 把它回退成
+  `novel` 页；`rp_validate` 会报告该版式在当前构建不可用；
+- 数据（`scene.cast`、`stage.presentation`）原样保留，闸改回 `true` 即恢复。
+
+这与本文的方向讨论不冲突：群聊作为"一次请求多说话人"的形态被记录在
+[rp-group-chat.md](rp-group-chat.md)，关掉的只是它现在是否开放。

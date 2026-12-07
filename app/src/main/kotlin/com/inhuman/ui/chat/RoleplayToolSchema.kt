@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.core.engine.roleplay.RoleplayFeatures
 import com.inhuman.core.engine.roleplay.RoleplayFrontLimits
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayOpeningLimits
@@ -87,7 +88,7 @@ internal object RoleplayToolSchema {
 	)
 
 	/** The `scene` argument's schema: the same fields as `rp_format`'s scene. */
-	fun sceneProperties(): Map<String, Any?> = mapOf(
+	private fun scenePropertiesMap(): Map<String, Any?> = mapOf(
 		"world" to mapOf(
 			"type" to "string",
 			"description" to "The world and its rules for this story.",
@@ -357,6 +358,18 @@ internal object RoleplayToolSchema {
 			"additionalProperties" to false,
 		),
 	)
+
+	/**
+	 * The scene schema for a tool, with a closed feature removed.
+	 *
+	 * A gated feature is absent from the schema rather than offered and then
+	 * refused: the model cannot ask for a roster the picker will not draw
+	 * ([RoleplayFeatures.groupChat]).
+	 */
+	fun sceneProperties(): Map<String, Any?> =
+		scenePropertiesMap().let { scene ->
+			if (RoleplayFeatures.groupChat) scene else scene - "cast"
+		}
 
 	/**
 	 * The `stage` object alone, for a tool that previews a page without

@@ -166,13 +166,31 @@ class RoleplayStageTest {
 
 	@Test
 	fun `screenplay and chat are published, accepted layouts`() {
-		for (layout in StagePresentation.entries) {
+		for (layout in StagePresentation.implemented) {
 			val stage = RoleplayStage.normalize(SceneStage(presentation = layout.id))!!
 			assertEquals(layout.id, stage.presentation)
 			assertTrue(
 				"layout ${layout.id}",
 				RoleplayStage.validate(SceneStage(presentation = layout.id)).none { !it.warning },
 			)
+		}
+		// A closed layout is not published, normalize keeps the stored id so the
+		// data survives, and the validator reports it as unavailable instead of
+		// silently drawing another page.
+		if (!RoleplayFeatures.groupChat) {
+			assertFalse(StagePresentation.implemented.contains(StagePresentation.Group))
+			assertEquals(
+				StagePresentation.Group.id,
+				RoleplayStage.normalize(SceneStage(presentation = StagePresentation.Group.id))!!
+					.presentation,
+			)
+			assertTrue(
+				RoleplayStage.validate(SceneStage(presentation = StagePresentation.Group.id))
+					.any { it.field == "stage.presentation" && !it.warning },
+			)
+			// The renderer asks `from`, not `fromOrNull`: a stored closed layout
+			// draws as the ordinary page instead of failing to open.
+			assertEquals(StagePresentation.Novel, StagePresentation.from(StagePresentation.Group.id))
 		}
 	}
 
@@ -233,7 +251,7 @@ class RoleplayStageTest {
 		for (field in StagePanelField.entries) {
 			assertTrue(RoleplayStage.validate(SceneStage(panel = listOf(field.id))).none { !it.warning })
 		}
-		for (layout in StagePresentation.entries) {
+		for (layout in StagePresentation.implemented) {
 			assertTrue(
 				RoleplayStage.validate(SceneStage(presentation = layout.id)).none { !it.warning },
 			)
@@ -391,7 +409,8 @@ class RoleplayStageTest {
 		val text = RoleplaySpec.text
 		val ids = buildList {
 			addAll(StageMood.entries.map { it.id })
-			addAll(StagePresentation.entries.map { it.id })
+			// Published layouts, not every enum entry: a closed one is absent.
+			addAll(StagePresentation.implemented.map { it.id })
 			addAll(StageOrnament.entries.map { it.id })
 			addAll(StageAccent.entries.map { it.id })
 			addAll(StageTypeface.entries.map { it.id })

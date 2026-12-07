@@ -62,11 +62,16 @@ class RoleplaySpecTest {
 	fun `the text names every field, limit and the format version`() {
 		val text = RoleplaySpec.text
 		(RoleplaySpec.cardFields + RoleplaySpec.sceneFields)
+			// A closed feature's field is not published in the format text.
+			.filter { RoleplayFeatures.groupChat || it.jsonName != "cast" }
 			.map { it.jsonName }
 			.distinct()
 			.forEach { name ->
 				assertTrue("format text must name field $name", text.contains(name))
 			}
+		if (!RoleplayFeatures.groupChat) {
+			assertFalse("a closed feature's field is not published", text.contains("\"cast\""))
+		}
 		assertTrue(text.contains(RoleplaySpec.FORMAT))
 		assertTrue(text.contains(RoleplayLimits.MAX_CARD_CHARS.toString()))
 		assertTrue(text.contains(RoleplayLimits.MAX_SCENE_CHARS.toString()))

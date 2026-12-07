@@ -86,6 +86,16 @@ class RoleplayCastTest {
 			),
 		)
 
+		if (!RoleplayFeatures.groupChat) {
+			// The feature is closed: the roster is kept in the data but nothing
+			// opens it for the model or the page.
+			assertNull(RoleplayPrompt.renderCast(scene, "阿晚"))
+			val sections = RoleplayPrompt.systemSections(RoleplayCard(), scene, "阿晚")
+			assertFalse(sections.any { it.startsWith(RoleplayPrompt.GROUP_MARKER) })
+			assertFalse(sections.any { it.contains("group chat") })
+			return
+		}
+
 		val block = RoleplayPrompt.renderCast(scene, "阿晚")!!
 		assertTrue(block.startsWith(RoleplayPrompt.GROUP_MARKER))
 		assertTrue(block.contains("- 阿晚: Dry, precise."))
@@ -127,6 +137,12 @@ class RoleplayCastTest {
 			"""{"cast":[{"name":"same"},{"name":"same"}]}""",
 		)
 
+		if (!RoleplayFeatures.groupChat) {
+			// A stored roster is not authored while the feature is closed, so it
+			// is not a finding either.
+			assertFalse(result.issues.any { it.field == "cast" })
+			return
+		}
 		assertTrue(result.issues.any { it.field == "cast" && !it.warning })
 		assertFalse(
 			"the validator must not quote the authored name",

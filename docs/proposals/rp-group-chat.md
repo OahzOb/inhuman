@@ -1,7 +1,10 @@
 # 群聊场景：一次回复，多个说话人
 
-> **状态：v1 已实现（2026-12-04）。** 单次请求、模型写全部角色，App 按 `名字：` 拆成
-> 每个人的头像和气泡；每角色一次请求的“真独立”形态仍未做。
+> **状态：v1 已实现（2026-12-04）；功能已于 2026-12-07 关闭，代码与数据保留。**
+> `RoleplayFeatures.groupChat = false`：场景设置不显示名册编辑器，`rp_format`/`rp_create_scene`
+> 不再发布 `cast` 与 `group` 版式，提示词不再加群聊块，已存的群聊场景照常打开但按普通版式绘制；
+> 把常量改回 `true` 即恢复。关闭的背景见 [rp-pages.md](rp-pages.md)（方向重审）。
+> 单次请求、模型写全部角色，App 按 `名字：` 拆成每个人的头像和气泡；每角色一次请求的“真独立”形态仍未做。
 >
 > 关联：[roleplay.md](roleplay.md) §3 形态 C / §7、[cast-run.md](cast-run.md)、
 > [rp-visual-range.md](rp-visual-range.md)（页面轴）、[08-port-philosophy.md](../08-port-philosophy.md) Q4。

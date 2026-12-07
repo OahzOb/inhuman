@@ -194,7 +194,8 @@ object RoleplayPrompt {
 		sections += PLAYER_INPUT_CONVENTIONS
 		sections += renderRules(
 			characterName,
-			group = scene != null && RoleplayCast.isGroup(scene.cast, characterName),
+			group = RoleplayFeatures.groupChat && scene != null &&
+				RoleplayCast.isGroup(scene.cast, characterName),
 		)
 		return sections
 	}
@@ -215,6 +216,9 @@ object RoleplayPrompt {
 	 * prose already is.
 	 */
 	fun renderCast(scene: RoleplayScene, characterName: String): String? {
+		// The group page is built but closed ([RoleplayFeatures.groupChat]);
+		// a stored cast is kept, and a reopened gate restores the block.
+		if (!RoleplayFeatures.groupChat) return null
 		val cast = RoleplayCast.roster(scene.cast, characterName)
 		if (cast.size < 2) return null
 		return buildString {

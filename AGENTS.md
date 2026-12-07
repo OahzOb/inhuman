@@ -84,7 +84,8 @@ Two consequences bind every future change, and neither is negotiable:
 the system message by `core/engine/.../roleplay/`; they add no tool, approval,
 SSH grant or network path, and nothing in the capability checks reads them. Do
 not turn role-play into a permission level, a global switch or a second turn
-loop: a scene is either one character or a **single-call group chat** -- a cast
+loop: a scene is either one character or a single-call group chat (built and
+currently closed, `RoleplayFeatures.groupChat`) -- a cast
 (`scene.cast`) whose members the model writes in one reply, each line prefixed
 `名字：` -- while per-speaker model calls (several calls per turn,
 `messages.speakerId`) remain a separate design that answers
@@ -700,7 +701,11 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   else into narration; the split is display-only, so the raw reply, copy, export
   and Source keep the cues. One request and one message row: no per-speaker
   model calls, no `messages.speakerId`, no second turn loop (that is Phase 3) and
-  no new capability. See `docs/proposals/rp-group-chat.md`.
+  no new capability. See `docs/proposals/rp-group-chat.md`. **Closed again on
+  2026-12-07** (`RoleplayFeatures.groupChat = false`): the cast editor, the
+  prompt block, the `group` layout and the `rp_format`/`rp_create_scene` fields
+  are absent; a stored cast is kept untouched and its scene opens on the
+  ordinary page; flip the constant and its gate checks to reopen it.
 - **A scene's typed status document is display data with two hidden passes, and
   nothing may block the turn.** `sceneJson.state` (`SceneState`,
   `core/engine/.../roleplay/RoleplayState.kt`: kinds/limits/`normalize`/

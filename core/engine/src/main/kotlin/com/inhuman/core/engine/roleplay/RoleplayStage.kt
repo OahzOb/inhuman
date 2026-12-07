@@ -296,9 +296,13 @@ enum class StagePresentation(val id: String) {
          * The layouts the app can actually draw.
          *
          * The schema and the picker publish exactly this list; a reserved value
-         * would be the "greyed row" the catalogue refuses, in text form.
+         * would be the "greyed row" the catalogue refuses, in text form. A
+         * layout behind a closed product gate ([RoleplayFeatures]) is not in
+         * this list, so `from` falls back to the ordinary page for a scene that
+         * stored it and nothing offers it for a new one.
          */
-        val implemented: List<StagePresentation> = entries.toList()
+        val implemented: List<StagePresentation> =
+            entries.filter { it != Group || RoleplayFeatures.groupChat }
 
         fun fromOrNull(raw: String?): StagePresentation? {
             val id = raw?.trim()?.lowercase().orEmpty()
@@ -824,7 +828,10 @@ object RoleplayStage {
         return SceneStage(
             version = VERSION,
             mood = StageMood.from(raw.mood).id,
-            presentation = StagePresentation.from(raw.presentation).id,
+            // A known id is kept even when its layout is behind a closed gate:
+            // the stored page survives, and `from` falls back to the ordinary
+            // one when drawing it. An unknown id still canonicalises to novel.
+            presentation = (StagePresentation.fromOrNull(raw.presentation) ?: StagePresentation.Novel).id,
             ornament = StageOrnament.from(raw.ornament).id,
             accent = StageAccent.from(raw.accent).id,
             typeface = StageTypeface.from(raw.typeface).id,
@@ -871,12 +878,24 @@ object RoleplayStage {
             )
         }
         val describedPresentation = StagePresentation.fromOrNull(raw.presentation)
-        if (raw.presentation.isNotBlank() && describedPresentation == null) {
-            val known = StagePresentation.entries.joinToString(", ") { it.id }
-            issues += RoleplayValidator.Issue(
-                "stage.presentation",
-                "unknown presentation; allowed: $known",
-            )
+        when {
+            raw.presentation.isBlank() -> Unit
+            describedPresentation == null -> {
+                val known = StagePresentation.implemented.joinToString(", ") { it.id }
+                issues += RoleplayValidator.Issue(
+                    "stage.presentation",
+                    "unknown presentation; allowed: $known",
+                )
+            }
+            // A closed layout is not silently drawn as another page: the author
+            // is told it is unavailable in this build ([RoleplayFeatures]).
+            describedPresentation !in StagePresentation.implemented -> {
+                val known = StagePresentation.implemented.joinToString(", ") { it.id }
+                issues += RoleplayValidator.Issue(
+                    "stage.presentation",
+                    "that presentation is not available in this build; allowed: $known",
+                )
+            }
         }
         if (raw.ornament.isNotBlank() && StageOrnament.fromOrNull(raw.ornament) == null) {
             issues += RoleplayValidator.Issue(

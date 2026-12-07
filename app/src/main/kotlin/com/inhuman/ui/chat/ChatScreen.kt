@@ -171,6 +171,7 @@ import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayCast
 import com.inhuman.core.engine.roleplay.RoleplayCastMember
 import com.inhuman.core.engine.roleplay.RoleplayField
+import com.inhuman.core.engine.roleplay.RoleplayFeatures
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayStage
@@ -8892,7 +8893,11 @@ private fun scenePreviewBody(
 	cast: List<RoleplayCastMember>,
 ): String {
 	val names = cast.map { it.name.trim() }.filter { it.isNotEmpty() }
-	return if (stage?.presentation == StagePresentation.Group.id && names.size >= 2) {
+	return if (
+		RoleplayFeatures.groupChat &&
+		stage?.presentation == StagePresentation.Group.id &&
+		names.size >= 2
+	) {
 		stringResource(R.string.scene_preview_sample_group, names[0], names[1])
 	} else {
 		stringResource(R.string.scene_preview_sample)
@@ -9062,6 +9067,11 @@ private fun SceneSettingsDialog(
 			value = notes,
 			hint = stringResource(R.string.scene_notes_hint),
 		) { notes = it }
+		// The group-chat roster is built but closed ([RoleplayFeatures.groupChat])
+		// until the page direction settles: no editor, no page, no prompt block.
+		// A stored roster is kept untouched, and reopening the gate restores all
+		// three without touching the scene JSON.
+		if (RoleplayFeatures.groupChat) {
 		// Group chat roster. One member is an ordinary scene; two or more turn
 		// the reply into a group chat where each line names its speaker. The
 		// name is the only attribution the page has, so it is a plain line
@@ -9134,6 +9144,7 @@ private fun SceneSettingsDialog(
 					}
 				},
 			) { Text(stringResource(R.string.scene_cast_add)) }
+		}
 		}
 		// Appearance: the page's whole vocabulary, each choice named and
 		// app-authored. The preview above the chips is the same painter the

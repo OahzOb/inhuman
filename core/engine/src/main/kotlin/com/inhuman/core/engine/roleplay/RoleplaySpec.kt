@@ -235,11 +235,17 @@ object RoleplaySpec {
 			"The scene is the story around a character: world, premise, who the player " +
 				"is, narration. A scene started without one is legal.",
 		)
-		sceneFields.forEach { field -> appendField(this, field) }
+		sceneFields
+			// A closed feature is not published: the model cannot ask for a
+			// roster the picker will not draw ([RoleplayFeatures.groupChat]).
+			.filter { RoleplayFeatures.groupChat || it.jsonName != "cast" }
+			.forEach { field -> appendField(this, field) }
 		appendLine("  total scene text: ≤ ${RoleplayLimits.MAX_SCENE_CHARS} characters")
 		appendLine()
-		appendCast()
-		appendLine()
+		if (RoleplayFeatures.groupChat) {
+			appendCast()
+			appendLine()
+		}
 		appendStage()
 		appendLine()
 		appendFront()
@@ -341,10 +347,14 @@ object RoleplaySpec {
 		}
 		appendLine(
 			"  - presentation (one of " +
-				"${StagePresentation.entries.joinToString(" | ") { it.id }}): how the reply " +
-				"is laid out; novel is a prose page, chat shows speech in bubbles, " +
-				"screenplay gives each cue line a speaker, and group draws one avatar " +
-				"and bubble per member of a two-or-more cast",
+				"${StagePresentation.implemented.joinToString(" | ") { it.id }}): how the " +
+				"reply is laid out; novel is a prose page, chat shows speech in bubbles, " +
+				"screenplay gives each cue line a speaker" +
+				if (RoleplayFeatures.groupChat) {
+					", and group draws one avatar and bubble per member of a two-or-more cast"
+				} else {
+					""
+				},
 		)
 		appendLine(
 			"  - ornament (one of ${StageOrnament.entries.joinToString(" | ") { it.id }}): " +

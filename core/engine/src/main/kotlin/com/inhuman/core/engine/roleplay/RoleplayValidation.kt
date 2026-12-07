@@ -128,10 +128,15 @@ object RoleplayValidator {
 				warning = true,
 			)
 		}
-		RoleplayLimits.sceneErrors(scene).forEach { error ->
-			issues += Issue(fieldName(error.field), lengthProblem(error))
-		}
-		issues += castIssues(scene.cast)
+		RoleplayLimits.sceneErrors(scene)
+			// A closed feature is not a finding: a stored cast is kept but not
+			// authored or drawn, so reporting its shape would describe a page
+			// the app does not open ([RoleplayFeatures.groupChat]).
+			.filter { RoleplayFeatures.groupChat || it.field != RoleplayField.Cast }
+			.forEach { error ->
+				issues += Issue(fieldName(error.field), lengthProblem(error))
+			}
+		if (RoleplayFeatures.groupChat) issues += castIssues(scene.cast)
 		scene.stage?.let { issues += RoleplayStage.validate(it) }
 		scene.front?.let { issues += RoleplayFront.validate(it) }
 		scene.state?.let { issues += RoleplayState.validate(it) }
@@ -298,7 +303,7 @@ object RoleplayValidator {
 			append("; ").append(RoleplayStage.describe(stage))
 		}
 		val cast = RoleplayCast.normalize(scene.cast)
-		if (cast.isNotEmpty()) {
+		if (RoleplayFeatures.groupChat && cast.isNotEmpty()) {
 			append("; cast: ").append(cast.size)
 			append(if (cast.size == 1) " member" else " members")
 			append(" (").append(cast.joinToString(", ") { it.name }).append(")")
