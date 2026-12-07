@@ -557,8 +557,8 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   change: role-play becomes the workshop; a configuration row becomes an
   ordinary permanent workspace when a role-play row existed (files and
   conversations kept, helpers and context lost), else it becomes the workshop.
-  A non-scene conversation gets sixteen helpers after the allow-list:
-  `rp_format`, `rp_validate` (needs `read_file`/`list_files`),
+  A non-scene conversation gets seventeen helpers after the allow-list:
+  `rp_format`, `rp_validate` (needs `read_file`/`list_files`), `post_moments` (publishes the Moments posts file the conversation
   `rp_create_scene`, `app_list_assistants`, `app_read_assistant`,
   `app_propose_assistant`, `app_list_instructions`, `app_read_instruction`,
   `app_propose_instruction`, `app_list_prompts`, `app_read_prompt`,
@@ -848,14 +848,14 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `{"path":...,"posts":N,"images":M}`. That manifest is what the chat card renders
   and what `toUi` re-parses after a reload; the posts are read from the workspace
   by the separate Moments page, never from the reply text, the system prompt or a
-  database table. The page scans `moments/` on open (bounded), draws text / photo
+  database table. It is a host-attached workshop helper, not a catalogue tool: it does not appear in any picker, is absent outside the workshop and in scenes, and attaches only when the conversation already has a write tool. The page scans `moments/` on open (bounded), draws text / photo
   grid / link card, loads images through `loadWorkspaceImage` (workspace-relative
   only -- no URLs, no network) and opens them in `ImageViewerDialog`. Keep the
   format parser and the tool's validation in the same place (`Moments.kt`).
   Comments are post content in the same file (`comments`); do not add likes,
   user replies or a second turn loop for v1, and note the demo script
   (`README` marker `moments`) is the offline verification path. Design:
-  `docs/proposals/moments.md`; invariant: `docs/07-gotchas.md` A57.
+  `docs/proposals/moments.md`; invariant: `docs/07-gotchas.md` A58.
 - **The final-answer retry keeps tools but suppresses calls.** The **Answer
   again** choice in Rewind rewrites final text from existing results; keeping the
   definitions preserves the cache prefix, while a transient system instruction

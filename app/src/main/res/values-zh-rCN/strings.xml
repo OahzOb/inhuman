@@ -33,7 +33,6 @@
 	<string name="chat_tools_group_bilibili">B 站只读</string>
 	<string name="chat_tools_group_download">URL 下载</string>
 	<string name="chat_tools_group_media">媒体</string>
-	<string name="chat_tools_group_content">创作</string>
 	<string name="chat_moments_title">朋友圈</string>
 	<string name="chat_moments_card_counts">%1$d 条帖子 · %2$d 张图片</string>
 	<string name="chat_moments_card_open">打开朋友圈</string>

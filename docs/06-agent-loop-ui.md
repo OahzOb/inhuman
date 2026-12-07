@@ -1724,10 +1724,10 @@ numbers, exclusions and the persisted stub.
 
 ### Moments: a chat and a posts page
 
-A conversation can produce a Moments (朋友圈) feed without a second turn loop or a new
+A workshop conversation can produce a Moments (朋友圈) feed without a second turn loop or a new
 content model. The agent writes this turn's posts to `moments/<slug>.json` with the
 ordinary `write_file`/`append_file` tools, then calls the free, non-mutating
-`post_moments` with that path. The tool validates the file (closed post types
+`post_moments` with that path. That tool is a host-attached workshop helper (not a catalogue entry or a picker row; absent in ordinary workspaces and in scenes; attached only when the conversation already has a write tool). It validates the file (closed post types
 `text`/`photo`/`link`, 1-5 posts, text ≤ 2000 characters, 1-9 photo images, 1-64 KiB
 file, and every image must exist in the workspace and start with a real image
 header) and returns a compact manifest: `{"path":...,"posts":N,"images":M}`. The

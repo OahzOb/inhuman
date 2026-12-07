@@ -56,6 +56,15 @@ internal data class WorkshopHelpersPlan(
 	val rehearse: Boolean,
 	val preview: Boolean,
 	val readConversation: Boolean,
+	/**
+	 * Whether `post_moments` is attached.
+	 *
+	 * The Moments posts are a file the agent writes and a page the user opens;
+	 * it belongs to authoring, not to an ordinary chat. It needs a write tool in
+	 * the conversation, because publishing is only the second half of
+	 * "write `moments/<slug>.json`, then publish it".
+	 */
+	val moments: Boolean,
 ) {
 	companion object {
 		/** The plan when no helper may be attached. */
@@ -77,6 +86,7 @@ internal data class WorkshopHelpersPlan(
 			rehearse = false,
 			preview = false,
 			readConversation = false,
+			moments = false,
 		)
 	}
 }
@@ -140,5 +150,9 @@ internal fun planWorkshopHelpers(
 		// conversation, and the text comes from the app's own database. No
 		// file capability is involved.
 		readConversation = true,
+		// Authoring, and only where the agent can already write a file: the tool
+		// publishes the posts file the write tool created, so a conversation
+		// without a write capability cannot use it.
+		moments = allowed.any { it == "write_file" || it == "append_file" },
 	)
 }

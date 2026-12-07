@@ -33,7 +33,6 @@
 	<string name="chat_tools_group_bilibili">Bilibili reads</string>
 	<string name="chat_tools_group_download">URL download</string>
 	<string name="chat_tools_group_media">Media</string>
-	<string name="chat_tools_group_content">Content</string>
 	<string name="chat_moments_title">Moments</string>
 	<string name="chat_moments_card_counts">%1$d posts · %2$d photos</string>
 	<string name="chat_moments_card_open">Open Moments</string>

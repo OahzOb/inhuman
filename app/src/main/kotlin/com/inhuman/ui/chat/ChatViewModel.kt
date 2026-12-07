@@ -8655,6 +8655,13 @@ class ChatViewModel(
 					if (workshopHelpers.validate && ws != null) {
 						add(RoleplayValidateTool(ws))
 					}
+					// Moments: a workshop authoring helper, like the proposals
+					// around it -- not a selectable capability. It reads the posts
+					// file the conversation's own write tool produced and returns
+					// the card the separate page opens.
+					if (workshopHelpers.moments && ws != null) {
+						add(PostMomentsTool(ws))
+					}
 					if (workshopHelpers.createScene) {
 						// Preview-only: the result is a card the user taps. The
 						// tool never writes a conversation, so it needs no

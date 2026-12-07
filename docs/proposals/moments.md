@@ -4,7 +4,7 @@
 > 帖子是工作区文件，工具结果只留一份紧凑清单。无 schema 变更。
 > 关联：`rp-pages.md`（被推翻的"多页面/多阶段"方向）、`rp-formatting.md` §0
 > （不依赖模型遵守输出格式）、`docs/06-agent-loop-ui.md`、`docs/13-product.md`、
-> `docs/07-gotchas.md` A57。
+> `docs/07-gotchas.md` A58。
 
 ---
 
@@ -26,6 +26,7 @@
 - **帖子先写成文件。** agent 用已有的 `write_file`（或 `append_file`）把这一轮的帖子写成
   `moments/<slug>.json`，格式见 §3。帖子可能是长文，写文件是模型本来就有的能力，也可以
   分次追加；把整页文字塞进工具参数正是要避免的。
+- **只在工坊里出现。** `post_moments` 不是 `ToolCatalog` 里的可选择工具，而是像 `rp_format` 一样由宿主附加的工坊辅助：不进选择器、普通工作区没有、场景没有；只有对话本身已有写文件工具（`write_file`/`append_file`）时才附加。
 - **工具只收路径。** `post_moments` 接收 `moments/<slug>.json`，读取并校验，返回一份**紧凑
   清单**（路径、帖子数、图片数）。不创建任何东西，`mutates = false`。
 - **聊天里是一张卡。** 工具结果渲染成"朋友圈 · N 条帖子 · M 张图片 · 打开朋友圈"，不把
@@ -82,9 +83,7 @@
 
 ## 4. 工具与成本
 
-- `post_moments` 进 `ToolCatalog`（免费、非 optIn、workspaceBound、mutates=false），在工具
-  选择器里属于新的 **创作** 家族。`null`（全部工具）会包含它；显式旧列表不会自动获得新
-  工具，符合既有规则。
+- `post_moments` 是工坊附加的宿主辅助，不是可选择工具：不进 `ToolCatalog`、不进任何选择器，普通工作区和场景都没有；只有工坊的非场景对话、且对话已有 `write_file`/`append_file` 时才附加（`WorkshopToolsPlan`）。它免费、`mutates = false`、不花钱。
 - 出图仍是原有媒体工具：它们各自按已配置后端计费/免费并在工具行显示；`post_moments` 自己
   不花钱。工具描述明确要求"只为用户要的图生成"，并说明生成图片需要先拿回工作区路径。
 - 模型仍然看不见自己生成的图（已知限制）。帖子不要求它看见；需要看效果时 `rp_preview`
@@ -101,7 +100,8 @@
 | `app/.../ui/chat/ChatViewModel.kt` | 注册工具；有结果时实时解析清单；历史加载时重建卡片；打开/关闭页面时读目录 |
 | `app/.../ui/chat/ChatScreen.kt` | 工具结果换成卡片；页面挂在聊天页顶层；卡片按钮回调 |
 | `app/.../ui/common/ToolGroups.kt`、`ToolGroupRows.kt` | 新增"创作"家族与标题 |
-| `core/ai/.../tools/ToolCatalog.kt` | `post_moments` 条目 |
+| `app/.../ui/chat/WorkshopToolsPlan.kt`、`ChatViewModel.kt` | `post_moments` 作为工坊辅助附加（非场景、工坊、已有写工具），不进 `ToolCatalog` |
+| `core/ai/.../tools/ToolCatalog.kt` | 无条目（辅助不参与选择器/审批/缺口报告） |
 | `core/ai/.../provider/demo/DemoProvider.kt` | 演示脚本：写 `moments/demo.json` 再发布（仅当文件工具和该工具都被提供） |
 | `app/.../res/values*/strings.xml` | 卡片、页面、工具家族、工具行文案 |
 | `app/src/test/.../MomentsTest.kt`（新） | 解析/校验/上限/路径拒绝/扫描顺序/清单往返/工具成功与拒绝 |

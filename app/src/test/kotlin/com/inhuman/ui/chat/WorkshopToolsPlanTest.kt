@@ -61,6 +61,9 @@ class WorkshopToolsPlanTest {
 		assertTrue(plan.preview)
 		// The share read is local information gated by the workshop's list.
 		assertTrue(plan.readConversation)
+		// Moments posting is authoring: it publishes the posts file the
+		// conversation's own write tool produced.
+		assertTrue(plan.moments)
 		// App configuration.
 		assertTrue(plan.listAssistants)
 		assertTrue(plan.readAssistant)
@@ -81,6 +84,8 @@ class WorkshopToolsPlanTest {
 		assertTrue("the proposal only previews data", writeOnly.createScene)
 		assertFalse("rp_validate would be a new read path", writeOnly.validate)
 		assertFalse("the folder source reads a story file too", writeOnly.storyFolder)
+		// Publishing needs a write capability, and these two names provide it.
+		assertTrue("moments publishes what a write tool wrote", writeOnly.moments)
 	}
 
 	@Test
@@ -121,5 +126,7 @@ class WorkshopToolsPlanTest {
 		assertTrue(plan.preview)
 		// Reading a shared conversation is the app's own database text.
 		assertTrue(plan.readConversation)
+		// No write tool, no posts file to publish.
+		assertFalse(plan.moments)
 	}
 }
