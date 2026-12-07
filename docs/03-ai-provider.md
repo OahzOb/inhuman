@@ -919,7 +919,9 @@ images per reply, decoded through the same `DocumentsProvider` URI as Files and
 downsampled to 1200 px. A tool result row that names such a path shows the image
 too, because that row is where someone checks what a call produced. `comfy_image`
 ends its result with the syntax to use, which is how the model learns it without
-a static prompt block.
+a static prompt block. Tapping an inline image opens `ImageViewerDialog`: full
+screen, the reply's images in reading order, pinch or double-tap to zoom, and
+while a page is zoomed the pager stops taking the horizontal drag.
 **The agent names the output, and may ask for a batch.** `comfy_image` takes
 `path` (workspace-relative; the image suffix follows the file, a typed suffix is
 renamed rather than doubled, and an existing file is refused -- a render is the

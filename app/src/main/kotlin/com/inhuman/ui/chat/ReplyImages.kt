@@ -86,14 +86,19 @@ internal fun rememberReplyImages(workspaceId: String?, text: String): Map<String
 		}
 		images = withContext(Dispatchers.IO) {
 			paths.mapNotNull { path ->
-				decode(context, workspaceId, path)?.let { path to it }
+				loadWorkspaceImage(context, workspaceId, path)?.let { path to it }
 			}.toMap()
 		}
 	}
 	return images
 }
 
-private fun decode(context: Context, workspaceId: String, path: String): ImageBitmap? {
+/** One workspace image, decoded with the same bounds as the inline copy. */
+internal fun loadWorkspaceImage(
+	context: Context,
+	workspaceId: String,
+	path: String,
+): ImageBitmap? {
 	val uri = workspaceFileUri(context, workspaceId, path)
 	val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
 	runCatching {

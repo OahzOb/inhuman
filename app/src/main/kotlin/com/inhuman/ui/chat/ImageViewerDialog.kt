@@ -1,0 +1,190 @@
+package com.inhuman.ui.chat
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.inhuman.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * One reply's images, full screen: swipe between them, pinch to zoom.
+ *
+ * The transcript draws images small on purpose -- a reply is text with a
+ * picture in it -- so looking at one properly needs a surface of its own. The
+ * pager is over the **paths the reply named**, in reading order, and each page
+ * carries its own zoom: while a page is zoomed the pager stops stealing the
+ * horizontal drag, which is the one interaction that otherwise makes a zoomed
+ * image feel broken.
+ *
+ * Nothing is fetched. Each page is decoded from the conversation's workspace on
+ * first view and kept for the session, through the same provider URI as the
+ * inline copy.
+ */
+@Composable
+internal fun ImageViewerDialog(
+	paths: List<String>,
+	startAt: String,
+	workspaceId: String?,
+	onDismiss: () -> Unit,
+) {
+	if (paths.isEmpty() || workspaceId == null) return
+	val context = LocalContext.current
+	val startIndex = paths.indexOf(startAt).coerceAtLeast(0)
+	val pager = rememberPagerState(initialPage = startIndex) { paths.size }
+	val scale = remember { mutableStateMapOf<Int, Float>() }
+	val offset = remember { mutableStateMapOf<Int, Offset>() }
+	val bitmaps = remember(workspaceId) { mutableStateMapOf<String, ImageBitmap>() }
+	var loading by remember { mutableStateOf<String?>(paths[startIndex]) }
+	val counter = stringResource(R.string.chat_image_position, pager.currentPage + 1, paths.size)
+	val hint = stringResource(R.string.chat_image_viewer_hint)
+
+	Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+		Box(
+			modifier = Modifier
+				.fillMaxSize()
+				.background(Color.Black.copy(alpha = 0.94f)),
+		) {
+			HorizontalPager(
+				state = pager,
+				modifier = Modifier.fillMaxSize(),
+				// A zoomed page owns the horizontal drag; at 1x the pager swipes.
+				userScrollEnabled = (scale[pager.currentPage] ?: 1f) <= 1.01f,
+			) { page ->
+				val path = paths[page]
+				val bitmap = bitmaps[path]
+				LaunchedEffect(path) {
+					if (bitmap == null) {
+						loading = path
+						val loaded = withContext(Dispatchers.IO) {
+							loadWorkspaceImage(context, workspaceId, path)
+						}
+						loaded?.let { bitmaps[path] = it }
+						loading = null
+					}
+				}
+				val pageScale = scale[page] ?: 1f
+				val pan = offset[page] ?: Offset.Zero
+				val transform = rememberTransformableState { zoomChange, panChange, _ ->
+					scale[page] = (pageScale * zoomChange).coerceIn(1f, 5f)
+					offset[page] = if ((scale[page] ?: 1f) > 1f) pan + panChange else Offset.Zero
+				}
+				Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+					if (bitmap == null) {
+						Text(
+							text = if (loading == path) stringResource(R.string.chat_image_loading)
+							else stringResource(R.string.chat_image_missing),
+							color = Color.White,
+						)
+					} else {
+						Image(
+							bitmap = bitmap,
+							contentDescription = null,
+							contentScale = ContentScale.Fit,
+							modifier = Modifier
+								.fillMaxSize()
+								.graphicsLayer(
+									scaleX = pageScale,
+									scaleY = pageScale,
+									translationX = pan.x,
+									translationY = pan.y,
+								)
+								.transformable(transform, enabled = true)
+								// Double-tap toggles between fit and 2.5x at the centre;
+								// a viewer without it makes zoom feel accidental.
+								.pointerInput(path) {
+									detectTapGestures(
+										onDoubleTap = {
+											val zoomed = (scale[page] ?: 1f) > 1.01f
+											scale[page] = if (zoomed) 1f else 2.5f
+											offset[page] = Offset.Zero
+										},
+									)
+								},
+						)
+					}
+				}
+			}
+			Text(
+				text = counter,
+				color = Color.White,
+				modifier = Modifier
+					.align(Alignment.TopCenter)
+					.padding(top = 24.dp),
+			)
+			Text(
+				text = hint,
+				color = Color.White.copy(alpha = 0.7f),
+				modifier = Modifier
+					.align(Alignment.BottomCenter)
+					.padding(bottom = 28.dp),
+			)
+		}
+	}
+}
+
+/**
+ * A reply's Markdown, with its images opening the viewer on tap.
+ *
+ * The dialog lives here rather than in `MessageBubble` so every surface that
+ * renders a reply image gets the same gestures without threading state through
+ * the bubble's twenty parameters. [allPaths] is what the pager walks: the
+ * images this text names, in order.
+ */
+@Composable
+internal fun ReplyMarkdown(
+	text: String,
+	parsed: com.mikepenz.markdown.model.State?,
+	deltas: kotlinx.coroutines.channels.Channel<String>?,
+	isStreaming: Boolean,
+	workspaceId: String?,
+	workspaceImages: Map<String, ImageBitmap>,
+	allPaths: List<String>,
+) {
+	var viewing by remember(text) { mutableStateOf<String?>(null) }
+	MarkdownText(
+		text = text,
+		parsed = parsed,
+		deltas = deltas,
+		isStreaming = isStreaming,
+		workspaceImages = workspaceImages,
+		onImageClick = { path -> viewing = path },
+	)
+	viewing?.let { start ->
+		ImageViewerDialog(
+			paths = allPaths.ifEmpty { listOf(start) },
+			startAt = start,
+			workspaceId = workspaceId,
+			onDismiss = { viewing = null },
+		)
+	}
+}

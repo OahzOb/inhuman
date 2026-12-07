@@ -3250,3 +3250,13 @@ dressed as a renderer feature. The fence is the URL shape, in `ReplyImages`:
 
 `ReplyImagesTest` pins the four rules; the renderer side is `MarkdownText`'s
 `workspaceImages` parameter, which draws only what the caller resolved.
+**The viewer is one gesture further, not a second source.** `ImageViewerDialog`
+decodes each page through the same `loadWorkspaceImage` the inline copy uses and
+walks `ReplyImages.paths(text)` -- the paths the reply named, in order -- so it
+can only ever show what the transcript could already show. Two details are
+load-bearing: a page's zoom **disables the pager's horizontal drag** while it is
+zoomed (`userScrollEnabled = scale <= 1.01f`), because otherwise a pinch makes
+the next swipe jump to another image mid-zoom; and the dialog is hosted by
+`ReplyMarkdown`, not `MessageBubble`, so the tool-result image gets the same
+gestures without threading state through the bubble. A missing file shows "no
+longer in the workspace" rather than an empty black page.

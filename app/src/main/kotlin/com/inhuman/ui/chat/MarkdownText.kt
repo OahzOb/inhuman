@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -153,6 +154,8 @@ fun MarkdownText(
 	 * files the caller resolved through the workspace, never a URL.
 	 */
 	workspaceImages: Map<String, ImageBitmap> = emptyMap(),
+	/** Tapping a workspace image; null makes the image inert, as before. */
+	onImageClick: ((String) -> Unit)? = null,
 ) {
 	val colors = markdownColor(
 		text = MaterialTheme.colorScheme.onSurface,
@@ -181,7 +184,7 @@ fun MarkdownText(
 	val math = rememberMathImageTransformer()
 	// Math is asked first so a formula keeps its own painter; then a workspace
 	// image; anything else (a real URL, an anchor) stays the renderer's default.
-	val transformer = remember(math, workspaceImages) {
+	val transformer = remember(math, workspaceImages, onImageClick) {
 		object : ImageTransformer {
 			@Composable
 			override fun transform(link: String): ImageData? {
