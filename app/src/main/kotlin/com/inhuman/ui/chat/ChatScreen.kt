@@ -5885,6 +5885,8 @@ private enum class ReplySpeechState { Idle, Preparing, Playing, Paused }
 private fun AttachmentPreview(
 	attachment: PendingAttachment,
 	onLoadBytes: suspend (String) -> ByteArray?,
+	/** Opens the full-screen viewer; null keeps the thumbnail inert. */
+	onOpen: (() -> Unit)? = null,
 ) {
 	val isImage = isImageAttachment(attachment.mimeType, attachment.displayName)
 	var decoded by remember(attachment.relativePath) {
@@ -5902,7 +5904,10 @@ private fun AttachmentPreview(
 			contentScale = ContentScale.Crop,
 			modifier = Modifier
 				.size(ATTACHMENT_PREVIEW_DP.dp)
-				.clip(MaterialTheme.shapes.small),
+				.clip(MaterialTheme.shapes.small)
+				// A thumbnail is a picture, and a picture on a phone wants to be
+				// tappable: this is the same viewer the inline images use.
+				.clickable(enabled = onOpen != null) { onOpen?.invoke() },
 		)
 	} else {
 		Text(
@@ -6409,13 +6414,28 @@ private fun MessageBubble(
 				// its file name. Non-images and unreadable files keep the chip
 				// that was the only rendering before this.
 				if (message.attachments.isNotEmpty()) {
+					val imageAttachments = message.attachments
+						.filter { isImageAttachment(it.mimeType, it.displayName) }
+						.map { it.relativePath }
+					var attachmentViewer by remember(message.id) {
+						mutableStateOf<String?>(null)
+					}
 					Row(horizontalArrangement = Arrangement.spacedBy(Layout.Space.InMessage)) {
 						message.attachments.forEach { attachment ->
 							AttachmentPreview(
 								attachment = attachment,
 								onLoadBytes = onLoadAttachmentPreview,
+								onOpen = { attachmentViewer = attachment.relativePath },
 							)
 						}
+					}
+					attachmentViewer?.let { start ->
+						ImageViewerDialog(
+							paths = imageAttachments,
+							startAt = start,
+							workspaceId = workspaceId,
+							onDismiss = { attachmentViewer = null },
+						)
 					}
 				}
 
