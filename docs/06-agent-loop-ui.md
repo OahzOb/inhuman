@@ -2032,7 +2032,14 @@ message sat beside a blank 48dp-wide column, and the text itself had only a few
 characters per line. The composer is now one bounded surface with a full-width
 text area and a single 48dp action row underneath (attach — which offers files
 or the camera — and microphone on the left, ring and send/stop on the right).
-The empty composer is about the same
+**In a focused scene with no reply streaming, the input-mark chips lead that
+same action row** (2026-12-07): the chips take the leading space and the
+attach/send controls follow, so the attach control no longer gets a row to
+itself and an active composer is the text plus one control row. While a reply
+streams the chips keep their own row above the insert/queue/stop trio, which is
+too wide to share. The row is `heightIn(min = 48dp)` rather than a fixed
+height, so a large font grows it instead of clipping a chip. The empty composer
+is about the same
 height as the outlined field it replaced -- the text area is one line rather
 than Material's 56dp box, which pays for the action row -- and a three-line
 message is shorter than it used to be, while every line gets the field's whole

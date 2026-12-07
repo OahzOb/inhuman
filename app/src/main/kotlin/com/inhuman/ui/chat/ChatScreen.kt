@@ -7894,69 +7894,45 @@ private fun Composer(
 				// a phone is the awkward part, and with a plain caret a chip
 				// opens an empty pair (`「」`, caret inside) so the next typed
 				// characters are the marked span. With text selected the chip
-				// still wraps it. An unfocused composer pays no height and there
-				// is no mode to switch; the message stays plain text and the
-				// request builder still sends the characters as typed.
-				if (roleplayHint && inputEnabled && fieldFocused) {
-					Row(
+				// still wraps it. While no reply streams the chips share the
+				// 48dp control row with the attach/send controls instead of
+				// sitting above it, so an active composer is the text plus one
+				// row and the image control no longer has a row to itself. While
+				// a reply streams the rows stay separate: the insert/queue/stop
+				// trio is wide and the chips must not squeeze it. An unfocused
+				// composer pays no height and there is no mode to switch; the
+				// message stays plain text and the request builder still sends
+				// the characters as typed.
+				val showMarks = roleplayHint && inputEnabled && fieldFocused
+				val mergeMarkRow = showMarks && !isStreaming
+				if (showMarks && !mergeMarkRow) {
+					SceneMarkChips(
+						onMark = { applyMarkToDraft(it) },
+						onClear = { clearSelectedMark() },
 						modifier = Modifier
 							.fillMaxWidth()
-							.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)
-							.horizontalScroll(rememberScrollState()),
-						horizontalArrangement = Arrangement.spacedBy(8.dp),
-					) {
-						for (kind in MarkKind.entries) {
-							val description = stringResource(
-								when (kind) {
-									MarkKind.Line -> R.string.scene_mark_line_desc
-									MarkKind.Action -> R.string.scene_mark_action_desc
-									MarkKind.Director -> R.string.scene_mark_director_desc
-								},
-							)
-							AssistChip(
-								onClick = { applyMarkToDraft(kind) },
-								label = {
-									Text(
-										text = stringResource(
-											when (kind) {
-												MarkKind.Line -> R.string.scene_mark_line
-												MarkKind.Action -> R.string.scene_mark_action
-												MarkKind.Director -> R.string.scene_mark_director
-											},
-										),
-										// The one-word label is what a sighted
-										// user reads; a screen reader gets the
-										// chip's description instead of both.
-										modifier = Modifier.clearAndSetSemantics { },
-									)
-								},
-								modifier = Modifier.semantics {
-									contentDescription = description
-								},
-							)
-						}
-						val clearDescription = stringResource(R.string.scene_mark_clear_desc)
-						AssistChip(
-							onClick = { clearSelectedMark() },
-							label = {
-								Text(
-									text = stringResource(R.string.scene_mark_clear),
-									modifier = Modifier.clearAndSetSemantics { },
-								)
-							},
-							modifier = Modifier.semantics {
-								contentDescription = clearDescription
-							},
-						)
-					}
+							.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp),
+					)
 				}
 				Row(
 					modifier = Modifier
 						.fillMaxWidth()
-						.height(48.dp)
+						// heightIn rather than height: at a large font the merged
+						// mark chips grow, and a row that grows is better than a
+						// clipped chip. Buttons are 48dp anyway.
+						.heightIn(min = 48.dp)
 						.padding(horizontal = 2.dp),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
+					// In a focused scene the chips lead this row instead of
+					// living in one above it; the leading controls follow.
+					if (mergeMarkRow) {
+						SceneMarkChips(
+							onMark = { applyMarkToDraft(it) },
+							onClear = { clearSelectedMark() },
+							modifier = Modifier.weight(1f).padding(start = 2.dp),
+						)
+					}
 					if (voiceEnabled) {
 						IconButton(
 							onClick = { toggleVoice() },
@@ -8036,7 +8012,7 @@ private fun Composer(
 						}
 					}
 
-					Spacer(Modifier.weight(1f))
+					if (!mergeMarkRow) Spacer(Modifier.weight(1f))
 
 					// The figures stay one tap away without costing a column of
 					// every line: in the trailing slot the ring reserved its
@@ -8108,6 +8084,73 @@ private fun Composer(
 				}
 			}
 		}
+	}
+}
+
+/**
+ * The four input-mark chips, in whichever row currently hosts them.
+ *
+ * The composer renders this when the field is focused: either as a row of its
+ * own above the 48dp controls row, or -- while no reply is streaming -- as the
+ * leading part of that controls row, so the attach control no longer gets a row
+ * to itself. The chips are described rather than labelled for a screen reader:
+ * the one-word label is what a sighted user reads, and the description states
+ * both gestures (insert at the caret, wrap a selection).
+ */
+@Composable
+private fun SceneMarkChips(
+	onMark: (MarkKind) -> Unit,
+	onClear: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
+	Row(
+		modifier = modifier.horizontalScroll(rememberScrollState()),
+		horizontalArrangement = Arrangement.spacedBy(8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		for (kind in MarkKind.entries) {
+			val description = stringResource(
+				when (kind) {
+					MarkKind.Line -> R.string.scene_mark_line_desc
+					MarkKind.Action -> R.string.scene_mark_action_desc
+					MarkKind.Director -> R.string.scene_mark_director_desc
+				},
+			)
+			AssistChip(
+				onClick = { onMark(kind) },
+				label = {
+					Text(
+						text = stringResource(
+							when (kind) {
+								MarkKind.Line -> R.string.scene_mark_line
+								MarkKind.Action -> R.string.scene_mark_action
+								MarkKind.Director -> R.string.scene_mark_director
+							},
+						),
+						// The one-word label is what a sighted user reads; a
+						// screen reader gets the chip's description instead of
+						// both.
+						modifier = Modifier.clearAndSetSemantics { },
+					)
+				},
+				modifier = Modifier.semantics {
+					contentDescription = description
+				},
+			)
+		}
+		val clearDescription = stringResource(R.string.scene_mark_clear_desc)
+		AssistChip(
+			onClick = onClear,
+			label = {
+				Text(
+					text = stringResource(R.string.scene_mark_clear),
+					modifier = Modifier.clearAndSetSemantics { },
+				)
+			},
+			modifier = Modifier.semantics {
+				contentDescription = clearDescription
+			},
+		)
 	}
 }
 

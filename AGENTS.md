@@ -222,9 +222,16 @@ hairlines not cards, grid at 12% only on empty canvases, shared components in
 `docs/05-files-sandbox.md` § "The design layer".
 
 The composer is one hairline-bounded surface — a full-width text area over a
-48dp action row, attach and microphone left, context ring and send/stop right —
-and it must not consume `safeDrawing` before `imePadding()`. Both were bugs found
-by running the app; see `docs/07-gotchas.md` B32 and `docs/06-agent-loop-ui.md`.
+48dp action row, attach and microphone left, context ring and send/stop right.
+In a focused role-play scene the 台词/动作/剧情/清除 chips lead that row instead
+of sitting in one above it (while a reply streams they keep the separate row,
+because the insert/queue/stop trio is too wide to share), so an active scene
+composer stays one control row and the attach control never gets a row to
+itself. The row is `heightIn(min = 48dp)`, not a fixed height, so a large font
+grows it instead of clipping a chip. The composer must not consume
+`safeDrawing` before `imePadding()`. The surface and the insets were both bugs
+found by running the app; see `docs/07-gotchas.md` B32 and
+`docs/06-agent-loop-ui.md`.
 
 ---
 
