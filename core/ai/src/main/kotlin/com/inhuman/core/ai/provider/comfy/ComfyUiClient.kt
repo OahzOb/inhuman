@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -151,6 +152,39 @@ class ComfyUiClient(
 	}
 
 	/**
+	 * Upload one image into ComfyUI's input folder and return the name to bind.
+	 *
+	 * `/upload/image` is the only way to put a file where a `LoadImage` node can
+	 * name it, which is what img2img and every reference-based character recipe
+	 * needs. The returned name is the server's, not ours: ComfyUI renames a
+	 * collision, and binding a name we guessed would point the graph at a file
+	 * that is not the one just written.
+	 */
+	suspend fun uploadImage(bytes: ByteArray, filename: String): String = withContext(Dispatchers.IO) {
+		val body = MultipartBody.Builder()
+			.setType(MultipartBody.FORM)
+			.addFormDataPart("overwrite", "true")
+			.addFormDataPart(
+				"image",
+				filename,
+				bytes.toRequestBody("application/octet-stream".toMediaType()),
+			)
+			.build()
+		val request = Request.Builder().url("$root/upload/image").post(body).build()
+		client.newCall(request).execute().use { response ->
+			if (!response.isSuccessful) {
+				throw ComfyUiException("ComfyUI refused the input image (HTTP ${response.code})")
+			}
+			val json = runCatching {
+				Json.parseToJsonElement(response.body.string()).jsonObject
+			}.getOrNull()
+			val name = json?.get("name")?.jsonPrimitive?.contentOrNull ?: filename
+			val subfolder = json?.get("subfolder")?.jsonPrimitive?.contentOrNull.orEmpty()
+			if (subfolder.isBlank()) name else "$subfolder/$name"
+		}
+	}
+
+	/**
 	 * One node's schema, or null when the server does not have that class.
 	 *
 	 * Per class rather than the whole `/object_info`, which is megabytes on a
@@ -185,6 +219,9 @@ class ComfyUiClient(
 
 	/** The checkpoints this server can load, in its own order. */
 	suspend fun checkpoints(): List<String> = modelList("CheckpointLoaderSimple")
+
+	/** The upscale models installed on the server, for a hi-res recipe. */
+	suspend fun upscaleModels(): List<String> = modelList("UpscaleModelLoader")
 
 	/** The LoRAs this server can load. */
 	suspend fun loras(): List<String> = modelList("LoraLoader")

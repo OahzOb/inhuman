@@ -37,6 +37,9 @@ class ComfyImageTool(
 
 	override val mutates = true
 
+	/** Input images are copied to the server, so the cap is about that copy. */
+	private val maxInputBytes = 24L * 1024 * 1024
+
 	override val description = """
 		Generate one image on the ComfyUI server the user configured, using one of
 		their saved recipes.
@@ -50,6 +53,12 @@ class ComfyImageTool(
 		running, yours waits and the result says so. This is free (the user's own
 		machine), but it is not instant -- a 832x1216 SDXL image takes some
 		seconds, and the first one after the model was unloaded can take longer.
+
+		An img2img or reference recipe takes an input image: pass `image` with a
+		workspace path and it is uploaded and bound for you. That is the
+		character-consistency lever -- reuse the same portrait across calls -- and
+		it is also how an upscale recipe (UpscaleModelLoader + ImageUpscaleWithModel)
+		enlarges an existing image.
 
 		Output: pass `path` to name the file (workspace-relative, e.g.
 		art/fox.png; the image suffix follows the file), and pass `count` (1-4)
@@ -81,6 +90,14 @@ class ComfyImageTool(
 			"seed" to mapOf(
 				"type" to "integer",
 				"description" to "Repeat a previous result. Omit for a random seed.",
+			),
+			"image" to mapOf(
+				"type" to "string",
+				"description" to
+					"Workspace path of an input image, for an img2img or reference recipe " +
+					"(one whose graph has a LoadImage node). Required when the recipe needs " +
+					"one and refused otherwise. This is how to keep a character consistent: " +
+					"reuse the same portrait every time.",
 			),
 			"path" to mapOf(
 				"type" to "string",
@@ -133,8 +150,54 @@ class ComfyImageTool(
 		val seed = arguments["seed"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
 			?: ComfyRender.randomSeed()
 
+		// The input image, for an img2img or reference recipe. It is uploaded once
+		// per call and reused by every render in it: the bytes are identical, and
+		// `overwrite=true` would only write the same file again.
+		val imageArgument = arguments["image"]?.jsonPrimitive?.contentOrNull
+			?.takeIf { it.isNotBlank() }
+		val hasImageSlot = recipe.bindings.image != null
+		if (imageArgument != null && !hasImageSlot) {
+			return ToolResult(
+				"recipe \"${recipe.name}\" has no image input, so it cannot use one: an " +
+					"img2img or reference recipe binds one (LoadImage -> VAEEncode or an " +
+					"adapter). Use such a recipe, or have one written with comfy_recipe.",
+				isError = true,
+			)
+		}
+		if (imageArgument == null && hasImageSlot) {
+			return ToolResult(
+				"recipe \"${recipe.name}\" needs an input image: pass image=<workspace path> " +
+					"(for example generated/comfy/1796647513986.png)",
+				isError = true,
+			)
+		}
+		val uploadedImage = imageArgument?.let { path ->
+			val resolution = workspace.resolve(path)
+			if (resolution !is SessionWorkspace.Resolution.Ok) {
+				return ToolResult("the workspace refused the input image $path", isError = true)
+			}
+			val file = resolution.file
+			if (!file.isFile) return ToolResult("there is no file at $path", isError = true)
+			if (file.length() > maxInputBytes) {
+				return ToolResult(
+					"the input image is larger than ${maxInputBytes / (1024 * 1024)} MB",
+					isError = true,
+				)
+			}
+			val bytes = runCatching { file.readBytes() }.getOrElse {
+				return ToolResult("could not read $path", isError = true)
+			}
+			runCatching { client.uploadImage(bytes, file.name) }.getOrElse {
+				Diag.w("comfy", "input upload failed", it)
+				return ToolResult(
+					it.message ?: "the input image could not be uploaded",
+					isError = true,
+				)
+			}
+		}
+
 		val rendered = runCatching {
-			ComfyRender.run(client, recipe, prompt, size.first, size.second, seed)
+			ComfyRender.run(client, recipe, prompt, size.first, size.second, seed, uploadedImage)
 		}.getOrElse {
 			Diag.w("comfy", "render failed for ${recipe.name}", it)
 			return ToolResult(it.message ?: "ComfyUI did not finish", isError = true)

@@ -96,6 +96,7 @@ class ComfyRecipeTool(
 		val checkpoints = runCatching { client.checkpoints() }
 			.getOrElse { return ToolResult("cannot reach the ComfyUI server: ${it.message}", true) }
 		val loras = runCatching { client.loras() }.getOrDefault(emptyList())
+		val upscalers = runCatching { client.upscaleModels() }.getOrDefault(emptyList())
 		val saved = recipes.recipes().map { it.name }
 		val classes = ComfyNodeWhitelist.classes.joinToString(", ")
 		return ToolResult.ok(
@@ -104,6 +105,9 @@ class ComfyRecipeTool(
 				append(if (checkpoints.isEmpty()) "(none reported)" else checkpoints.joinToString(", "))
 				append("\nloras: ")
 				append(if (loras.isEmpty()) "(none installed)" else loras.joinToString(", "))
+				append("\nupscale models: ")
+				append(if (upscalers.isEmpty()) "(none installed)" else upscalers.joinToString(", "))
+				append("\n(for an img2img or upscale recipe, comfy_image takes image=<workspace path>)")
 				append("\nrecipes already saved: ")
 				append(if (saved.isEmpty()) "(none)" else saved.joinToString(", "))
 				append("\nallowed node classes for a recipe you write: ")

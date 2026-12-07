@@ -67,6 +67,11 @@ class ComfyUiClientTest {
 		path == "/view" -> 200 to "PNGDATA"
 		path == "/queue" -> 200 to """{"queue_running":[[0,"a"]],"queue_pending":[[1,"b"],[2,"c"]]}"""
 		path == "/interrupt" -> 200 to "{}"
+		path == "/upload/image" && body.contains("BOOM") -> 500 to """{}"""
+		path == "/upload/image" -> 200 to """{"name":"in-1.png","subfolder":""}"""
+		path == "/object_info/UpscaleModelLoader" -> 200 to """
+			{"UpscaleModelLoader":{"input":{"required":{"model_name":[["4x-UltraSharp.pth"]]}}}}
+		""".trimIndent()
 		path == "/object_info/KSampler" -> 200 to """
 			{"KSampler":{"input":{"required":{"seed":["INT",{}],
 			  "steps":["INT",{}],"cfg":["FLOAT",{}],"sampler_name":[["euler"],{}],
@@ -176,6 +181,26 @@ class ComfyUiClientTest {
 		val message = failure!!.message.orEmpty()
 		assertTrue(message, "cannot reach" in message)
 		assertTrue(message, "Boom" in message || "HTTP 500" in message)
+	}
+
+	@Test
+	fun `an uploaded input image binds the name the server returns`() = runBlocking {
+		// img2img and reference recipes need a file in the server's input folder,
+		// and the name must be the server's: ComfyUI renames a collision.
+		assertEquals("in-1.png", client.uploadImage(ByteArray(8), "portrait.png"))
+	}
+
+	@Test
+	fun `an upload the server refuses is an error, not a silent name`() = runBlocking {
+		val failure = runCatching { client.uploadImage("BOOM".toByteArray(), "x.png") }
+			.exceptionOrNull()
+		assertNotNull(failure)
+		assertTrue(failure!!.message.orEmpty().contains("refused the input image"))
+	}
+
+	@Test
+	fun `upscale models are listed like checkpoints`() = runBlocking {
+		assertEquals(listOf("4x-UltraSharp.pth"), client.upscaleModels())
 	}
 
 	@Test

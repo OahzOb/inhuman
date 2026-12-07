@@ -40,6 +40,8 @@ object ComfyRender {
 		width: Int,
 		height: Int,
 		seed: Long,
+		/** The server-side name of an uploaded input image, when the recipe has one. */
+		imageName: String? = null,
 	): ComfyRenderResult {
 		val problems = client.validate(recipe)
 		if (problems.isNotEmpty()) {
@@ -51,6 +53,7 @@ object ComfyRender {
 			width = width,
 			height = height,
 			seed = seed,
+			uploadedImage = imageName,
 			filenamePrefix = "comfy/${System.currentTimeMillis()}",
 		)
 		val started = System.currentTimeMillis()

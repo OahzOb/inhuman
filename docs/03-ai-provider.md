@@ -932,6 +932,23 @@ unchanged: `generated/comfy/image-<stamp>-<n>.<ext>`. `ComfyOutput` owns the
 naming and `ComfyOutputTest` pins it. The paid `generate_image` still takes only
 prompt and size: its vendor call returns one image, and a batch there is a
 separate decision, not a missing parameter.
+**An input image, which is how a character stays the same character.** A recipe
+whose graph has a `LoadImage` node advertises an `image` slot
+(`bindings.image`, inferred at import), and `comfy_image` takes `image=<workspace
+path>`: the file is read through `SessionWorkspace` (24 MB cap), uploaded once
+per call through `POST /upload/image`, and the **name the server returns** is
+bound into the slot -- ComfyUI renames a collision, so binding a name the app
+guessed would point at a different file. The tool refuses the two mismatches
+instead of guessing: an image given to a recipe with no slot, and a slot with no
+image. That is img2img (`LoadImage` -> `VAEEncode`, `denoise` under 1 baked into
+the recipe), and it is the same lever for reference-based consistency (an
+adapter node in the chain) and for **upscaling** a finished image
+(`LoadImage` -> `UpscaleModelLoader` + `ImageUpscaleWithModel` -> `SaveImage`).
+`comfy_recipe inspect` now lists the server's upscale models beside its
+checkpoints and LoRAs, because a hi-res recipe cannot be written without knowing
+which one exists. Strength (`denoise`), adapter weights and the upscale factor
+are the recipe's decisions, not per-call parameters: they are part of the look,
+and the editor is where the look is changed.
 **The user can use it without the agent, and edit what the agent made.** Three
 surfaces share one store and one pipeline:
 
