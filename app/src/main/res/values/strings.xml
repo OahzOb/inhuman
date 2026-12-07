@@ -2186,7 +2186,7 @@
 	<string name="settings_upload_server_multi">One address per line; the port may be omitted (8787 is assumed). Uploads try them in order.</string>
 	<string name="export_upload_action">Upload</string>
 	<string name="chat_image_position">%1$d / %2$d</string>
-	<string name="chat_image_viewer_hint">Swipe for the next image · pinch or double-tap to zoom</string>
+	<string name="chat_image_viewer_hint">Swipe for the next image · double-tap to zoom in or fit · pinch and drag once zoomed</string>
 	<string name="chat_image_loading">Loading…</string>
 	<string name="chat_image_missing">This image is no longer in the workspace</string>
 	<string name="settings_comfy_templates">内置模板</string>

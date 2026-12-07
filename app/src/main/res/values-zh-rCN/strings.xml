@@ -2152,7 +2152,7 @@
 	<string name="settings_upload_server_multi">每行一个地址；端口可以省略（默认 8787）。上传时按顺序尝试。</string>
 	<string name="export_upload_action">上传</string>
 	<string name="chat_image_position">%1$d / %2$d</string>
-	<string name="chat_image_viewer_hint">左右滑动切换 · 捏合或双击缩放</string>
+	<string name="chat_image_viewer_hint">左右滑动切换 · 双击放大/复位 · 放大后可捏合与拖动</string>
 	<string name="chat_image_loading">正在读取…</string>
 	<string name="chat_image_missing">这张图已经不在工作区里了</string>
 	<string name="settings_comfy_templates">内置模板</string>

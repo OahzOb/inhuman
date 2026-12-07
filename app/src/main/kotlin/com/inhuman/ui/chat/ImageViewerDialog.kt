@@ -66,6 +66,16 @@ internal fun ImageViewerDialog(
 	val offset = remember { mutableStateMapOf<Int, Offset>() }
 	val bitmaps = remember(workspaceId) { mutableStateMapOf<String, ImageBitmap>() }
 	var loading by remember { mutableStateOf<String?>(paths[startIndex]) }
+	val scopeTag = "viewer"
+	androidx.compose.runtime.LaunchedEffect(paths.size, startIndex) {
+		com.inhuman.core.common.diag.Diag.d(
+			scopeTag,
+			"open pages=${paths.size} start=$startIndex",
+		)
+	}
+	androidx.compose.runtime.LaunchedEffect(pager.currentPage) {
+		com.inhuman.core.common.diag.Diag.d(scopeTag, "page=${pager.currentPage}")
+	}
 	val counter = stringResource(R.string.chat_image_position, pager.currentPage + 1, paths.size)
 	val hint = stringResource(R.string.chat_image_viewer_hint)
 
@@ -119,7 +129,12 @@ internal fun ImageViewerDialog(
 									translationX = pan.x,
 									translationY = pan.y,
 								)
-								.transformable(transform, enabled = true)
+								// At fit this must stay off: `transformable` also
+								// produces a one-finger pan, it consumed the drag, and
+								// the pager never swiped. Zoom starts with a double
+								// tap; once zoomed, pinch and pan take over and the
+								// pager's own scrolling is disabled below.
+								.transformable(transform, enabled = (scale[page] ?: 1f) > 1.01f)
 								// Double-tap toggles between fit and 2.5x at the centre;
 								// a viewer without it makes zoom feel accidental.
 								.pointerInput(path) {
