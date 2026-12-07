@@ -5,7 +5,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.layout.ContentScale
+import com.mikepenz.markdown.model.ImageData
+import com.mikepenz.markdown.model.ImageTransformer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -139,6 +145,14 @@ fun MarkdownText(
 	deltas: Channel<String>? = null,
 	/** Whether more text can still arrive; flushes an unfinished formula at the end. */
 	isStreaming: Boolean = false,
+	/**
+	 * Workspace images this reply names by path, decoded by the caller.
+	 *
+	 * Empty (the default) keeps every image link as the renderer's placeholder,
+	 * which is what a client without a loader should do: the app draws only
+	 * files the caller resolved through the workspace, never a URL.
+	 */
+	workspaceImages: Map<String, ImageBitmap> = emptyMap(),
 ) {
 	val colors = markdownColor(
 		text = MaterialTheme.colorScheme.onSurface,
@@ -164,7 +178,25 @@ fun MarkdownText(
 		quote = MaterialTheme.typography.bodyLarge,
 	)
 
-	val transformer = rememberMathImageTransformer()
+	val math = rememberMathImageTransformer()
+	// Math is asked first so a formula keeps its own painter; then a workspace
+	// image; anything else (a real URL, an anchor) stays the renderer's default.
+	val transformer = remember(math, workspaceImages) {
+		object : ImageTransformer {
+			@Composable
+			override fun transform(link: String): ImageData? {
+				math.transform(link)?.let { return it }
+				val bitmap = workspaceImages[link] ?: return null
+				return ImageData(
+					painter = BitmapPainter(bitmap),
+					modifier = Modifier,
+					contentDescription = null,
+					alignment = Alignment.CenterStart,
+					contentScale = ContentScale.Fit,
+				)
+			}
+		}
+	}
 
 	if (deltas != null) {
 		// ## Why the app appends the deltas itself

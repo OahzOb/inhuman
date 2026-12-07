@@ -3224,3 +3224,29 @@ a file read and it does not make the examples visible to the file tools. Do not
 reintroduce a seeded or protected example folder, and do not make the picker read
 them from a second source (assets or `rp/`): `BuiltinStoriesTest` validates every
 fixture and fails when a stage axis, status kind or opening kind has no example.
+
+### A57. A reply may draw a workspace image; it may not fetch one
+
+The assistant's Markdown now renders images, and that is a capability decision
+dressed as a renderer feature. The fence is the URL shape, in `ReplyImages`:
+
+- **Only a workspace-relative path with an image suffix is drawn.** No scheme,
+  no `data:`, no leading `/`, no `..`, and the extension decides. A reply that
+  writes `![](https://example.test/x.png)` keeps a link, because the agent has no
+  network and an answer must not become one; a path outside the workspace is
+  refused for the same reason the file tools refuse it.
+- **The bytes go through `workspaceFileUri`, the same `DocumentsProvider` door
+  Files and the audio player use.** Do not add a `File` path here: the provider is
+  what makes the file readable by the viewer and unreadable by anything else.
+- **Bounded on purpose:** at most four images per reply, downsampled to 1200 px,
+  loaded off the main thread once per text. A reply is a message, not a gallery;
+  an unbounded loop over a long answer would decode until the app died.
+- **A missing or undecodable file stays a link.** That is the correct failure: a
+  broken image link is what a person expects, and a placeholder box would claim
+  the file exists.
+- The model is told the syntax in the tool result (`comfy_image` ends with "write
+  ![]($path) to show it"), not in a static prompt block, so the instruction is
+  only present when there is an image to show and it costs no cache prefix.
+
+`ReplyImagesTest` pins the four rules; the renderer side is `MarkdownText`'s
+`workspaceImages` parameter, which draws only what the caller resolved.

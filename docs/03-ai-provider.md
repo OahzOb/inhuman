@@ -909,6 +909,17 @@ them as something the user can fix. Settings' dialog also has a **test** (asks
 for the checkpoints) and a per-recipe **试渲染** that runs the real path once:
 validate, submit, wait, fetch, report size and seconds, saving nothing.
 
+**A reply can show an image it made.** The transcript renders ordinary Markdown
+image syntax, and the app resolves it against the conversation's workspace: a
+reply that writes `![](generated/comfy/1720000000000.png)` shows the picture
+inline. Only a **workspace-relative image path** is drawn -- no scheme, no `..`,
+a known suffix -- so `![](https://…)` stays a link and the transcript never
+becomes a network client (`ReplyImages`, `docs/07-gotchas.md` A57). At most four
+images per reply, decoded through the same `DocumentsProvider` URI as Files and
+downsampled to 1200 px. A tool result row that names such a path shows the image
+too, because that row is where someone checks what a call produced. `comfy_image`
+ends its result with the syntax to use, which is how the model learns it without
+a static prompt block.
 **The user can use it without the agent, and edit what the agent made.** Three
 surfaces share one store and one pipeline:
 

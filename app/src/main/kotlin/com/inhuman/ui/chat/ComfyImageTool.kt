@@ -138,7 +138,8 @@ class ComfyImageTool(
 		Diag.i("comfy", "tool image recipe=${recipe.name} path=$path bytes=${rendered.bytes.size}")
 		return ToolResult.ok(
 			"Generated image saved at $path (${rendered.width}×${rendered.height}, " +
-				"${"%.1f".format(rendered.seconds)} s$waited, recipe ${recipe.name}, seed $seed).",
+				"${"%.1f".format(rendered.seconds)} s$waited, recipe ${recipe.name}, seed $seed). " +
+				"To show it in your reply, write ![]($path) on its own line.",
 		)
 	}
 }

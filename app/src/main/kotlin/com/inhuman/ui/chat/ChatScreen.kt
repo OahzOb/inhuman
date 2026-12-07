@@ -2175,6 +2175,7 @@ fun ChatScreen(
 						MessageBubble(
 							message = message,
 							parsedMarkdown = parsedMarkdown,
+							workspaceId = workspaceId,
 							highlighted = message.id == highlightedMessageId,
 							// The strip above the composer already shows this
 							// exact failure with Retry / Settings / Dismiss. The
@@ -5952,6 +5953,8 @@ private fun MessageBubble(
 	speakState: ReplySpeechState,
 	/** The reply already has audio for the current voice; tapping is free. */
 	speechCached: Boolean,
+	/** The conversation's workspace, so a reply can show the images it names. */
+	workspaceId: String? = null,
 	onSpeakReply: () -> Unit,
 	onUseSuggestion: (String) -> Unit,
 	/** Create the scene this proposal card prepared. Nothing exists until this runs. */
@@ -6085,6 +6088,15 @@ private fun MessageBubble(
 				// part of a measured 47px gap between two one-line rows.
 				.padding(vertical = 0.dp),
 		) {
+			// A result that names a workspace image shows it here as well as in
+			// the reply: the row is where someone goes to check what the call
+			// actually produced, and a path is not a picture.
+			ReplyImages.pathInResult(message.plainText)?.let { path ->
+				MarkdownText(
+					text = "![]($path)",
+					workspaceImages = rememberReplyImages(workspaceId, "![]($path)"),
+				)
+			}
 			Text(
 				text = message.plainText.ifBlank { "(empty)" },
 				style = MaterialTheme.typography.bodySmall,
@@ -6356,6 +6368,7 @@ private fun MessageBubble(
 								parsed = parsedMarkdown[text],
 								deltas = message.deltas,
 								isStreaming = message.isStreaming,
+								workspaceImages = rememberReplyImages(workspaceId, text),
 							)
 						}
 					}
