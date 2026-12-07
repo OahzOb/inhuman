@@ -1,6 +1,7 @@
 package com.inhuman.ui
 
 import com.inhuman.core.data.db.AgentEntity
+import com.inhuman.core.engine.roleplay.BuiltinStory
 import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayLimitError
 import com.inhuman.core.engine.roleplay.RoleplayLimits
@@ -32,6 +33,28 @@ sealed interface SceneCard {
 
 	/** True for a folder that cannot start a scene until it is fixed. */
 	val problem: Boolean get() = false
+
+	/**
+	 * A shipped, read-only example story.
+	 *
+	 * It is not a file: starting it freezes a copy into the conversation and
+	 * copying it into the workshop is the only write. The list is offered
+	 * before any user material exists, which is what makes the first launch
+	 * reachable without authoring anything first.
+	 */
+	data class Builtin(val builtin: BuiltinStory) : SceneCard {
+		override val key: String get() = "builtin:${builtin.slug}"
+		override val name: String
+			get() = builtin.card.name.trim().ifBlank { builtin.title }
+		override val description: String
+			get() = builtin.card.description.trim()
+				.ifBlank { builtin.card.personality.trim() }
+				.ifBlank { builtin.card.scenario.trim() }
+		override val stage: SceneStage? get() = builtin.scene?.stage
+
+		/** What the example demonstrates, in one line. */
+		val lesson: String get() = builtin.lesson
+	}
 
 	/** A character card stored on an assistant. */
 	data class Assistant(
@@ -129,6 +152,12 @@ data class ScenePickerState(
 	val assistantCards: List<SceneCard.Assistant> = emptyList(),
 	/** Workshop stories, usable first in folder order, then the broken ones. */
 	val storyCards: List<SceneCard> = emptyList(),
+	/**
+	 * The shipped examples. Always present, never deletable: they are constants,
+	 * not workspace files. Kept at the end of the list so the user's own
+	 * material leads and the reference shelf follows.
+	 */
+	val builtinCards: List<SceneCard.Builtin> = emptyList(),
 	/** Every assistant, for the model picker a story card needs. */
 	val assistants: List<AgentEntity> = emptyList(),
 	val defaultAssistantId: String? = null,
@@ -160,6 +189,8 @@ data class ScenePickerState(
 	/** Which assistant supplies provider/model for a story-sourced scene. */
 	val modelAssistantId: String? = null,
 	val creating: Boolean = false,
+	/** True while the current built-in example is being copied into the workshop. */
+	val copying: Boolean = false,
 	/** Why the last create attempt failed, shown where the retry is. */
 	val error: String? = null,
 	/** One line about the last import, shown above the wall. */
@@ -171,23 +202,34 @@ data class ScenePickerState(
 	val importBusy: String? = null,
 	val importError: String? = null,
 ) {
-	val cards: List<SceneCard> get() = assistantCards + storyCards
+	val cards: List<SceneCard> get() = assistantCards + storyCards + builtinCards
 
 	val selected: SceneCard? get() = cards.firstOrNull { it.key == selectedKey }
 
 	fun selectedStory(): RoleplayStory? = (selected as? SceneCard.Story)?.story
 
+	fun selectedBuiltin(): BuiltinStory? = (selected as? SceneCard.Builtin)?.builtin
+
 	/**
-	 * The scene Start would write.
+	 * The material of the selected card, before the five text fields replace it.
 	 *
 	 * A story's scene is its base: the page style, typed status and opening
 	 * questions are part of the material and are carried into the conversation
-	 * untouched. Only the five text fields are edited on this page, so only they
-	 * are replaced; an assistant card has no scene file, so its scene is exactly
-	 * these five fields.
+	 * untouched. A built-in example behaves the same way; an assistant card has
+	 * no scene file, so it starts from nothing.
+	 */
+	private fun baseScene(): RoleplayScene? =
+		(selected as? SceneCard.Story)?.story?.scene
+			?: (selected as? SceneCard.Builtin)?.builtin?.scene
+
+	/**
+	 * The scene Start would write.
+	 *
+	 * Only the five text fields are editable on this page; everything else the
+	 * source carries (page style, typed status, opening questions) is preserved.
 	 */
 	fun scene(): RoleplayScene {
-		val base = selectedStory()?.scene
+		val base = baseScene()
 		if (base == null) {
 			return RoleplayScene(
 				world = world.trim(),
@@ -229,9 +271,11 @@ data class ScenePickerState(
 	val canStart: Boolean
 		get() = !loading &&
 			!creating &&
+			!copying &&
 			workshopId != null &&
 			when (selected) {
-				is SceneCard.Assistant, is SceneCard.Story -> sceneErrors.isEmpty()
+				is SceneCard.Assistant, is SceneCard.Story, is SceneCard.Builtin ->
+					sceneErrors.isEmpty()
 				else -> false
 			}
 }

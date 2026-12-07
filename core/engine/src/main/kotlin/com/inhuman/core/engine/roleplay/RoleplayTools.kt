@@ -37,22 +37,47 @@ class RoleplayFormatTool : Tool {
 
 	override val description =
 		"Return the role-play materials format: the character-card and scene file " +
-			"fields, their text limits, the folder convention and a valid example. " +
-			"Call this before writing role-play card/scene files, then check the " +
-			"result with ${RoleplayValidateTool.NAME}."
+			"fields, their text limits, the folder convention, the built-in example " +
+			"stories and a valid example. Call this before writing role-play " +
+			"card/scene files, then check the result with ${RoleplayValidateTool.NAME}. " +
+			"Pass example=<slug> to read one built-in example story in full."
 
 	override val parameters: Map<String, Any?> = mapOf(
 		"type" to "object",
-		"properties" to emptyMap<String, Any?>(),
+		"properties" to mapOf(
+			"example" to mapOf(
+				"type" to "string",
+				"description" to "Optional slug of a built-in example story to return in " +
+					"full, e.g. \"novel-page\". Omit for the format text; the format's " +
+					"BUILT-IN EXAMPLES section lists every slug.",
+			),
+		),
 	)
 
 	/** Reads a constant; replaying it changes nothing. */
 	override val mutates = false
 
-	override suspend fun execute(arguments: JsonObject): ToolResult = ToolResult.ok(
-		content = RoleplaySpec.text,
-		persistedContent = "Role-play format ${RoleplaySpec.FORMAT} returned (card and scene schema).",
-	)
+	override suspend fun execute(arguments: JsonObject): ToolResult {
+		val requested = arguments["example"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+		if (requested.isEmpty()) {
+			return ToolResult.ok(
+				content = RoleplaySpec.text,
+				persistedContent = "Role-play format ${RoleplaySpec.FORMAT} returned " +
+					"(card and scene schema).",
+			)
+		}
+		val story = BuiltinStories.bySlug(requested)
+			?: return ToolResult.error(
+				"rp_format: unknown example \"${requested.take(60)}\"; known slugs: " +
+					BuiltinStories.slugs.joinToString(", ") +
+					". Call rp_format with no argument for the format text.",
+			)
+		return ToolResult.ok(
+			content = BuiltinStories.renderExample(story),
+			persistedContent = "Built-in example ${story.slug} returned (read-only reference; " +
+				"not a workspace file).",
+		)
+	}
 
 	companion object {
 		const val NAME = "rp_format"

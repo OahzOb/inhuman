@@ -826,6 +826,21 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   to overwrite, writes the assistant's name into the card when it had none, and
   is the migration path for legacy cards. Do not move the folder/scan rules into
   the Android layer: the engine loader is the one place both callers read them.
+- **Built-in examples are constants, and only two gestures touch them.** Nine
+  complete card + scene pairs live in `BuiltinStories.kt` (engine) and appear as
+  the picker's third section; they are reference material, not workspace files.
+  Do not seed them into `rp/`, do not add a protected path, and do not add an
+  "install" step: "cannot be deleted" and "the model cannot edit them" are
+  structural because there is no file and no write path. **Start scene** freezes
+  the example into the conversation (that copy is the user's to edit); **Copy to
+  workshop** (`BuiltinStory.copyTo` → `WorkspaceTransfer`, " (2)" naming, never
+  overwrite) is the only write and produces an ordinary `rp/<slug>/` story that
+  the user or the workshop agent may edit. `rp_format` lists the slugs and
+  `rp_format(example=<slug>)` returns one read-only card + scene; that is the
+  model's only way in. `BuiltinStoriesTest` fails when an example stops
+  validating or when a stage axis, status kind or opening kind has no example.
+  Design: `docs/proposals/rp-builtin-examples.md`; invariant:
+  `docs/07-gotchas.md` A56.
 - **The final-answer retry keeps tools but suppresses calls.** The **Answer
   again** choice in Rewind rewrites final text from existing results; keeping the
   definitions preserves the cache prefix, while a transient system instruction

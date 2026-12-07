@@ -274,6 +274,47 @@ object RoleplaySpec {
 				"than story content.",
 		)
 		appendLine()
+		appendLine("PAIRINGS — combinations that work (axes are independent; these are deliberate)")
+		appendLine(
+			"- novel + paragraph=indent + typeface=serif + margin=generous + front: " +
+				"a quiet prose page with printed CJK conventions",
+		)
+		appendLine(
+			"- screenplay + header=plate + title=stamp + footer=running: a script page; " +
+				"the speech axis is ignored because the cue already names the speaker",
+		)
+		appendLine(
+			"- chat + speech=bubble + panelPlacement=header + panel/panelValues: a " +
+				"messaging page; keep the scene's replies short",
+		)
+		appendLine(
+			"- state with pins + panelPlacement=footer: a HUD near the player's hands; " +
+				"four to six pins is a glance, more is a dashboard",
+		)
+		appendLine(
+			"- immersive: the page owns the window; use it when the scene is the whole " +
+				"experience, not for an ordinary chat",
+		)
+		appendLine(
+			"- an opening question's target must be userPersona, scene.<field> or " +
+				"people.<id>.<field> that the status document defines",
+		)
+		appendLine()
+		appendLine("BUILT-IN EXAMPLES — read-only reference stories shipped with the app")
+		appendLine(
+			"These are not workspace files and cannot be edited. A scene started from " +
+				"one is a copy the user can edit; copying one into rp/ is the user's " +
+				"button, after which it is an ordinary story file. Never tell the user " +
+				"you changed a built-in example.",
+		)
+		BuiltinStories.all.forEach { story ->
+			appendLine("  - ${story.slug} (${story.title}): ${story.lesson}")
+		}
+		appendLine(
+			"Read one in full with rp_format(example=\"<slug>\") before writing a " +
+				"variant; it shows a complete, validated card + scene pair.",
+		)
+		appendLine()
 		appendLine("EXAMPLE CARD (rp/example/card.json)")
 		appendLine(exampleCard)
 		appendLine()

@@ -793,6 +793,7 @@ fun ConversationsScreen(
 			onImport = viewModel::importSceneStory,
 			onLayout = viewModel::setScenePickerLayout,
 			onStackPage = viewModel::setSceneStackIndex,
+			onCopyBuiltin = viewModel::copyBuiltinToWorkshop,
 		)
 	}
 }

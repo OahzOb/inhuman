@@ -18,6 +18,8 @@ import com.inhuman.core.data.db.MessageEntity
 import com.inhuman.core.data.db.SessionMode
 import com.inhuman.core.data.db.WorkspaceEntity
 import com.inhuman.core.data.secret.SecureStore
+import com.inhuman.core.engine.roleplay.BuiltinCopy
+import com.inhuman.core.engine.roleplay.BuiltinStories
 import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayLimits
@@ -472,6 +474,9 @@ class ConversationsViewModel(
 							entry.story?.let { SceneCard.Story(it) }
 								?: SceneCard.Broken(entry.folder, entry.issues, entry.error)
 						},
+						// Shipped examples are constants, not a scan result: they
+						// are always here, even on a first launch with no material.
+						builtinCards = BuiltinStories.all.map { SceneCard.Builtin(it) },
 						loading = false,
 						error = null,
 					),
@@ -488,7 +493,11 @@ class ConversationsViewModel(
 			if (index < 0) return@update current
 			if (picker.selectedKey == key) return@update current
 			val card = picker.cards[index]
-			val scene = (card as? SceneCard.Story)?.story?.scene
+			val scene = when (card) {
+				is SceneCard.Story -> card.story.scene
+				is SceneCard.Builtin -> card.builtin.scene
+				else -> null
+			}
 			current.copy(
 				scenePicker = picker.copy(
 					selectedKey = key,
@@ -722,6 +731,106 @@ class ConversationsViewModel(
 	}
 
 	/**
+	 * Copy the selected built-in example into the workshop as story files.
+	 *
+	 * The examples are app constants, so this is the only way to get an
+	 * editable copy -- and it is a user gesture, never something a turn can
+	 * trigger. The copy goes through [BuiltinStory.copyTo] and the ordinary
+	 * [WorkspaceTransfer], so naming, quota and the path fence are the same as
+	 * every other import; then the copy is selected, because the point of
+	 * copying is to leave the read-only example for the editable story.
+	 */
+	fun copyBuiltinToWorkshop() {
+		val picker = _state.value.scenePicker ?: return
+		if (picker.copying) return
+		val builtin = picker.selectedBuiltin() ?: return
+		val workshopId = picker.workshopId ?: return
+		_state.update { current ->
+			current.scenePicker?.let {
+				current.copy(scenePicker = it.copy(copying = true, error = null, notice = null))
+			} ?: current
+		}
+		viewModelScope.launch {
+			var failureMessage: String? = null
+			val outcome = withContext(Dispatchers.IO) {
+				runCatching {
+					val target = repository.workspace(workshopId)
+					val copied = builtin.copyTo(target)
+					if (copied is BuiltinCopy.Failed) error(copied.reason)
+					copied as BuiltinCopy.Ok
+					val story = (RoleplayStoryLoader.load(target, copied.folder) as? StoryOutcome.Ok)
+						?.story
+					SceneImportOutcome(
+						imported = StoryImport.Ok(copied.folder, copied.files, copied.sceneSkipped),
+						story = story,
+						scan = RoleplayStoryLoader.scan(target),
+					)
+				}.onFailure { failure ->
+					failureMessage = failure.message
+					Diag.w("scene", "built-in copy failed slug=${builtin.slug}", failure)
+				}.getOrNull()
+			}
+			_state.update { current ->
+				val pickerNow = current.scenePicker ?: return@update current
+				if (outcome == null) {
+					return@update current.copy(
+						scenePicker = pickerNow.copy(
+							copying = false,
+							error = context.getString(
+								R.string.scene_picker_builtin_copy_failed,
+								failureMessage ?: "unknown error",
+							),
+						),
+					)
+				}
+				val story = outcome.story
+				if (story == null) {
+					return@update current.copy(
+						scenePicker = pickerNow.copy(
+							copying = false,
+							error = context.getString(
+								R.string.scene_picker_builtin_copy_failed,
+								"the copy could not be read back",
+							),
+						),
+					)
+				}
+				val scene = story.scene
+				val storyCards = outcome.scan.entries.map { entry ->
+					entry.story?.let { SceneCard.Story(it) }
+						?: SceneCard.Broken(entry.folder, entry.issues, entry.error)
+				}
+				val copiedKey = "story:${story.folder}"
+				val copiedIndex = pickerNow.assistantCards.size +
+					storyCards.indexOfFirst { it.key == copiedKey }
+				val notice = outcome.imported.sceneSkipped?.let { reason ->
+					context.getString(
+						R.string.scene_picker_builtin_scene_skipped,
+						story.folder,
+						reason,
+					)
+				} ?: context.getString(R.string.scene_picker_builtin_copied, story.folder)
+				current.copy(
+					scenePicker = pickerNow.copy(
+						copying = false,
+						error = null,
+						storyCards = storyCards,
+						selectedKey = copiedKey,
+						stackIndex = copiedIndex.coerceAtLeast(0),
+						world = scene?.world.orEmpty(),
+						premise = scene?.premise.orEmpty(),
+						userPersona = scene?.userPersona.orEmpty(),
+						format = scene?.format.orEmpty(),
+						notes = scene?.notes.orEmpty(),
+						modelAssistantId = pickerNow.defaultAssistantId,
+						notice = notice,
+					),
+				)
+			}
+		}
+	}
+
+	/**
 	 * The name a story-sourced scene is created with.
 	 *
 	 * The card's own name, then the model assistant's, then the folder name: a
@@ -789,13 +898,30 @@ class ConversationsViewModel(
 				systemPrompt = agent?.systemPrompt.orEmpty()
 			}
 
+			is SceneCard.Builtin -> {
+				// A shipped example is not owned by an assistant, so it supplies
+				// its card and name; the chosen/default assistant supplies the
+				// model, like a story folder does. The copy this freezes is the
+				// user's to edit -- the constant stays untouched.
+				agent = picker.modelAssistant
+				cardJson = card.builtin.cardJson
+				cardValue = card.builtin.card
+				characterName = card.builtin.card.name.trim()
+					.ifBlank { agent?.name?.trim().orEmpty() }
+					.ifBlank { card.builtin.title }
+				systemPrompt = agent?.systemPrompt.orEmpty()
+			}
+
 			is SceneCard.Broken -> return
 		}
 		val scene = picker.scene()
 		Diag.i(
 			"scene",
-			"create source=${if (card is SceneCard.Story) "story" else "assistant"} " +
-				"workspace=${Diag.shortId(workshopId)} chars=${RoleplayLimits.sceneChars(scene)}",
+			"create source=" + when (card) {
+				is SceneCard.Story -> "story"
+				is SceneCard.Builtin -> "built-in"
+				else -> "assistant"
+			} + " workspace=${Diag.shortId(workshopId)} chars=${RoleplayLimits.sceneChars(scene)}",
 		)
 		_state.update { current ->
 			current.scenePicker?.let {

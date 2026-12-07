@@ -74,7 +74,9 @@ import com.inhuman.core.design.currentWindowFrame
 import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimitError
+import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayState
+import com.inhuman.core.engine.roleplay.RoleplayValidator
 import com.inhuman.core.engine.roleplay.StageFooter
 import com.inhuman.ui.chat.SceneFooter
 import com.inhuman.ui.chat.SceneHeader
@@ -132,6 +134,7 @@ fun NewSceneGallery(
 	onImport: (String) -> Unit,
 	onLayout: (ScenePickerLayout) -> Unit,
 	onStackPage: (Int) -> Unit,
+	onCopyBuiltin: () -> Unit,
 ) {
 	val frame = currentWindowFrame()
 	val wide = frame.usesTwoPane
@@ -210,6 +213,7 @@ fun NewSceneGallery(
 									onChange = onChange,
 									onModelAssistant = onModelAssistant,
 									onStart = onStart,
+								onCopyBuiltin = onCopyBuiltin,
 									modifier = Modifier.weight(1f),
 								)
 							}
@@ -229,6 +233,7 @@ fun NewSceneGallery(
 							onChange = onChange,
 							onModelAssistant = onModelAssistant,
 							onStart = onStart,
+								onCopyBuiltin = onCopyBuiltin,
 							modifier = Modifier.weight(1f),
 						)
 					}
@@ -513,6 +518,18 @@ private fun SceneCardWall(
 				}
 			}
 		}
+		if (state.builtinCards.isNotEmpty()) {
+			item {
+				WallSectionHeading(
+					text = stringResource(R.string.scene_picker_builtins, state.builtinCards.size),
+				)
+			}
+			state.builtinCards.chunked(columns).forEachIndexed { index, row ->
+				item(key = "builtins:$index") {
+					CardRow(row = row, columns = columns, selectedKey = state.selectedKey, onSelect = onSelect)
+				}
+			}
+		}
 	}
 }
 
@@ -572,6 +589,20 @@ private fun SceneCardShelf(
 			item(key = "shelf:stories") {
 				ShelfRow(
 					cards = state.storyCards,
+					selectedKey = state.selectedKey,
+					onSelect = onSelect,
+				)
+			}
+		}
+		if (state.builtinCards.isNotEmpty()) {
+			item {
+				WallSectionHeading(
+					text = stringResource(R.string.scene_picker_builtins, state.builtinCards.size),
+				)
+			}
+			item(key = "shelf:builtins") {
+				ShelfRow(
+					cards = state.builtinCards,
 					selectedKey = state.selectedKey,
 					onSelect = onSelect,
 				)
@@ -924,20 +955,28 @@ private fun DeckCard(
 			// The two things that make a character recognisable before any detail:
 			// the setting this story happens in, and the first line the character
 			// actually says. Both are content, not metadata, so they get reading type.
-			if (card is SceneCard.Story) {
-				card.story.scene?.premise?.trim()?.takeIf { it.isNotEmpty() }?.let { premise ->
-					Text(
-						text = premise,
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-						maxLines = 3,
-						overflow = TextOverflow.Ellipsis,
-					)
-				}
+			if (card is SceneCard.Builtin) {
+				Text(
+					text = card.lesson,
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.primary,
+					maxLines = 3,
+					overflow = TextOverflow.Ellipsis,
+				)
+			}
+			card.storyScene()?.premise?.trim()?.takeIf { it.isNotEmpty() }?.let { premise ->
+				Text(
+					text = premise,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 3,
+					overflow = TextOverflow.Ellipsis,
+				)
 			}
 			val greeting = when (card) {
 				is SceneCard.Assistant -> card.card.greeting
 				is SceneCard.Story -> card.story.card.greeting
+				is SceneCard.Builtin -> card.builtin.card.greeting
 				is SceneCard.Broken -> ""
 			}
 			if (greeting.isNotBlank()) {
@@ -950,23 +989,25 @@ private fun DeckCard(
 					overflow = TextOverflow.Ellipsis,
 				)
 			}
-			if (card is SceneCard.Story) {
-				val scene = card.story.scene
+			card.materialLabel()?.let { label ->
 				Text(
-					text = card.story.folder,
+					text = label,
 					style = MaterialTheme.typography.labelSmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					maxLines = 1,
 					overflow = TextOverflow.Ellipsis,
 				)
-				scene?.stage?.kicker?.takeIf { it.isNotBlank() }?.let { kicker ->
+			}
+			val scene = card.storyScene()
+			if (scene != null) {
+				scene.stage?.kicker?.takeIf { it.isNotBlank() }?.let { kicker ->
 					Text(
 						text = kicker,
 						style = MaterialTheme.typography.labelMedium,
 						color = MaterialTheme.colorScheme.primary,
 					)
 				}
-				scene?.state?.let { status ->
+				scene.state?.let { status ->
 					Text(
 						text = stringResource(
 							R.string.scene_picker_status_summary,
@@ -977,20 +1018,20 @@ private fun DeckCard(
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
 				}
-				scene?.opening?.let { opening ->
+				scene.opening?.let { opening ->
 					Text(
 						text = stringResource(R.string.scene_picker_opening_count, opening.fields.size),
 						style = MaterialTheme.typography.labelSmall,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
 				}
-				if (card.story.warnings.isNotEmpty()) {
-					Text(
-						text = stringResource(R.string.scene_picker_warnings),
-						style = MaterialTheme.typography.labelSmall,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-				}
+			}
+			if (card.materialWarnings().isNotEmpty()) {
+				Text(
+					text = stringResource(R.string.scene_picker_warnings),
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
 			}
 			if (card is SceneCard.Broken) {
 				Text(
@@ -1079,6 +1120,7 @@ private fun sceneCardSourceLabel(card: SceneCard): String = stringResource(
 	when (card) {
 		is SceneCard.Assistant -> R.string.scene_picker_source_assistant
 		is SceneCard.Story -> R.string.scene_picker_source_story
+		is SceneCard.Builtin -> R.string.scene_picker_source_builtin
 		is SceneCard.Broken -> R.string.scene_picker_source_broken
 	},
 )
@@ -1195,9 +1237,12 @@ private fun SceneCardTile(
 			maxLines = 2,
 			overflow = TextOverflow.Ellipsis,
 		)
-		if (card.description.isNotEmpty()) {
+		if (card.description.isNotEmpty() || card is SceneCard.Builtin) {
 			Text(
-				text = card.description,
+				// An example tile says what it teaches; the character's own blurb
+				// is a tap away in the detail, and the lesson is what the shelf is
+				// for.
+				text = if (card is SceneCard.Builtin) card.lesson else card.description,
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				maxLines = 3,
@@ -1226,6 +1271,7 @@ private fun SceneCardDetail(
 	onChange: ((ScenePickerState) -> ScenePickerState) -> Unit,
 	onModelAssistant: (String) -> Unit,
 	onStart: () -> Unit,
+	onCopyBuiltin: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val card = state.selected ?: return
@@ -1276,7 +1322,13 @@ private fun SceneCardDetail(
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
 					CharacterCardSection(card.story.card)
-					StoryExtras(card = card)
+					StoryExtras(scene = card.story.scene, warnings = card.story.warnings)
+				}
+
+				is SceneCard.Builtin -> {
+					BuiltinSection(card)
+					CharacterCardSection(card.builtin.card)
+					StoryExtras(scene = card.builtin.scene, warnings = emptyList())
 				}
 
 				is SceneCard.Broken -> BrokenSection(card)
@@ -1293,7 +1345,7 @@ private fun SceneCardDetail(
 				)
 			}
 
-			if (card is SceneCard.Story || card is SceneCard.Assistant) {
+			if (card is SceneCard.Story || card is SceneCard.Assistant || card is SceneCard.Builtin) {
 				CardModelRow(
 					state = state,
 					card = card,
@@ -1324,6 +1376,19 @@ private fun SceneCardDetail(
 						modifier = Modifier.weight(1f),
 					)
 				} else {
+					if (card is SceneCard.Builtin) {
+						TextButton(onClick = onCopyBuiltin, enabled = !state.copying && !state.creating) {
+							Text(
+								stringResource(
+									if (state.copying) {
+										R.string.scene_picker_builtin_copying
+									} else {
+										R.string.scene_picker_builtin_copy
+									},
+								),
+							)
+						}
+					}
 					Spacer(Modifier.weight(1f))
 					Button(onClick = onStart, enabled = state.canStart) {
 						Text(
@@ -1365,10 +1430,11 @@ private fun ScenePagePreview(
 	val greeting = when (card) {
 		is SceneCard.Assistant -> card.card.greeting
 		is SceneCard.Story -> card.story.card.greeting
+		is SceneCard.Builtin -> card.builtin.card.greeting
 		is SceneCard.Broken -> ""
 	}
 	val premise = sceneText.premise
-	val state = (card as? SceneCard.Story)?.story?.scene?.state
+	val state = card.storyScene()?.state
 	val page: @Composable () -> Unit = {
 		Box(
 			modifier = Modifier
@@ -1459,8 +1525,10 @@ private fun CharacterCardSection(card: RoleplayCard) {
  * not a second editor for half of the scene JSON.
  */
 @Composable
-private fun StoryExtras(card: SceneCard.Story) {
-	val scene = card.story.scene
+private fun StoryExtras(
+	scene: RoleplayScene?,
+	warnings: List<RoleplayValidator.Issue>,
+) {
 	val opening = scene?.opening
 	val status = scene?.state
 	Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1483,7 +1551,6 @@ private fun StoryExtras(card: SceneCard.Story) {
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 		}
-		val warnings = card.story.warnings
 		if (warnings.isNotEmpty()) {
 			Text(
 				text = stringResource(R.string.scene_picker_warnings),
@@ -1498,6 +1565,31 @@ private fun StoryExtras(card: SceneCard.Story) {
 				)
 			}
 		}
+	}
+}
+
+/**
+ * What a shipped example demonstrates, and why the card on screen is not the
+ * file.
+ *
+ * The example itself is a constant: starting it writes a copy into the
+ * conversation, and editing that copy never touches the original. The copy
+ * button is the only way to get an editable story folder.
+ */
+@Composable
+private fun BuiltinSection(card: SceneCard.Builtin) {
+	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+		DetailHeading(stringResource(R.string.scene_picker_builtin_section))
+		Text(
+			text = card.lesson,
+			style = MaterialTheme.typography.bodyMedium,
+			color = MaterialTheme.colorScheme.onSurface,
+		)
+		Text(
+			text = stringResource(R.string.scene_picker_builtin_readonly),
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
 	}
 }
 
@@ -1544,7 +1636,7 @@ private fun SceneFieldsSection(
 	onToggle: () -> Unit,
 	onChange: ((ScenePickerState) -> ScenePickerState) -> Unit,
 ) {
-	val isStory = state.selected is SceneCard.Story
+	val isStory = state.selected is SceneCard.Story || state.selected is SceneCard.Builtin
 	val filled = listOf(state.world, state.premise, state.userPersona, state.format, state.notes)
 		.count { it.isNotBlank() }
 	Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1647,7 +1739,7 @@ private fun CardModelRow(
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 		}
-		if (card is SceneCard.Story) {
+		if (card is SceneCard.Story || card is SceneCard.Builtin) {
 			TextButton(onClick = onChoose, enabled = state.assistants.isNotEmpty()) {
 				Text(stringResource(R.string.scene_picker_model_change))
 			}
@@ -1904,4 +1996,30 @@ private fun SceneImportDialog(
 			}
 		}
 	}
+}
+
+/**
+ * The scene material behind a card, or null when the card has no story file.
+ *
+ * The deck, the detail preview and the model row all read a story's page,
+ * status and opening through here, so a built-in example and a workshop story
+ * cannot show different halves of the same material.
+ */
+private fun SceneCard.storyScene(): RoleplayScene? = when (this) {
+	is SceneCard.Story -> story.scene
+	is SceneCard.Builtin -> builtin.scene
+	is SceneCard.Assistant, is SceneCard.Broken -> null
+}
+
+/** Where the material lives: a folder for a story, the example's slug for a shipped one. */
+private fun SceneCard.materialLabel(): String? = when (this) {
+	is SceneCard.Story -> story.folder
+	is SceneCard.Builtin -> builtin.slug
+	is SceneCard.Assistant, is SceneCard.Broken -> null
+}
+
+/** Validator findings a story file carried; shipped examples ship clean. */
+private fun SceneCard.materialWarnings(): List<RoleplayValidator.Issue> = when (this) {
+	is SceneCard.Story -> story.warnings
+	is SceneCard.Builtin, is SceneCard.Assistant, is SceneCard.Broken -> emptyList()
 }

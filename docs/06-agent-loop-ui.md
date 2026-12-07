@@ -1759,13 +1759,14 @@ lands on the same card (`deckStartIndex` clamps it when an import adds cards).
 Two sections
 share it: **assistant cards** (assistants whose `rpJson` decodes, in the
 assistant list's order) and **workshop stories** (the engine scan of the
-workshop's `rp/` folder, by folder name); a section header carries its count and
+workshop's `rp/` folder, by folder name); a third, **built-in examples**, is
+described below. A section header carries its count and
 an empty section is omitted. A card shows its source, its name (at most two
 lines) and a two-line blurb, and a story card with a `stage.accent` gets a 6dp
 colour dot. `ScenePicker.kt` holds the state and the pure rules (`SceneCard` as
-Assistant/Story/Broken, `ScenePickerState`, `SceneImportCandidate`, `scene()`,
-`canStart`, the name and model fallbacks, the limit errors). Tapping a card
-opens the **detail**:
+Assistant/Story/Builtin/Broken, `ScenePickerState`, `SceneImportCandidate`,
+`scene()`, `canStart`, the name and model fallbacks, the limit errors). Tapping
+a card opens the **detail**:
 
 - **Page preview** — a story with a `stage` renders the real header with
   `SceneTheme`/`SceneHeader` (kicker, name, premise); an assistant card gets a
@@ -1785,7 +1786,32 @@ opens the **detail**:
   a story card scene defaults to the default assistant's provider/model and can
   pick another assistant in a dialog (the character text does not change).
 - **Bottom bar** — the create error and **Start scene**. A broken story folder
-  is a "needs fixing" card that cannot start.
+  is a "needs fixing" card that cannot start; a built-in example also gets
+  **Copy to workshop**, because its card on screen is not a file.
+
+**Built-in examples are shipped constants, not workshop files.** Nine complete
+card + scene pairs live in `core/engine/.../roleplay/BuiltinStories.kt`
+(`BuiltinStory`: slug, title, one-line lesson, `cardJson`, optional `sceneJson`).
+They cover the shelf deliberately: the minimal card, the three reading layouts,
+the typed status document, the opening questionnaire, the immersive page, a card
+with every field and a letter page with front matter, and `BuiltinStoriesTest`
+fails when a stage axis, status kind or opening kind has no example (the
+validator test runs every fixture through the same `RoleplayValidator` the app
+and `rp_validate` use). The picker shows them as the third section ("Built-in
+examples"); a tile shows the lesson instead of the character blurb, and the
+detail adds the lesson and a read-only note above the card. There is no install
+step and nothing to delete: the examples are constants, so "cannot be deleted"
+and "the model cannot edit them" are structural, not enforced by a path rule.
+**Start scene** is the use: `startScene` freezes the selected example's card and
+scene into the new conversation exactly like a story folder, and every edit
+after that (story settings, appearance, status values) belongs to that copy.
+**Copy to workshop** calls `BuiltinStory.copyTo`, which writes `rp/<slug>/`
+through `WorkspaceTransfer` with " (2)" naming and never overwrites, then
+selects the copy -- an ordinary story file the user or the workshop agent may
+edit. `rp_format` lists the slugs and `rp_format(example="<slug>")` returns one
+example's card and scene in full; that is the model's only way to read a
+built-in, and it is read-only reference content, not a workspace file. No
+schema, tool or capability change.
 
 On a phone the detail replaces the wall and the title bar's back arrow returns
 to it; on a wide window (`usesTwoPane`) the wall stays left and the detail sits

@@ -3191,3 +3191,23 @@ execution with the model holding the pen:
 availability tests pin the pieces; the device run that proved it (Settings →
 ComfyUI → 测试 → 4 checkpoints, 试渲染 → 832×1216 in 22.6 s) is in
 `docs/proposals/comfyui-backend.md` §10.
+### A56. A built-in example is a constant, not a folder; it gets no protected path
+
+The nine role-play examples in `BuiltinStories.kt` are shipped reference material.
+The first instinct was to write them into the workshop's `rp/` on first launch and
+mark them undeletable. That needs a protected-path rule in Files, the home bulk
+delete, `WorkspaceTransfer` and every write tool; it still cannot satisfy "the
+user may edit it" (a destructive edit has no recovery and no update story) or
+"the model may only read it" without a second enforcement layer. They stay
+constants instead: no file exists to delete, no write path exists for the agent,
+and a release update replaces them safely.
+
+The only writes are the two user gestures — **Start scene** freezes a copy into
+the conversation (`rpSnapshotJson` + `sceneJson`, as any story does), and **Copy
+to workshop** calls `BuiltinStory.copyTo`, which writes `rp/<slug>/card.json`
+plus the optional scene through `WorkspaceTransfer` (" (2)" naming, never
+overwrite). `rp_format(example=<slug>)` is read-only reference content; it is not
+a file read and it does not make the examples visible to the file tools. Do not
+reintroduce a seeded or protected example folder, and do not make the picker read
+them from a second source (assets or `rp/`): `BuiltinStoriesTest` validates every
+fixture and fails when a stage axis, status kind or opening kind has no example.

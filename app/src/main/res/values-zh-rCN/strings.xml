@@ -1044,7 +1044,7 @@
 	<string name="chat_error_roleplay_persona_reload">无法重新读取角色扮演设定：%1$s</string>
 	<string name="scene_picker_loading">正在读取角色卡和故事资料…</string>
 	<string name="scene_picker_load_failed">读取角色卡和故事资料失败。</string>
-	<string name="scene_picker_intro">选一张角色卡，或选一段工坊里 rp/ 下的故事资料。点开可以先看全貌，再开始。</string>
+	<string name="scene_picker_intro">选一张角色卡、一段工坊故事，或一个内置示例。点开可以先看全貌，再开始。</string>
 	<string name="scene_picker_import">从其他工作区导入故事…</string>
 	<string name="scene_picker_empty_title">还没有可以开始的东西</string>
 	<string name="scene_picker_empty_body">场景可以从助手上的角色卡开始，也可以从工坊里的故事文件夹开始（rp/&lt;故事&gt;/card.json，可带 scene.json）。工坊里的 agent 可以帮你准备这两种材料：打开工坊跟它说。</string>
@@ -1053,6 +1053,15 @@
 	<string name="scene_picker_source_assistant">助手角色卡</string>
 	<string name="scene_picker_source_story">工坊故事</string>
 	<string name="scene_picker_source_broken">需要修</string>
+	<string name="scene_picker_builtins">内置示例（%1$d）</string>
+	<string name="scene_picker_source_builtin">内置示例</string>
+	<string name="scene_picker_builtin_section">这张示例演示什么</string>
+	<string name="scene_picker_builtin_readonly">随应用发布，只读。开始时会复制一份卡和场景到对话里，之后改的都是你的副本；要改文件本身，先把示例复制到工坊。</string>
+	<string name="scene_picker_builtin_copy">复制到工坊</string>
+	<string name="scene_picker_builtin_copying">正在复制…</string>
+	<string name="scene_picker_builtin_copied">已复制到 %1$s。它现在是普通故事，可以改，也可以让工坊 agent 帮你改。</string>
+	<string name="scene_picker_builtin_scene_skipped">已复制 %1$s，但 scene.json 没有写成：%2$s</string>
+	<string name="scene_picker_builtin_copy_failed">复制示例失败：%1$s</string>
 	<string name="scene_picker_select_hint">从左边挑一个角色。</string>
 	<string name="scene_picker_card_section">角色卡</string>
 	<string name="scene_picker_story_section">故事</string>

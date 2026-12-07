@@ -1065,7 +1065,7 @@
 	<string name="chat_error_roleplay_persona_reload">Could not reload the role-play persona: %1$s</string>
 	<string name="scene_picker_loading">Reading characters and story folders…</string>
 	<string name="scene_picker_load_failed">Could not read characters and story folders.</string>
-	<string name="scene_picker_intro">Pick a character card, or a story the workshop agent prepared under rp/. Tap one to see it in full before you start.</string>
+	<string name="scene_picker_intro">Pick a character card, a workshop story, or one of the built-in examples. Tap one to see it in full before you start.</string>
 	<string name="scene_picker_import">Import a story from another workspace…</string>
 	<string name="scene_picker_empty_title">Nothing to start from yet</string>
 	<string name="scene_picker_empty_body">A scene starts from a character card on an assistant, or from a story folder in the workshop (rp/&lt;story&gt;/card.json plus an optional scene.json). The workshop agent can prepare either: open the workshop and ask it.</string>
@@ -1074,6 +1074,15 @@
 	<string name="scene_picker_source_assistant">Assistant card</string>
 	<string name="scene_picker_source_story">Workshop story</string>
 	<string name="scene_picker_source_broken">Needs fixing</string>
+	<string name="scene_picker_builtins">Built-in examples (%1$d)</string>
+	<string name="scene_picker_source_builtin">Built-in example</string>
+	<string name="scene_picker_builtin_section">What this example shows</string>
+	<string name="scene_picker_builtin_readonly">Shipped with the app, read-only. Starting it copies the card and scene into the conversation, and every edit after that applies to your copy. To edit the files themselves, copy the example into the workshop.</string>
+	<string name="scene_picker_builtin_copy">Copy to workshop</string>
+	<string name="scene_picker_builtin_copying">Copying…</string>
+	<string name="scene_picker_builtin_copied">Copied to %1$s. It is an ordinary story now — edit it, or ask the workshop agent to.</string>
+	<string name="scene_picker_builtin_scene_skipped">Copied %1$s, but scene.json could not be written: %2$s</string>
+	<string name="scene_picker_builtin_copy_failed">Could not copy the example: %1$s</string>
 	<string name="scene_picker_select_hint">Pick a character on the left.</string>
 	<string name="scene_picker_card_section">Character card</string>
 	<string name="scene_picker_story_section">Story</string>

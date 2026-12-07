@@ -1,8 +1,10 @@
 package com.inhuman.ui
 
 import com.inhuman.core.data.db.AgentEntity
+import com.inhuman.core.engine.roleplay.BuiltinStory
 import com.inhuman.core.engine.roleplay.OpeningField
 import com.inhuman.core.engine.roleplay.RoleplayCard
+import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayStory
@@ -13,6 +15,7 @@ import com.inhuman.core.engine.roleplay.SceneState
 import com.inhuman.core.engine.roleplay.StateField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,9 +57,21 @@ class ScenePickerStateTest {
 		warnings = emptyList(),
 	)
 
+	private fun builtin(
+		slug: String = "example",
+		scene: RoleplayScene? = null,
+	) = BuiltinStory(
+		slug = slug,
+		title = "Example",
+		lesson = "shows one pairing",
+		cardJson = """{"name":"Archivist","greeting":"hi"}""",
+		sceneJson = scene?.let { RoleplayCodec.encodeScene(it).ifEmpty { null } },
+	)
+
 	private fun picker(
 		assistantCards: List<SceneCard.Assistant> = listOf(SceneCard.Assistant(agent(), card)),
 		storyCards: List<SceneCard> = emptyList(),
+		builtinCards: List<SceneCard.Builtin> = emptyList(),
 		selectedKey: String? = null,
 		loading: Boolean = false,
 		workshopId: String? = "workshop",
@@ -72,6 +87,7 @@ class ScenePickerStateTest {
 	) = ScenePickerState(
 		assistantCards = assistantCards,
 		storyCards = storyCards,
+		builtinCards = builtinCards,
 		assistants = assistants,
 		defaultAssistantId = defaultAssistantId,
 		modelAssistantId = modelAssistantId,
@@ -209,5 +225,56 @@ class ScenePickerStateTest {
 		assertEquals(2, deckStartIndex(cardCount = 4, rememberedIndex = 2))
 		assertEquals(3, deckStartIndex(cardCount = 4, rememberedIndex = 9))
 		assertEquals(0, deckStartIndex(cardCount = 4, rememberedIndex = -1))
+	}
+
+	@Test
+	fun `a built-in example keeps its page, status and opening like a story`() {
+		val exampleScene = RoleplayScene(
+			world = "from the example",
+			premise = "from the example",
+			stage = SceneStage(kicker = "rain"),
+			state = SceneState(scene = listOf(StateField(id = "time", label = "Time", text = "dusk"))),
+			opening = SceneOpening(fields = listOf(OpeningField(id = "who", label = "Who?"))),
+		)
+		val state = picker(
+			builtinCards = listOf(SceneCard.Builtin(builtin(scene = exampleScene))),
+			selectedKey = "builtin:example",
+			world = "edited world",
+		)
+
+		val scene = state.scene()
+
+		assertEquals("edited world", scene.world)
+		assertEquals("", scene.premise)
+		assertEquals("rain", scene.stage?.kicker)
+		assertEquals(1, scene.state?.scene?.size)
+		assertEquals(1, scene.opening?.fields?.size)
+		assertTrue(state.canStart)
+	}
+
+	@Test
+	fun `a built-in example is addressable but is not a workshop story`() {
+		val state = picker(
+			builtinCards = listOf(SceneCard.Builtin(builtin())),
+			selectedKey = "builtin:example",
+		)
+
+		assertNull(state.selectedStory())
+		assertNotNull(state.selectedBuiltin())
+		assertEquals("Archivist", state.selected?.name)
+		assertTrue(state.canStart)
+	}
+
+	@Test
+	fun `built-in cards sit after the user's own material`() {
+		val state = picker(
+			storyCards = listOf(SceneCard.Story(story())),
+			builtinCards = listOf(SceneCard.Builtin(builtin())),
+		)
+
+		assertEquals(
+			listOf("agent:a1", "story:rp/archivist", "builtin:example"),
+			state.cards.map { it.key },
+		)
 	}
 }
