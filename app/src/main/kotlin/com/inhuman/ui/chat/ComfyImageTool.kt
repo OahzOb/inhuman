@@ -117,9 +117,8 @@ class ComfyImageTool(
 	)
 
 	override suspend fun execute(arguments: JsonObject): ToolResult {
-		val prompt = arguments["prompt"]?.jsonPrimitive?.contentOrNull
+		val promptArg = arguments["prompt"]?.jsonPrimitive?.contentOrNull
 			?.takeIf { it.isNotBlank() }
-			?: return ToolResult("prompt is required", isError = true)
 		val requested = arguments["recipe"]?.jsonPrimitive?.contentOrNull
 			?.takeIf { it.isNotBlank() }
 			?: defaultRecipe.takeIf { it.isNotBlank() }
@@ -143,6 +142,14 @@ class ComfyImageTool(
 				"name the recipe: " + available.joinToString(", ") { it.name },
 				isError = true,
 			)
+		}
+
+		// A prompt is required only where the graph has somewhere to put it: an
+		// upscale recipe has no sampler, so demanding one would be noise.
+		val prompt = promptArg ?: when {
+			recipe.bindings.prompt != null ->
+				return ToolResult("prompt is required for this recipe", isError = true)
+			else -> ""
 		}
 
 		val size = ComfyWorkflowBuilder.parseSize(arguments["size"]?.jsonPrimitive?.contentOrNull)

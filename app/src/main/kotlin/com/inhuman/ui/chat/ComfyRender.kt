@@ -2,10 +2,13 @@ package com.inhuman.ui.chat
 
 import com.inhuman.core.ai.provider.comfy.ComfyRecipe
 import com.inhuman.core.ai.provider.comfy.ComfyRun
+import com.inhuman.core.ai.provider.comfy.ComfyProgress
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.core.ai.provider.comfy.ComfyUiException
 import com.inhuman.core.ai.provider.comfy.ComfyWorkflowBuilder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
 /** What one render produced, before it becomes a file. */
@@ -42,6 +45,8 @@ object ComfyRender {
 		seed: Long,
 		/** The server-side name of an uploaded input image, when the recipe has one. */
 		imageName: String? = null,
+		/** Called as the server reports queue position and sampler steps. */
+		onProgress: ((ComfyProgress) -> Unit)? = null,
 	): ComfyRenderResult {
 		val problems = client.validate(recipe)
 		if (problems.isNotEmpty()) {
@@ -58,9 +63,25 @@ object ComfyRender {
 		)
 		val started = System.currentTimeMillis()
 		val queuedBehind = runCatching { client.queueDepth() }.getOrNull() ?: 0
+		if (queuedBehind > 0) {
+			onProgress?.invoke(ComfyProgress(ComfyProgress.Phase.Queued, value = queuedBehind))
+		}
 		val submitted = client.submit(workflow)
 		val image = try {
-			await(client, submitted.promptId, started)
+			coroutineScope {
+				val watcher = onProgress?.let { listen ->
+					launch {
+						// Progress is decoration: a dead socket must not fail a job
+						// that is going to finish and be read over HTTP.
+						runCatching { client.progress(submitted.promptId).collect(listen) }
+					}
+				}
+				try {
+					await(client, submitted.promptId, started)
+				} finally {
+					watcher?.cancel()
+				}
+			}
 		} catch (cancel: CancellationException) {
 			// Stopping must not leave the GPU working on an image nobody will
 			// read. `/interrupt` is global, so it is only safe when this job is

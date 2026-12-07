@@ -949,6 +949,35 @@ checkpoints and LoRAs, because a hi-res recipe cannot be written without knowing
 which one exists. Strength (`denoise`), adapter weights and the upscale factor
 are the recipe's decisions, not per-call parameters: they are part of the look,
 and the editor is where the look is changed.
+**Built-in templates, because a recipe needs a name only the server knows.** Two
+shapes ship in `ComfyTemplates`: an img2img pass (`LoadImage` -> `VAEEncode` at
+denoise 0.55, the "same person, new scene" end of the range) and a pure upscale
+pass (`LoadImage` -> `UpscaleModelLoader` + `ImageUpscaleWithModel`, no sampler,
+so nothing is re-drawn). Neither can be a finished recipe: it needs the user's
+checkpoint or upscale model name. So choosing one asks the server for that list,
+the user picks an entry, and the result is written as an **ordinary recipe** --
+editable in the JSON editor, deletable, visible to `comfy_image`. There is no
+special template kind at run time; `ComfyTemplatesTest` parses both through the
+real codec so a typo fails a test rather than a user's render.
+
+**Live progress, and the queue.** The manual dialog shows what ComfyUI reports:
+a percentage and step counter from `/ws` (the server only publishes progress on
+the websocket, so `ComfyUiClient` opens one, tagged with a per-client id that is
+also sent as `client_id` on `/prompt` -- a fixed id would make two phones watch
+each other's images), and "N images ahead" from `/queue` at submit time. Progress
+is **decoration**: it is collected in a child coroutine whose failure is
+swallowed, because the job's result is read over HTTP and a dead socket must not
+fail a render that is going to finish. `parseComfyProgress` is pure and tested;
+frames for another client's prompt are dropped. The **agent's** `comfy_image`
+call has no live progress: a tool call is one atomic result, and the turn cannot
+paint a progress bar -- its result line reports the wait it saw instead.
+
+**The manual dialog takes an input image.** `loadImages` gives it the workspace's
+images (newest first, 60 at most) and the chosen path goes through the same
+`image=` rule as the tool: uploaded once, bound into the recipe's `image` slot,
+and the two mismatches (an image with no slot, a slot with no image) are refused
+with a sentence rather than guessed. A prompt is required only where the graph
+has a prompt slot, so an upscale recipe needs no words typed into it.
 **The user can use it without the agent, and edit what the agent made.** Three
 surfaces share one store and one pipeline:
 

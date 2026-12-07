@@ -2579,6 +2579,98 @@ class SettingsViewModel(
 	}
 
 	/** Ask the server for its checkpoints; the cheapest proof it is there. */
+	/**
+	 * Open a built-in template: the server answers the one blank it leaves.
+	 *
+	 * A template exists because a recipe needs a checkpoint or an upscale model
+	 * name, and those live on the user's machine. Asking the server for the list
+	 * and letting the user pick is the only way to ship a recipe that works on
+	 * an install that is not the author's.
+	 */
+	fun openComfyTemplate(id: String) {
+		val template = ComfyTemplates.byId(id) ?: return
+		val url = ComfySettings.baseUrl(secure) ?: run {
+			_state.value = _state.value.copy(
+				comfy = _state.value.comfy.copy(
+					status = context.getString(R.string.settings_comfy_bad_url),
+					statusIsError = true,
+				),
+			)
+			return
+		}
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(
+				busy = true,
+				status = context.getString(R.string.settings_comfy_template_loading),
+				statusIsError = false,
+			),
+		)
+		viewModelScope.launch {
+			val result = runCatching {
+				val client = ComfyUiClient(url)
+				when (template.needs) {
+					ComfyTemplates.Choice.Checkpoint -> client.checkpoints()
+					ComfyTemplates.Choice.UpscaleModel -> client.upscaleModels()
+				}
+			}
+			val entries = result.getOrNull()
+			val empty = entries?.isEmpty() == true
+			_state.value = _state.value.copy(
+				comfy = _state.value.comfy.copy(
+					busy = false,
+					status = when {
+						result.isFailure -> result.exceptionOrNull()?.message
+						empty -> context.getString(R.string.settings_comfy_template_empty)
+						else -> null
+					},
+					statusIsError = result.isFailure || empty,
+					template = entries?.takeIf { it.isNotEmpty() }?.let {
+						ComfyTemplateUi(template.id, template.label, it)
+					},
+				),
+			)
+		}
+	}
+
+	/** Write the template as an ordinary recipe, named after it. */
+	fun createComfyTemplateRecipe(entry: String) {
+		val open = _state.value.comfy.template ?: return
+		val json = ComfyTemplates.json(open.id, entry) ?: return
+		when (val parsed = ComfyRecipeCodec.parse(json, ComfyRecipeSource.User)) {
+			is ComfyRecipeResult.Invalid -> {
+				_state.value = _state.value.copy(
+					comfy = _state.value.comfy.copy(
+						status = context.getString(
+							R.string.settings_comfy_bad_recipe,
+							parsed.reasons.joinToString("; "),
+						),
+						statusIsError = true,
+						template = null,
+					),
+				)
+			}
+			is ComfyRecipeResult.Ok -> {
+				comfyStore.save(parsed.recipe)
+				_state.value = _state.value.copy(
+					comfy = _state.value.comfy.copy(
+						template = null,
+						status = context.getString(
+							R.string.settings_comfy_recipe_saved,
+							parsed.recipe.name,
+						),
+						statusIsError = false,
+						recipes = comfyStore.summaries(),
+					),
+				)
+			}
+		}
+	}
+
+	fun closeComfyTemplate() {
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(template = null),
+		)
+	}
 	fun testComfy() {
 		val url = ComfySettings.baseUrl(secure) ?: run {
 			_state.value = _state.value.copy(

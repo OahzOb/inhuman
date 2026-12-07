@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,8 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.ui.chat.ComfyTemplates
 import com.inhuman.ui.chat.ComfyUiState
 
 /**
@@ -38,6 +41,10 @@ internal fun ComfyUiDialog(
 	onPaste: (String) -> Unit,
 	onImport: () -> Unit,
 	onTestRecipe: (String) -> Unit,
+	/** Open a built-in template and pick the server value it needs. */
+	onTemplate: (String) -> Unit,
+	onPickTemplate: (String) -> Unit,
+	onCloseTemplate: () -> Unit,
 	onEdit: (String) -> Unit,
 	onEditJson: (String) -> Unit,
 	onSaveEdit: () -> Unit,
@@ -151,6 +158,34 @@ internal fun ComfyUiDialog(
 					}
 				}
 
+				// Built-in templates: a shape with one blank the server answers.
+				// Writing one produces an ordinary recipe, so nothing here is a
+				// special kind the editor or the agent cannot see.
+				Text(
+					text = stringResource(R.string.settings_comfy_templates),
+					style = MaterialTheme.typography.labelLarge,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				ComfyTemplates.all.forEach { template ->
+					Column(
+						modifier = Modifier
+							.fillMaxWidth()
+							.clickable { onTemplate(template.id) }
+							.padding(vertical = 4.dp),
+					) {
+						Text(
+							text = template.label,
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.tertiary,
+						)
+						Text(
+							text = template.summary,
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+				}
+
 				OutlinedTextField(
 					value = state.paste,
 					onValueChange = onPaste,
@@ -172,6 +207,47 @@ internal fun ComfyUiDialog(
 		titleContentColor = MaterialTheme.colorScheme.onSurface,
 		textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 	)
+
+	state.template?.let { template ->
+		AlertDialog(
+			onDismissRequest = onCloseTemplate,
+			title = { Text(template.label) },
+			text = {
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.heightIn(max = 320.dp)
+						.verticalScroll(rememberScrollState()),
+				) {
+					Text(
+						text = stringResource(R.string.settings_comfy_template_pick),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+					template.entries.forEach { entry ->
+						Text(
+							text = entry,
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.onSurface,
+							fontFamily = FontFamily.Monospace,
+							modifier = Modifier
+								.fillMaxWidth()
+								.clickable { onPickTemplate(entry) }
+								.padding(vertical = 8.dp),
+						)
+					}
+				}
+			},
+			confirmButton = {
+				TextButton(onClick = onCloseTemplate) {
+					Text(stringResource(R.string.common_cancel))
+				}
+			},
+			containerColor = MaterialTheme.colorScheme.surface,
+			titleContentColor = MaterialTheme.colorScheme.onSurface,
+			textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
 
 	state.editing?.let { editing ->
 		ComfyRecipeEditorDialog(

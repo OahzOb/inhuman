@@ -1,15 +1,18 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,8 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.core.ai.provider.comfy.ComfyProgress
 import com.inhuman.ui.common.FlowRowCompat
 import com.inhuman.ui.common.openWorkspaceFile
 import kotlinx.coroutines.launch
@@ -48,7 +53,10 @@ import kotlinx.coroutines.launch
 internal fun ComfyRenderDialog(
 	workspaceId: String?,
 	loadRecipes: suspend () -> List<ComfyRecipeSummary>,
-	onRender: suspend (String, String, String?, Long?) -> Result<ChatViewModel.ComfyManualImage>,
+	/** Workspace images the dialog may offer as an input. */
+	loadImages: suspend () -> List<String> = { emptyList() },
+	onRender: suspend (String, String, String?, Long?, String?, (ComfyProgress) -> Unit) ->
+		Result<ChatViewModel.ComfyManualImage>,
 	onDismiss: () -> Unit,
 ) {
 	val scope = rememberCoroutineScope()
@@ -63,6 +71,14 @@ internal fun ComfyRenderDialog(
 	var saved by remember { mutableStateOf<ChatViewModel.ComfyManualImage?>(null) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var reloadKey by remember { mutableLongStateOf(0L) }
+	var images by remember { mutableStateOf<List<String>>(emptyList()) }
+	var inputImage by remember { mutableStateOf<String?>(null) }
+	var imagesOpen by remember { mutableStateOf(false) }
+	var progress by remember { mutableStateOf<ComfyProgress?>(null) }
+
+	LaunchedEffect(Unit) {
+		images = runCatching { loadImages() }.getOrDefault(emptyList())
+	}
 
 	LaunchedEffect(reloadKey) {
 		val list = runCatching { loadRecipes() }.getOrDefault(emptyList())
@@ -149,6 +165,57 @@ internal fun ComfyRenderDialog(
 						Text(stringResource(R.string.chat_generating))
 					}
 				}
+				// The input image, for an img2img or upscale recipe: the same
+				// workspace file the tool would take as image=.
+				Text(
+					text = stringResource(R.string.chat_comfy_input_image),
+					style = MaterialTheme.typography.labelLarge,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Text(
+					text = inputImage ?: stringResource(R.string.chat_comfy_input_none),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurface,
+					fontFamily = FontFamily.Monospace,
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					TextButton(onClick = { imagesOpen = !imagesOpen }, enabled = !busy) {
+						Text(stringResource(R.string.chat_comfy_input_pick))
+					}
+					if (inputImage != null) {
+						TextButton(
+							onClick = { inputImage = null },
+							enabled = !busy,
+						) { Text(stringResource(R.string.chat_comfy_input_clear)) }
+					}
+				}
+				if (imagesOpen) {
+					if (images.isEmpty()) {
+						Text(
+							text = stringResource(R.string.chat_comfy_input_empty),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					Column(modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
+						images.forEach { path ->
+							Text(
+								text = path,
+								style = MaterialTheme.typography.bodySmall,
+								color = MaterialTheme.colorScheme.onSurface,
+								fontFamily = FontFamily.Monospace,
+								modifier = Modifier
+									.fillMaxWidth()
+									.clickable {
+										inputImage = path
+										imagesOpen = false
+									}
+									.padding(vertical = 6.dp),
+							)
+						}
+					}
+				}
+
 				saved?.let { image ->
 					Text(
 						text = stringResource(
@@ -173,7 +240,7 @@ internal fun ComfyRenderDialog(
 		},
 		confirmButton = {
 			TextButton(
-				enabled = prompt.isNotBlank() && recipe.isNotBlank() && !busy,
+				enabled = recipe.isNotBlank() && !busy,
 				onClick = {
 					busy = true
 					error = null
@@ -184,6 +251,8 @@ internal fun ComfyRenderDialog(
 							recipe,
 							size.trim().takeIf { it.isNotBlank() },
 							seedText.trim().toLongOrNull(),
+							inputImage,
+							{ progress = it },
 						).fold(
 							onSuccess = {
 								saved = it

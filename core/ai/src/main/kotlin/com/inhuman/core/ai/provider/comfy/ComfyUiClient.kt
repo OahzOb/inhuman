@@ -11,7 +11,14 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
 import okhttp3.MultipartBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -54,6 +61,15 @@ class ComfyUiClient(
 
 	private val root: String = baseUrl.trimEnd('/')
 
+	/**
+	 * This client's websocket identity.
+	 *
+	 * ComfyUI routes progress to the client that submitted the job, so the id
+	 * sent with `/prompt` has to be the one the socket registers. A fixed
+	 * "inhuman" would make two phones watch each other's images.
+	 */
+	private val clientId: String = "inhuman-" + java.util.UUID.randomUUID().toString().take(8)
+
 	suspend fun systemStats(): Boolean = withContext(Dispatchers.IO) {
 		runCatching {
 			val request = Request.Builder().url("$root/system_stats").get().build()
@@ -73,7 +89,7 @@ class ComfyUiClient(
 		val body = JsonObject(
 			mapOf(
 				"prompt" to workflow,
-				"client_id" to kotlinx.serialization.json.JsonPrimitive("inhuman"),
+				"client_id" to kotlinx.serialization.json.JsonPrimitive(clientId),
 			),
 		)
 		val request = Request.Builder()
@@ -267,6 +283,38 @@ class ComfyUiClient(
 	}
 
 	/**
+	 * Live progress for one submitted job, until the socket closes.
+	 *
+	 * ComfyUI only reports a percentage over `/ws`; the queue position comes
+	 * from `/queue`. A failure here is not a render failure: progress is
+	 * decoration, the job's result is still read over HTTP, so a socket that
+	 * dies simply stops the updates.
+	 */
+	fun progress(promptId: String): Flow<ComfyProgress> = callbackFlow {
+		val wsBase = when {
+			root.startsWith("https://") -> "wss://" + root.removePrefix("https://")
+			root.startsWith("http://") -> "ws://" + root.removePrefix("http://")
+			else -> return@callbackFlow
+		}
+		val request = Request.Builder().url("$wsBase/ws?clientId=$clientId").build()
+		val listener = object : WebSocketListener() {
+			override fun onMessage(webSocket: WebSocket, text: String) {
+				parseComfyProgress(text, promptId)?.let { trySend(it) }
+			}
+
+			override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+				close()
+			}
+
+			override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+				close()
+			}
+		}
+		val socket = client.newWebSocket(request, listener)
+		awaitClose { socket.close(1000, null) }
+	}
+
+	/**
 	 * Check a recipe against the server before submitting it.
 	 *
 	 * Two questions only: does every class in the graph exist here, and does
@@ -384,3 +432,58 @@ class ComfyUiClient(
 
 /** A ComfyUI call that could not produce a result, with the server's own words. */
 class ComfyUiException(message: String) : Exception(message)
+
+/**
+ * What ComfyUI says about one job while it runs.
+ *
+ * The server reports a percentage over its websocket and a queue position over
+ * HTTP; there is no single endpoint for both. The phases are named for what a
+ * person sees rather than for the event: [Queued] is "N images are ahead of
+ * yours", [Running] carries the sampler's step counter, and [Finishing] is the
+ * gap between the last step and the file being written.
+ */
+data class ComfyProgress(
+	val phase: Phase,
+	/** Queue depth ahead of this job while [Phase.Queued], else the step counter. */
+	val value: Int = 0,
+	/** Total steps, when the server reported them. */
+	val max: Int = 0,
+) {
+	enum class Phase { Queued, Running, Finishing }
+
+	/** 0-100 while the sampler runs; null when no total is known. */
+	val percent: Int? get() = if (max > 0) (value * 100 / max).coerceIn(0, 100) else null
+}
+
+/**
+ * Translate one websocket frame into progress for [promptId], or null.
+ *
+ * Pure, and separate, because the frames are the only part of this that can be
+ * tested without a socket: ComfyUI mixes several event types on one stream and
+ * attributes them to whatever is running, so a frame for another client's job
+ * has to be ignored rather than shown as ours.
+ */
+internal fun parseComfyProgress(frame: String, promptId: String): ComfyProgress? {
+	val root = runCatching {
+		Json.parseToJsonElement(frame).jsonObject
+	}.getOrNull() ?: return null
+	val type = root["type"]?.jsonPrimitive?.contentOrNull ?: return null
+	val data = runCatching { root["data"]?.jsonObject }.getOrNull()
+	val id = data?.get("prompt_id")?.jsonPrimitive?.contentOrNull
+	return when (type) {
+		"executing" -> {
+			if (id != null && id != promptId) return null
+			val node = data?.get("node")
+			val nodeName = runCatching { node?.jsonPrimitive?.contentOrNull }.getOrNull()
+			if (id == promptId && nodeName == null) ComfyProgress(ComfyProgress.Phase.Finishing)
+			else if (id == promptId) ComfyProgress(ComfyProgress.Phase.Running)
+			else null
+		}
+		"progress" -> {
+			val value = data?.get("value")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return null
+			val max = data?.get("max")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return null
+			ComfyProgress(ComfyProgress.Phase.Running, value, max)
+		}
+		else -> null
+	}
+}

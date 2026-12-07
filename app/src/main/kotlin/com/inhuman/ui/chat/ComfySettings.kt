@@ -190,6 +190,13 @@ class ComfyRecipeStore(private val directory: File) {
  * not try to offer fields for it, because a recipe's shape is ComfyUI's, not
  * this app's (`docs/proposals/comfyui-backend.md` §3.2).
  */
+/** A template plus the server entries its one blank can take. */
+data class ComfyTemplateUi(
+	val id: String,
+	val label: String,
+	val entries: List<String>,
+)
+
 data class ComfyRecipeEdit(
 	val originalName: String?,
 	val json: String,
@@ -206,4 +213,6 @@ data class ComfyUiState(
 	val dialogOpen: Boolean = false,
 	/** Non-null while a recipe is open in the editor. */
 	val editing: ComfyRecipeEdit? = null,
+	/** A built-in template waiting for the server value that fills its blank. */
+	val template: ComfyTemplateUi? = null,
 )

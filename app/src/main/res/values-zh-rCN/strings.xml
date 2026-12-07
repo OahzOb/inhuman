@@ -2139,4 +2139,19 @@
 	<string name="chat_image_viewer_hint">左右滑动切换 · 捏合或双击缩放</string>
 	<string name="chat_image_loading">正在读取…</string>
 	<string name="chat_image_missing">这张图已经不在工作区里了</string>
+	<string name="settings_comfy_templates">内置模板</string>
+	<string name="settings_comfy_templates_hint">选一个，再挑它需要的那个模型名；写入后和你导入的配方一样，可以改、可以删。</string>
+	<string name="settings_comfy_template_loading">正在向服务器要可用的模型…</string>
+	<string name="settings_comfy_template_empty">这台服务器上没有可用的条目（没装检查点或放大模型）。</string>
+	<string name="settings_comfy_template_pick">选一个用于这个模板</string>
+	<string name="settings_comfy_bad_recipe">模板写入失败：%1$s</string>
+	<string name="chat_comfy_input_image">输入图（可选）</string>
+	<string name="chat_comfy_input_none">不使用输入图</string>
+	<string name="chat_comfy_input_pick">选一张工作区图片</string>
+	<string name="chat_comfy_input_clear">不用图</string>
+	<string name="chat_comfy_input_empty">这个工作区里还没有图片。</string>
+	<string name="chat_comfy_progress_queued">排队中：前面还有 %1$d 张</string>
+	<string name="chat_comfy_progress_running">正在生成…</string>
+	<string name="chat_comfy_progress_step">第 %1$d/%2$d 步 · %3$d%%</string>
+	<string name="chat_comfy_progress_finishing">正在保存图片…</string>
 </resources>

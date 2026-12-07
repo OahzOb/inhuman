@@ -36,6 +36,7 @@ import com.inhuman.core.ai.policy.PolicySource
 import com.inhuman.core.ai.policy.ToolPolicy
 import com.inhuman.core.ai.capability.ProviderCapabilities
 import com.inhuman.core.ai.capability.ProviderCapability
+import com.inhuman.core.ai.provider.comfy.ComfyProgress
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.core.ai.provider.comfy.ComfyWorkflowBuilder
 import com.inhuman.core.ai.provider.demo.DemoProvider
@@ -1640,11 +1641,34 @@ class ChatViewModel(
 	 * subject to the ordinary quota. The recipe is named, never edited -- editing
 	 * happens in Settings.
 	 */
+	/**
+	 * Workspace images the manual dialog can offer as an input, newest first.
+	 *
+	 * The dialog cannot browse the workspace itself, and an img2img call needs a
+	 * file: this is the shortest list that makes that possible without a second
+	 * file browser inside a dialog.
+	 */
+	suspend fun comfyInputImages(): List<String> = withContext(Dispatchers.IO) {
+		val entity = conversation ?: return@withContext emptyList()
+		val workspace = repository.workspace(entity)
+		runCatching {
+			workspace.rootPath().walkTopDown()
+				.filter { it.isFile && !it.name.startsWith(".") }
+				.filter { it.extension.lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+				.sortedByDescending { it.lastModified() }
+				.take(60)
+				.map { workspace.relativize(it) }
+				.toList()
+		}.getOrDefault(emptyList())
+	}
+
 	suspend fun comfyRender(
 		prompt: String,
 		recipeName: String,
 		size: String?,
 		seed: Long?,
+		image: String? = null,
+		onProgress: (ComfyProgress) -> Unit = {},
 	): Result<ComfyManualImage> = runCatching {
 		val entity = conversation ?: error("conversation is not ready")
 		val url = ComfySettings.baseUrl(secure) ?: error("no ComfyUI server is configured")
@@ -1655,13 +1679,33 @@ class ChatViewModel(
 		val (width, height) = ComfyWorkflowBuilder.parseSize(size)
 			?: (recipe.defaultWidth to recipe.defaultHeight)
 		val useSeed = seed ?: ComfyRender.randomSeed()
+		if (prompt.isBlank() && recipe.bindings.prompt != null) {
+			error("this recipe needs a prompt")
+		}
+		val client = ComfyUiClient(url)
+		// The same two refusals the tool makes: an image for a recipe with no
+		// slot, and a slot with no image, are errors rather than guesses.
+		if (image != null && recipe.bindings.image == null) {
+			error("recipe \"${recipe.name}\" has no image input")
+		}
+		if (image == null && recipe.bindings.image != null) {
+			error("recipe \"${recipe.name}\" needs an input image; pick one above")
+		}
+		val uploaded = image?.let { path ->
+			val resolution = workspace.resolve(path)
+			if (resolution !is SessionWorkspace.Resolution.Ok) error("the workspace refused $path")
+			val file = resolution.file
+			if (!file.isFile) error("there is no file at $path")
+			client.uploadImage(file.readBytes(), file.name)
+		}
 		val rendered = ComfyRender.run(
-			client = ComfyUiClient(url),
+			client = client,
 			recipe = recipe,
 			prompt = prompt,
 			width = width,
 			height = height,
 			seed = useSeed,
+			imageName = uploaded,
 		)
 		val extension = rendered.filename.substringAfterLast('.', "png").lowercase()
 		val relativePath = "generated/comfy/${System.currentTimeMillis()}.$extension"
