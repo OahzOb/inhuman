@@ -1,5 +1,7 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.common.isLocalAddress
+
 import com.inhuman.core.ai.RemoteModel
 import com.inhuman.core.ai.capability.ProviderCapability
 import com.inhuman.core.ai.capability.ProviderCapabilities
@@ -239,27 +241,7 @@ fun mediaEndpointScope(raw: String): MediaEndpointScope {
  * and counts as the user's own network, which is how a phone reaches a machine
  * that is not on the same Wi-Fi.
  */
-internal fun isLocalHost(host: String): Boolean {
-	val name = host.trim().lowercase().removeSurrounding("[", "]")
-	if (name == "localhost" || name.endsWith(".localhost")) return true
-	val parts = name.split('.')
-	if (parts.size == 4) {
-		val octets = parts.map { part ->
-			if (part.isEmpty() || !part.all(Char::isDigit)) return false
-			part.toIntOrNull()?.takeIf { it in 0..255 } ?: return false
-		}
-		val (a, b) = octets[0] to octets[1]
-		return a == 127 || a == 10 || (a == 172 && b in 16..31) ||
-			(a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
-	}
-	// IPv6 literals are the only names with a colon. Without this guard a public
-	// host such as `fc2.example.com` reads as `fc00::/7` and becomes local.
-	if (name.contains(':')) {
-		return name == "::1" || name.startsWith("fe80:") ||
-			name.startsWith("fc") || name.startsWith("fd")
-	}
-	return false
-}
+internal fun isLocalHost(host: String): Boolean = isLocalAddress(host)
 
 /**
  * A resolved Qwen media backend: one endpoint, one key, one model.

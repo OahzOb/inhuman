@@ -251,23 +251,10 @@ fun isAllowedCleartextUrl(url: String): Boolean {
 }
 
 private fun isAllowedCleartext(uri: URI): Boolean {
-	val host = uri.host
-		?.lowercase()
-		?.removeSurrounding("[", "]")
-		?: return false
-	if (host == "localhost" || host == "127.0.0.1" || host == "::1") return true
-	if (host.endsWith(".local") || host.endsWith(".ts.net")) return true
-	if (host.startsWith("fd7a:115c:a1e0:")) return true
-	val parts = host.split('.').mapNotNull { it.toIntOrNull() }
-	if (parts.size != 4 || parts.any { it !in 0..255 }) return false
-	return when {
-		parts[0] == 10 -> true
-		parts[0] == 127 -> true
-		parts[0] == 192 && parts[1] == 168 -> true
-		parts[0] == 172 && parts[1] in 16..31 -> true
-		// Tailscale's CGNAT range.
-		parts[0] == 100 && parts[1] in 64..127 -> true
-		parts[0] == 169 && parts[1] == 254 -> true
-		else -> false
-	}
+	val host = uri.host?.removeSurrounding("[", "]") ?: return false
+	// One rule with the media endpoints (`isLocalAddress`): the same dialog
+	// holds the update and the upload address, and they used to disagree about
+	// Tailscale's 100.64.0.0/10 -- which is exactly the address someone points
+	// both at when they run their own server over a tailnet.
+	return com.inhuman.ui.common.isLocalAddress(host)
 }
