@@ -558,8 +558,9 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   ordinary permanent workspace when a role-play row existed (files and
   conversations kept, helpers and context lost), else it becomes the workshop.
   A non-scene conversation gets seventeen helpers after the allow-list:
-  `rp_format`, `rp_validate` (needs `read_file`/`list_files`), `post_moments` (publishes the Moments posts file the conversation
-  `rp_create_scene`, `app_list_assistants`, `app_read_assistant`,
+  `rp_format`, `rp_validate` (needs `read_file`/`list_files`), `post_moments`
+  (publishes the Moments posts file the conversation's own write tool produced;
+  needs such a tool), `rp_create_scene`, `app_list_assistants`, `app_read_assistant`,
   `app_propose_assistant`, `app_list_instructions`, `app_read_instruction`,
   `app_propose_instruction`, `app_list_prompts`, `app_read_prompt`,
   `app_propose_prompt`, `trial_run`, `rp_rehearse` (the one subagent-shaped
