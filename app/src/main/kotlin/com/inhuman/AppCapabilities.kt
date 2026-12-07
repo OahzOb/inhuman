@@ -49,6 +49,19 @@ object AppCapabilities {
 	var offlineAsrReady: Boolean = false
 		private set
 
+	/**
+	 * Whether a ComfyUI server address resolves.
+	 *
+	 * A **configuration** answer like [offlineAsrReady], not a fence: the user can
+	 * type an address while the process runs, so it is re-recorded after the
+	 * settings change as well as at start-up. The pickers read it because the two
+	 * ComfyUI tools must be absent -- not greyed -- until there is something to
+	 * call (`ToolCatalog.visible(includeComfy = …)`).
+	 */
+	@Volatile
+	var comfyConfigured: Boolean = false
+		private set
+
 	fun record(report: WorkspaceSelfCheck.Report) {
 		workspaceReport = report
 	}
@@ -56,6 +69,11 @@ object AppCapabilities {
 	/** Called at start-up and again after the pack is imported or removed. */
 	fun recordOfflineAsr(ready: Boolean) {
 		offlineAsrReady = ready
+	}
+
+	/** Called at start-up and after the ComfyUI address is saved or cleared. */
+	fun recordComfyConfigured(configured: Boolean) {
+		comfyConfigured = configured
 	}
 
 	/** Result of the platform JavaScript sandbox probe. */

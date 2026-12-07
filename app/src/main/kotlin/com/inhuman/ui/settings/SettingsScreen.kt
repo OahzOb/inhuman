@@ -780,6 +780,23 @@ fun SettingsScreen(
 					)
 				}
 
+				// The user's own ComfyUI server. Separate from the paid media
+				// backends on purpose: nothing is billed, the graph runs on their
+				// machine, and the model may write the recipes it runs.
+				Hairline(Modifier.padding(vertical = 10.dp))
+				MediaBackendRow(
+					title = stringResource(R.string.settings_comfy_title),
+					summary = state.comfy.url.ifBlank {
+						stringResource(R.string.settings_comfy_unset)
+					},
+					onClick = viewModel::openComfy,
+				)
+				Text(
+					text = stringResource(R.string.settings_comfy_body),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+
 				// Reply read-aloud is part of the speech backend, but its
 				// settings are used from the transcript rather than from a tool
 				// call, so the voice and auto-read choice live here rather than
@@ -2385,6 +2402,20 @@ fun SettingsScreen(
 		)
 	}
 
+	if (state.comfy.dialogOpen) {
+		ComfyUiDialog(
+			state = state.comfy,
+			onUrl = viewModel::setComfyUrl,
+			onSaveUrl = viewModel::saveComfyUrl,
+			onTest = viewModel::testComfy,
+			onPaste = viewModel::setComfyPaste,
+			onImport = viewModel::importComfyRecipe,
+			onTestRecipe = viewModel::testComfyRecipeNamed,
+			onDelete = viewModel::deleteComfyRecipe,
+			onClose = viewModel::closeComfy,
+		)
+	}
+
 	if (showClearWebKeysConfirm) {
 		AlertDialog(
 			onDismissRequest = { showClearWebKeysConfirm = false },
@@ -3817,7 +3848,8 @@ private fun ApprovalRulesSection(
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
 		includeOfflineAsr = AppCapabilities.offlineAsrReady,
-		includePdfVision = true,
+includePdfVision = true,
+		includeComfy = AppCapabilities.comfyConfigured,
 		mediaConfigured = mediaConfigured,
 	)
 	Column(

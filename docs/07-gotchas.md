@@ -3109,3 +3109,85 @@ becoming a second deletion route:
   `ConversationBundle` is a transcript document, not list state, so importing
   one creates an active conversation -- that is intentional, and the bundle
   format does not change.
+
+### A54. A media endpoint is classified once, and the keyboard writes full-width characters
+
+The media tools' third mode ("Separate API") used to accept only `https://` with
+a key. It now also accepts plain `http` on the user's own network -- loopback,
+private, link-local, Tailscale's `100.64.0.0/10`, or `localhost` by name -- with
+no credential, because that endpoint is the user's own machine and there is no
+third-party account to authenticate to. Four call sites had to agree and only
+one function may decide:
+
+- **`MediaEndpointScope` / `mediaEndpointScope` (`MediaTools.kt`) is the one
+  classification.** `https` anywhere is `Public` and needs a key; `http` on a
+  local host is `Local` and needs none; everything else is `Invalid`, so `http`
+  to a public host stays refused *even with a key*. `isConfigured`, both
+  resolvers in `ChatViewModel` (`mediaBackend`, `speechBackend`) and
+  `SettingsViewModel.saveMedia` all call it. A second copy of this test is how a
+  dialog accepts a URL the resolver then refuses -- a tool that is offered and
+  then fails, which shows up nowhere as a failure.
+- **The host is never resolved.** A public name that resolves to
+  `192.168.1.10` is the DNS-rebinding shape `GuardedHttp` exists to refuse, and a
+  settings dialog must not do DNS to decide what is local. `localhost` is the
+  only name that is local by definition.
+- **The keyboard writes full-width punctuation, and the field used to refuse
+  the result.** Typing `http://10.0.2.2:8190` through the emulator's pinyin IME
+  produced `http：／／10。0。2。2：8190` -- readable to a person, unparseable by
+  `java.net.URI`, and rejected by the very dialog that had just asked for it.
+  `normalizeEndpointText` narrows U+FF01..U+FF5E, U+3000 and U+3002 to ASCII
+  before classification *and* on save, so the stored value and the predicate see
+  the same string. Same class of bug as the `uiautomator` quote lesson (02):
+  the input is not what the code assumed, and the failure blamed the user.
+- **A local endpoint needs no key, and the dialog stops claiming a bill.** The
+  `PAID` badge is static per tool and still appears on a local backend; the
+  media dialog swaps the per-call billing note for a local one at the point of
+  choice and hides the key field entirely. Making the badge follow the backend
+  means threading the media config into every picker -- a separate change
+  (`docs/08-port-philosophy.md` §1.4 records it as a known wart).
+- **A client's default model name is not a checkpoint.** The image tool sends
+  its capability default (`wan2.7-image`) when the field is blank, and a local
+  adapter must not fail on a name that means nothing to it; the ComfyUI bridge
+  logs the substitution and answers with the checkpoint it actually used, so
+  the result row is honest.
+
+### A55. A recipe is code on someone's machine; the whitelist is the fence
+
+`comfy_image` and `comfy_recipe` (2026-12-07) let the agent build and run a
+ComfyUI graph on the user's machine. The graph is not text: `/prompt` executes it
+with that machine's privileges. Five invariants keep that from being remote code
+execution with the model holding the pen:
+
+- **A model-authored recipe may only use `ComfyNodeWhitelist.classes`.** Loaders,
+  encoders, samplers, scalers, `LoraLoader`, `LoadImage`, `VAE*`, `SaveImage` —
+  nothing that reads an arbitrary path, starts a process or opens a socket. The
+  check is by `class_type` before anything is submitted, and a user-imported
+  recipe is deliberately *not* held to it: that file is the user's own trust
+  decision (`ComfyRecipeSource.User` vs `.Model`). Do not merge the two paths.
+- **Exactly one `SaveImage`, and its `filename_prefix` is the app's.** The output
+  name is how the app finds the file it just made; a recipe that chose it could
+  collide with another recipe's output. `ComfyWorkflowBuilder` forces it, and
+  validation refuses 0 or 2 output nodes.
+- **Bindings are validated twice, and neither check guesses.** Structurally the
+  node and the input must exist in the graph; then `ComfyUiClient.validate` asks
+  `/object_info/{class}` whether that class exists on that server and whether the
+  bound input is one of its inputs. `/prompt`'s `node_errors` is still the final
+  word, but a readable failure before a 20-second render is the difference
+  between "your recipe needs a node you do not have" and "HTTP 400".
+- **The app does not queue and does not jump the queue.** ComfyUI runs one prompt
+  at a time per machine (measured: three concurrent 832×1216 submits finished at
+  20.7/28.2/35.6 s, strictly serial). `/prompt` accepts `front`/`number`
+  priority and the app must not use it: that would push the user's own ComfyUI
+  work to the back. Cancelling a turn calls `/interrupt` only when this job is the
+  only one in the queue, because the endpoint is global.
+- **The address is configuration, not a capability switch.** `gatedByComfy` hides
+  both rows while no address resolves, `AppCapabilities.comfyConfigured` is the
+  answer the pickers read (re-recorded on save/clear), and the address is
+  classified by `MediaEndpointScope` — https anywhere, http on the user's own
+  network. Both tools are `optIn`, so a null "everything" selection does not
+  grant them.
+
+`ComfyRecipeTest`, `ComfyUiClientTest`, `ToolCatalogTest` and the media
+availability tests pin the pieces; the device run that proved it (Settings →
+ComfyUI → 测试 → 4 checkpoints, 试渲染 → 832×1216 in 22.6 s) is in
+`docs/proposals/comfyui-backend.md` §10.

@@ -28,8 +28,10 @@ import com.inhuman.core.ai.capability.ProviderCapabilities
 import com.inhuman.core.data.db.ProviderKinds
 import com.inhuman.core.data.db.ProviderProfileEntity
 import com.inhuman.ui.chat.MediaCapability
+import com.inhuman.ui.chat.MediaEndpointScope
 import com.inhuman.ui.chat.MediaMode
 import com.inhuman.ui.chat.MediaToolDraft
+import com.inhuman.ui.chat.mediaEndpointScope
 import com.inhuman.ui.common.FlowRowCompat
 import com.inhuman.ui.common.PaidBadge
 
@@ -81,6 +83,10 @@ internal fun MediaToolDialog(
 				modifier = Modifier.verticalScroll(rememberScrollState()),
 				verticalArrangement = Arrangement.spacedBy(8.dp),
 			) {
+				// A local endpoint belongs to the user, not to a service with a
+				// bill: the badge would claim a charge that never happens.
+				val localEndpoint = draft.mode == MediaMode.Direct &&
+					mediaEndpointScope(draft.baseUrl) == MediaEndpointScope.Local
 				// The paid disclosure belongs at the point of choice (docs/08
 				// §1.4); the chat-menu dialogs for these tools carry the same
 				// pair, and Settings was the only choosing surface without it.
@@ -88,9 +94,15 @@ internal fun MediaToolDialog(
 					verticalAlignment = Alignment.CenterVertically,
 					horizontalArrangement = Arrangement.spacedBy(6.dp),
 				) {
-					PaidBadge()
+					if (!localEndpoint) PaidBadge()
 					Text(
-						text = stringResource(R.string.settings_media_paid_note),
+						text = stringResource(
+							if (localEndpoint) {
+								R.string.settings_media_paid_note_local
+							} else {
+								R.string.settings_media_paid_note
+							},
+						),
 						style = MaterialTheme.typography.bodySmall,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
@@ -166,6 +178,7 @@ internal fun MediaToolDialog(
 						}
 					}
 					MediaMode.Direct -> {
+						val scope = mediaEndpointScope(draft.baseUrl)
 						Text(
 							text = stringResource(R.string.settings_media_direct_note),
 							style = MaterialTheme.typography.bodySmall,
@@ -181,25 +194,35 @@ internal fun MediaToolDialog(
 								Text(stringResource(R.string.settings_media_base_url_hint))
 							},
 						)
-						OutlinedTextField(
-							value = draft.apiKeyInput,
-							onValueChange = onApiKey,
-							modifier = Modifier.fillMaxWidth(),
-							singleLine = true,
-							label = { Text(stringResource(R.string.settings_media_api_key)) },
-							visualTransformation = PasswordVisualTransformation(),
-						)
-						Text(
-							text = stringResource(
-								if (draft.hasKey) {
-									R.string.settings_media_key_saved
-								} else {
-									R.string.settings_media_key_missing
-								},
-							),
-							style = MaterialTheme.typography.labelSmall,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-						)
+						if (scope == MediaEndpointScope.Local) {
+							// The key field is not shown: the endpoint is the
+							// user's own machine and has nothing to authenticate.
+							Text(
+								text = stringResource(R.string.settings_media_local_note),
+								style = MaterialTheme.typography.bodySmall,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+							)
+						} else {
+							OutlinedTextField(
+								value = draft.apiKeyInput,
+								onValueChange = onApiKey,
+								modifier = Modifier.fillMaxWidth(),
+								singleLine = true,
+								label = { Text(stringResource(R.string.settings_media_api_key)) },
+								visualTransformation = PasswordVisualTransformation(),
+							)
+							Text(
+								text = stringResource(
+									if (draft.hasKey) {
+										R.string.settings_media_key_saved
+									} else {
+										R.string.settings_media_key_missing
+									},
+								),
+								style = MaterialTheme.typography.labelSmall,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+							)
+						}
 					}
 				}
 

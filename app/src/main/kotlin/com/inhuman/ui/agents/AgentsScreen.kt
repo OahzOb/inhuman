@@ -526,7 +526,8 @@ private fun AgentEditor(
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
 		includeOfflineAsr = AppCapabilities.offlineAsrReady,
-		includePdfVision = true,
+includePdfVision = true,
+		includeComfy = AppCapabilities.comfyConfigured,
 		mediaConfigured = mediaConfiguredTools,
 	)
 	val availableNames = availableTools.mapTo(mutableSetOf()) { it.name }
@@ -1465,7 +1466,8 @@ private fun PromptPreview(
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
 		includeOfflineAsr = AppCapabilities.offlineAsrReady,
-		includePdfVision = true,
+includePdfVision = true,
+		includeComfy = AppCapabilities.comfyConfigured,
 		mediaConfigured = mediaConfiguredTools,
 	)
 	val visibleNames = visibleTools.mapTo(mutableSetOf()) { it.name }
@@ -1769,7 +1771,8 @@ private fun AssistantRulesSection(
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
 		includeOfflineAsr = AppCapabilities.offlineAsrReady,
-		includePdfVision = true,
+includePdfVision = true,
+		includeComfy = AppCapabilities.comfyConfigured,
 		mediaConfigured = mediaConfiguredTools,
 	)
 	Column(verticalArrangement = Arrangement.spacedBy(Layout.Space.InMessage)) {

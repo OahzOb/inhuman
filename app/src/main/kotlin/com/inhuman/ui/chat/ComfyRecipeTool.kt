@@ -1,0 +1,146 @@
+package com.inhuman.ui.chat
+
+import com.inhuman.core.ai.Tool
+import com.inhuman.core.ai.ToolResult
+import com.inhuman.core.ai.provider.comfy.ComfyLimits
+import com.inhuman.core.ai.provider.comfy.ComfyNodeWhitelist
+import com.inhuman.core.ai.provider.comfy.ComfyRecipeCodec
+import com.inhuman.core.ai.provider.comfy.ComfyRecipeResult
+import com.inhuman.core.ai.provider.comfy.ComfyRecipeSource
+import com.inhuman.core.ai.provider.comfy.ComfyUiClient
+import com.inhuman.core.common.diag.Diag
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Read the server's inventory, or save a recipe the model wrote.
+ *
+ * This is the one tool in the app that writes **behaviour** rather than content,
+ * and it exists because the user asked for it: the model may compose a ComfyUI
+ * graph so a capability the app does not ship a preset for does not need a
+ * human to hand-write JSON. Two things keep that honest:
+ *
+ * 1. **The whitelist.** A model-authored graph may only use the classes in
+ *    [ComfyNodeWhitelist] -- nodes that load a model, encode text, sample and
+ *    save. A graph runs on the user's machine with that machine's privileges,
+ *    so an arbitrary custom node would be remote code execution with the model
+ *    holding the pen.
+ * 2. **The recipe is the record.** It is stored as one file the user can read,
+ *    list and delete, and every later call names it. There is no "apply once"
+ *    path: what ran is what is in the list.
+ *
+ * It cannot inspect the graph's semantics, and it does not try: what it
+ * guarantees is that the text is a well-formed ComfyUI graph restricted to
+ * classes that only make images.
+ */
+class ComfyRecipeTool(
+	private val client: ComfyUiClient,
+	private val recipes: ComfyRecipeStore,
+) : Tool {
+
+	override val name = "comfy_recipe"
+
+	override val mutates = true
+
+	override val reversible = true
+
+	override val description = """
+		Work with the recipes saved for the user's ComfyUI server.
+
+		action "inspect" lists the server's checkpoints and LoRAs and the exact set
+		of node classes a recipe you write may use. Call it before writing one:
+		a checkpoint name that the server does not have is the most common reason
+		a recipe fails.
+
+		action "save" stores a recipe (a ComfyUI API-format workflow plus bindings)
+		under its name, replacing one with the same name. A recipe you write may
+		only use the allowed node classes, must contain exactly one SaveImage node,
+		must bind the prompt somewhere, and is limited to ${ComfyLimits.MAX_NODES}
+		nodes. Saving is allowed without asking; running it is a separate,
+		reversible call (`comfy_image`).
+	""".trimIndent()
+
+	override val parameters: Map<String, Any?> = mapOf(
+		"type" to "object",
+		"properties" to mapOf(
+			"action" to mapOf(
+				"type" to "string",
+				"enum" to listOf("inspect", "save"),
+				"description" to "What to do.",
+			),
+			"recipe" to mapOf(
+				"type" to "string",
+				"description" to """
+					For action "save": the recipe as JSON text with `name`, `workflow`
+					(the API-format graph), `bindings` (slot → [nodeId, input] for
+					prompt, negative, width, height, seed, image), and optionally
+					`width`/`height` defaults and `notes`.
+				""".trimIndent(),
+			),
+		),
+		"required" to listOf("action"),
+	)
+
+	override suspend fun execute(arguments: JsonObject): ToolResult {
+		val action = arguments["action"]?.jsonPrimitive?.contentOrNull
+			?: return ToolResult("action is required", isError = true)
+		return when (action) {
+			"inspect" -> inspect()
+			"save" -> save(arguments["recipe"]?.jsonPrimitive?.contentOrNull)
+			else -> ToolResult("unknown action \"$action\"; use inspect or save", isError = true)
+		}
+	}
+
+	private suspend fun inspect(): ToolResult {
+		val checkpoints = runCatching { client.checkpoints() }
+			.getOrElse { return ToolResult("cannot reach the ComfyUI server: ${it.message}", true) }
+		val loras = runCatching { client.loras() }.getOrDefault(emptyList())
+		val saved = recipes.recipes().map { it.name }
+		val classes = ComfyNodeWhitelist.classes.joinToString(", ")
+		return ToolResult.ok(
+			buildString {
+				append("checkpoints: ")
+				append(if (checkpoints.isEmpty()) "(none reported)" else checkpoints.joinToString(", "))
+				append("\nloras: ")
+				append(if (loras.isEmpty()) "(none installed)" else loras.joinToString(", "))
+				append("\nrecipes already saved: ")
+				append(if (saved.isEmpty()) "(none)" else saved.joinToString(", "))
+				append("\nallowed node classes for a recipe you write: ")
+				append(classes)
+			},
+		)
+	}
+
+	private suspend fun save(raw: String?): ToolResult {
+		if (raw.isNullOrBlank()) {
+			return ToolResult("action \"save\" needs the recipe JSON", isError = true)
+		}
+		when (val parsed = ComfyRecipeCodec.parse(raw, ComfyRecipeSource.Model)) {
+			is ComfyRecipeResult.Invalid -> return ToolResult(
+				"the recipe was refused: " + parsed.reasons.joinToString("; "),
+				isError = true,
+			)
+			is ComfyRecipeResult.Ok -> {
+				val recipe = parsed.recipe
+				val problems = runCatching { client.validate(recipe) }
+					.getOrElse {
+						return ToolResult("cannot reach the ComfyUI server: ${it.message}", true)
+					}
+				if (problems.isNotEmpty()) {
+					return ToolResult(
+						"the recipe was refused: " + problems.joinToString("; "),
+						isError = true,
+					)
+				}
+				recipes.save(recipe)
+				Diag.i("comfy", "recipe saved name=${recipe.name} nodes=${recipe.nodeIds.size}")
+				return ToolResult.ok(
+					"Saved recipe \"${recipe.name}\": " +
+						ComfyRecipeCodec.describe(recipe) +
+						". Call comfy_image with recipe \"${recipe.name}\" to use it.",
+				)
+			}
+		}
+	}
+}

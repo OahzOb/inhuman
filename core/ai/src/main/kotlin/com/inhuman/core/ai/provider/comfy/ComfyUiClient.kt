@@ -1,0 +1,328 @@
+package com.inhuman.core.ai.provider.comfy
+
+import com.inhuman.core.common.diag.Diag
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+/** One submitted prompt. [number] is ComfyUI's queue priority number. */
+data class ComfySubmit(val promptId: String, val number: Double?)
+
+/** One image a completed prompt wrote. */
+data class ComfyImage(val filename: String, val subfolder: String, val type: String)
+
+/** The state of a submitted prompt. */
+sealed interface ComfyRun {
+	data object Pending : ComfyRun
+	data class Completed(val images: List<ComfyImage>, val seconds: Double?) : ComfyRun
+	data class Failed(val message: String) : ComfyRun
+}
+
+/** A node schema as `/object_info` describes it, reduced to what is validated. */
+data class ComfyNodeSchema(val className: String, val inputNames: Set<String>)
+
+/**
+ * The ComfyUI HTTP API, as much of it as this app uses.
+ *
+ * This is deliberately a *workflow runner* client, not an image API: it submits
+ * a whole graph, waits for the queue, and fetches what the graph wrote. The
+ * app's paid media tools talk to a fixed-schema vendor instead; the two are
+ * different enough that sharing one client would have meant pretending.
+ *
+ * **It carries its own OkHttp client.** The chat client's
+ * `HeaderTimeoutInterceptor` cancels a call that has not produced response
+ * headers within 90 seconds -- fine for a token stream, fatal for a job that
+ * sits in a queue behind someone else's image. Timeouts here are the job's, not
+ * the transport's.
+ */
+class ComfyUiClient(
+	private val baseUrl: String,
+	private val client: OkHttpClient = defaultClient(),
+) {
+
+	private val root: String = baseUrl.trimEnd('/')
+
+	suspend fun systemStats(): Boolean = withContext(Dispatchers.IO) {
+		runCatching {
+			val request = Request.Builder().url("$root/system_stats").get().build()
+			client.newCall(request).execute().use { it.isSuccessful }
+		}.getOrDefault(false)
+	}
+
+	/**
+	 * Submit one prompt.
+	 *
+	 * A 400 here is ComfyUI refusing the graph itself and it carries
+	 * `node_errors`, which name the node and the input: that text is the useful
+	 * half of the failure, so it is lifted into the exception rather than
+	 * summarised as a status code.
+	 */
+	suspend fun submit(workflow: JsonObject): ComfySubmit = withContext(Dispatchers.IO) {
+		val body = JsonObject(
+			mapOf(
+				"prompt" to workflow,
+				"client_id" to kotlinx.serialization.json.JsonPrimitive("inhuman"),
+			),
+		)
+		val request = Request.Builder()
+			.url("$root/prompt")
+			.header("Content-Type", "application/json")
+			.post(body.toString().toRequestBody(JSON))
+			.build()
+		client.newCall(request).execute().use { response ->
+			val text = response.body.string()
+			val json = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+			if (!response.isSuccessful) {
+				val message = json?.let { nodeErrors(it) }
+					?: text.take(300)
+				throw ComfyUiException("ComfyUI refused the workflow: $message")
+			}
+			val parsed = json ?: throw ComfyUiException("ComfyUI returned no JSON")
+			val id = parsed["prompt_id"]?.jsonPrimitive?.contentOrNull
+				?: throw ComfyUiException("ComfyUI returned no prompt id")
+			val number = parsed["number"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+			ComfySubmit(id, number)
+		}
+	}
+
+	/** One poll of a submitted prompt. */
+	suspend fun run(promptId: String): ComfyRun = withContext(Dispatchers.IO) {
+		val request = Request.Builder().url("$root/history/$promptId").get().build()
+		client.newCall(request).execute().use { response ->
+			if (!response.isSuccessful) return@withContext ComfyRun.Pending
+			val json = runCatching {
+				Json.parseToJsonElement(response.body.string()).jsonObject
+			}.getOrNull() ?: return@withContext ComfyRun.Pending
+			val record = json[promptId]?.jsonObject ?: return@withContext ComfyRun.Pending
+			val status = record["status"]?.jsonObject
+			if (status?.get("status_str")?.jsonPrimitive?.contentOrNull == "error") {
+				return@withContext ComfyRun.Failed("ComfyUI reported an execution error")
+			}
+			if (status?.get("completed")?.jsonPrimitive?.contentOrNull != "true") {
+				return@withContext ComfyRun.Pending
+			}
+			val images = record["outputs"]?.jsonObject?.values.orEmpty()
+				.flatMap { node ->
+					node.jsonObject["images"]?.jsonArray.orEmpty().mapNotNull { image ->
+						val obj = runCatching { image.jsonObject }.getOrNull() ?: return@mapNotNull null
+						val filename = obj["filename"]?.jsonPrimitive?.contentOrNull
+							?: return@mapNotNull null
+						ComfyImage(
+							filename = filename,
+							subfolder = obj["subfolder"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+							type = obj["type"]?.jsonPrimitive?.contentOrNull ?: "output",
+						)
+					}
+				}
+			if (images.isEmpty()) {
+				return@withContext ComfyRun.Failed("the workflow finished without saving an image")
+			}
+			val seconds = status["messages"]?.jsonArray?.let { secondsFromMessages(it) }
+			ComfyRun.Completed(images, seconds)
+		}
+	}
+
+	/** The bytes of one output image. */
+	suspend fun image(image: ComfyImage): ByteArray = withContext(Dispatchers.IO) {
+		val url = buildString {
+			append(root).append("/view?filename=")
+			append(java.net.URLEncoder.encode(image.filename, "UTF-8"))
+			append("&subfolder=").append(java.net.URLEncoder.encode(image.subfolder, "UTF-8"))
+			append("&type=").append(java.net.URLEncoder.encode(image.type, "UTF-8"))
+		}
+		val request = Request.Builder().url(url).get().build()
+		client.newCall(request).execute().use { response ->
+			if (!response.isSuccessful) {
+				throw ComfyUiException("ComfyUI could not serve ${image.filename} (HTTP ${response.code})")
+			}
+			response.body.bytes()
+		}
+	}
+
+	/**
+	 * One node's schema, or null when the server does not have that class.
+	 *
+	 * Per class rather than the whole `/object_info`, which is megabytes on a
+	 * machine with custom nodes. This is the request that turns "it broke" into
+	 * "this recipe needs a node your ComfyUI does not have".
+	 */
+	suspend fun nodeSchema(className: String): ComfyNodeSchema? = withContext(Dispatchers.IO) {
+		val request = Request.Builder()
+			.url("$root/object_info/${java.net.URLEncoder.encode(className, "UTF-8")}")
+			.get()
+			.build()
+		runCatching {
+			client.newCall(request).execute().use { response ->
+				if (!response.isSuccessful) return@use null
+				val json = Json.parseToJsonElement(response.body.string()).jsonObject
+				val node = json[className]?.jsonObject ?: return@use null
+				val input = node["input"]?.jsonObject
+				val names = linkedSetOf<String>()
+				for (section in listOf("required", "optional")) {
+					input?.get(section)?.jsonObject?.keys?.let { names += it }
+				}
+				ComfyNodeSchema(className, names)
+			}
+		}.getOrNull()
+	}
+
+	/** The checkpoints this server can load, in its own order. */
+	suspend fun checkpoints(): List<String> = modelList("CheckpointLoaderSimple")
+
+	/** The LoRAs this server can load. */
+	suspend fun loras(): List<String> = modelList("LoraLoader")
+
+	/**
+	 * How many prompts are waiting plus running.
+	 *
+	 * The app does not queue anything itself: ComfyUI runs one prompt at a time
+	 * per machine, and a second conversation's request is already behind this
+	 * one. This number is for telling the user where their image is, not for
+	 * scheduling.
+	 */
+	suspend fun queueDepth(): Int? = withContext(Dispatchers.IO) {
+		runCatching {
+			val request = Request.Builder().url("$root/queue").get().build()
+			client.newCall(request).execute().use { response ->
+				if (!response.isSuccessful) return@use null
+				val json = Json.parseToJsonElement(response.body.string()).jsonObject
+				val running = json["queue_running"]?.let { runCatching { it.jsonArray }.getOrNull() }
+					?.size ?: 0
+				val pending = json["queue_pending"]?.let { runCatching { it.jsonArray }.getOrNull() }
+					?.size ?: 0
+				running + pending
+			}
+		}.getOrNull()
+	}
+
+	/**
+	 * Ask the server to stop whatever is running.
+	 *
+	 * ComfyUI's `/interrupt` is global: it cancels the current prompt, not "the
+	 * one this call made". The caller must decide whether that is its own job
+	 * (see `docs/proposals/comfyui-backend.md` §9) rather than fire it blindly.
+	 */
+	suspend fun interrupt(): Boolean = withContext(Dispatchers.IO) {
+		runCatching {
+			val request = Request.Builder()
+				.url("$root/interrupt")
+				.post("{}".toRequestBody(JSON))
+				.build()
+			client.newCall(request).execute().use { it.isSuccessful }
+		}.getOrDefault(false)
+	}
+
+	/**
+	 * Check a recipe against the server before submitting it.
+	 *
+	 * Two questions only: does every class in the graph exist here, and does
+	 * every node input this recipe *binds* exist on that class. Anything else is
+	 * `/prompt`'s job, and it has the final word.
+	 */
+	suspend fun validate(recipe: ComfyRecipe): List<String> {
+		val problems = mutableListOf<String>()
+		val schemas = linkedMapOf<String, ComfyNodeSchema?>()
+		for (id in recipe.nodeIds) {
+			val node = recipe.workflow[id]?.jsonObject ?: continue
+			val type = node["class_type"]?.jsonPrimitive?.contentOrNull ?: continue
+			val schema = schemas.getOrPut(type) { nodeSchema(type) }
+			if (schema == null) {
+				problems += "node $id uses `$type`, which this ComfyUI does not have"
+			}
+		}
+		for ((slot, bound) in recipe.bindings.all()) {
+			val node = recipe.workflow[bound.node]?.jsonObject ?: continue
+			val type = node["class_type"]?.jsonPrimitive?.contentOrNull ?: continue
+			val schema = schemas[type] ?: continue
+			if (bound.input !in schema.inputNames) {
+				problems += "$slot is bound to ${bound.node}.${bound.input}, but `$type` has no such input"
+			}
+		}
+		if (problems.isNotEmpty()) Diag.w("comfy", problems.joinToString("; "))
+		return problems
+	}
+
+	private suspend fun modelList(className: String): List<String> = withContext(Dispatchers.IO) {
+		val request = Request.Builder()
+			.url("$root/object_info/${java.net.URLEncoder.encode(className, "UTF-8")}")
+			.get()
+			.build()
+		runCatching {
+			client.newCall(request).execute().use { response ->
+				if (!response.isSuccessful) return@use emptyList()
+				val json = Json.parseToJsonElement(response.body.string()).jsonObject
+				val required = json[className]?.jsonObject?.get("input")?.jsonObject
+					?.get("required")?.jsonObject
+				val entry = required?.values?.firstOrNull()?.jsonArray ?: JsonArray(emptyList())
+				entry.firstOrNull()?.let { runCatching { it.jsonArray }.getOrNull() }
+					?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+					.orEmpty()
+			}
+		}.getOrDefault(emptyList())
+	}
+
+	/** `node_errors` flattened into one line a person can act on. */
+	private fun nodeErrors(json: JsonObject): String? {
+		val errors = json["node_errors"]?.let { runCatching { it.jsonObject }.getOrNull() }
+		if (errors.isNullOrEmpty()) {
+			return json["error"]?.jsonPrimitive?.contentOrNull
+		}
+		val parts = errors.mapNotNull { (id, value) ->
+			val node = runCatching { value.jsonObject }.getOrNull() ?: return@mapNotNull null
+			val type = node["class_type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+			val message = node["errors"]?.jsonArray?.firstOrNull()
+				?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+			"node $id ($type): ${message ?: "invalid"}"
+		}
+		return parts.joinToString("; ").ifEmpty { null }
+	}
+
+	/** `messages` carries [["execution_start", {"timestamp": …}], …]; take the span. */
+	private fun secondsFromMessages(messages: JsonArray): Double? {
+		var start: Long? = null
+		var end: Long? = null
+		for (entry in messages) {
+			val pair = runCatching { entry.jsonArray }.getOrNull() ?: continue
+			val name = pair.firstOrNull()?.jsonPrimitive?.contentOrNull ?: continue
+			val payload = pair.getOrNull(1)?.let { runCatching { it.jsonObject }.getOrNull() }
+			val stamp = payload?.get("timestamp")?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+			when (name) {
+				"execution_start" -> start = stamp
+				"execution_success" -> end = stamp
+			}
+		}
+		val from = start ?: return null
+		val to = end ?: return null
+		return (to - from) / 1000.0
+	}
+
+	companion object {
+		private val JSON = "application/json; charset=utf-8".toMediaType()
+
+		/**
+		 * A client whose read timeout is the job's timeout, not a stream's.
+		 *
+		 * No `HeaderTimeoutInterceptor`: a queued prompt legitimately sends no
+		 * headers until the GPU reaches it.
+		 */
+		fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+			.connectTimeout(20, TimeUnit.SECONDS)
+			.readTimeout(5, TimeUnit.MINUTES)
+			.writeTimeout(60, TimeUnit.SECONDS)
+			.build()
+	}
+}
+
+/** A ComfyUI call that could not produce a result, with the server's own words. */
+class ComfyUiException(message: String) : Exception(message)

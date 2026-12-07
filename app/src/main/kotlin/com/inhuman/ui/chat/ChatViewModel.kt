@@ -36,6 +36,7 @@ import com.inhuman.core.ai.policy.PolicySource
 import com.inhuman.core.ai.policy.ToolPolicy
 import com.inhuman.core.ai.capability.ProviderCapabilities
 import com.inhuman.core.ai.capability.ProviderCapability
+import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.core.ai.provider.demo.DemoProvider
 import com.inhuman.core.ai.provider.deepseek.DeepSeekOcrApi
 import com.inhuman.core.ai.provider.deepseek.DeepSeekSpeechApi
@@ -7891,10 +7892,11 @@ class ChatViewModel(
 				MediaBackend(QwenTokenPlanClient(key, profile.baseUrl), model)
 			}
 			MediaMode.Direct -> {
-				// A direct endpoint is a user-entered public URL, so the same
-				// HTTPS-only rule as every other provider applies. The Qwen
-				// endpoint families are not reachable over plain HTTP.
-				if (config.apiKey.isBlank() || !config.baseUrl.startsWith("https://")) return null
+				// A public endpoint is HTTPS with a key. The user's own machine
+				// on their own network is HTTP with no credential at all -- the
+				// rule is the host's, not the scheme's (MediaEndpointScope).
+				val scope = mediaEndpointScope(config.baseUrl)
+				if (!scope.usable || (scope.needsKey && config.apiKey.isBlank())) return null
 				MediaBackend(QwenTokenPlanClient(config.apiKey, config.baseUrl), model)
 			}
 		}
@@ -7933,7 +7935,8 @@ class ChatViewModel(
 				speechBackendFor(profile.kind, key, profile.baseUrl, model)
 			}
 			MediaMode.Direct -> {
-				if (config.apiKey.isBlank() || !config.baseUrl.startsWith("https://")) return null
+				val scope = mediaEndpointScope(config.baseUrl)
+				if (!scope.usable || (scope.needsKey && config.apiKey.isBlank())) return null
 				QwenSpeechBackend(QwenTokenPlanClient(config.apiKey, config.baseUrl), model)
 			}
 		}
@@ -8234,6 +8237,23 @@ class ChatViewModel(
 			}
 			speechBackend(MediaCapability.Transcription)?.let {
 				if (workspace != null) add(TranscribeTool(it, workspace))
+			}
+			// The user's own ComfyUI server. A sibling of the paid image tool,
+			// not a backend behind it: free means the badge stops lying, and the
+			// recipe the model may write is checked against a node whitelist
+			// because a graph runs on the user's machine, not in this app.
+			// Both names are opt-in, so `selected == null` (a historical "all")
+			// must not grant them.
+			val comfyUrl = ComfySettings.baseUrl(secure)
+			if (comfyUrl != null) {
+				val comfyClient = ComfyUiClient(comfyUrl)
+				val recipeStore = ComfyRecipeStore(ComfySettings.recipeDirectory(context.filesDir))
+				if (selected?.contains("comfy_recipe") == true) {
+					add(ComfyRecipeTool(comfyClient, recipeStore))
+				}
+				if (selected?.contains("comfy_image") == true && workspace != null) {
+					add(ComfyImageTool(comfyClient, recipeStore, workspace))
+				}
 			}
 			// The address book is information: it connects nothing, needs no
 			// workspace and asks for no consent. It is still hidden while the
@@ -8556,6 +8576,7 @@ class ChatViewModel(
 							// Not a picker: keep the row so the gap report can name it
 							// as a configuration the user can fix.
 							includeOfflineAsr = true,
+							includeComfy = true,
 						),
 					)
 				}

@@ -195,6 +195,23 @@ object ToolCatalog {
 		 */
 		val gatedByOfflineAsr: Boolean = false,
 		/**
+		 * Whether this tool belongs to the user's own ComfyUI server.
+		 *
+		 * Free and local-first, but still a new external path: the prompt (and, for
+		 * an image-to-image recipe, a workspace image) leaves the device for the
+		 * server the user configured, and a recipe is a graph that runs *there*.
+		 * Two consequences, both mirroring the rules already in this file:
+		 *
+		 * - It is a **configuration** gate like [gatedByMediaConfig]: while no
+		 *   server address resolves the row is absent from every picker, and the
+		 *   gap report still names it as "needs configuration" because the user
+		 *   can fix it in Settings.
+		 * - It is [optIn]: a null "all tools" selection predates the name, and a
+		 *   new outbound path must not enter every existing assistant because a
+		 *   release added it.
+		 */
+		val gatedByComfy: Boolean = false,
+		/**
 		 * Whether this tool only works while a Bilibili account is linked.
 		 *
 		 * The host hides it while the login is absent: a row that cannot run is
@@ -492,6 +509,26 @@ object ToolCatalog {
 			paid = true,
 			workspaceBound = true,
 		),
+		// The user's own ComfyUI server. A sibling of `generate_image`, not its
+		// backend: that one bills a vendor, this one bills nobody, and `paid` is
+		// static metadata the badges and the usage report both read. Free does
+		// not mean capability-free -- the graph runs on their machine -- so both
+		// rows are opt-in and absent until a server is configured.
+		Entry(
+			"comfy_image",
+			"Generate an image on your own ComfyUI server (free, uses one of your recipes)",
+			mutates = true,
+			workspaceBound = true,
+			optIn = true,
+			gatedByComfy = true,
+		),
+		Entry(
+			"comfy_recipe",
+			"Inspect the ComfyUI server's models, or save a recipe for it",
+			mutates = true,
+			optIn = true,
+			gatedByComfy = true,
+		),
 		Entry(
 			"generate_video",
 			"Start an async video generation task",
@@ -658,6 +695,16 @@ object ToolCatalog {
 		 * importing the pack in Settings.
 		 */
 		includeOfflineAsr: Boolean = false,
+		/**
+		 * Whether a ComfyUI server is configured.
+		 *
+		 * The same **configuration** gate as [includeOfflineAsr] and
+		 * [mediaConfigured]: while there is no address there is nothing to call,
+		 * so the rows are absent from every picker and the gap report still names
+		 * them as "needs configuration". Off is the default so a caller that has
+		 * not read the setting cannot offer a row that would do nothing.
+		 */
+		includeComfy: Boolean = false,
 	): List<Entry> =
 		all.filter { entry ->
 			(includeSsh || !(entry.remote || entry.gatedBySsh)) &&
@@ -671,6 +718,7 @@ object ToolCatalog {
 				(includeLocalFetch || !entry.gatedByLocalFetch) &&
 				(includePdfVision || entry.name != PDF_VISION_TOOL) &&
 				(includeOfflineAsr || !entry.gatedByOfflineAsr) &&
+				(includeComfy || !entry.gatedByComfy) &&
 				(mediaConfigured == null || !entry.gatedByMediaConfig ||
 					entry.name in mediaConfigured)
 		}

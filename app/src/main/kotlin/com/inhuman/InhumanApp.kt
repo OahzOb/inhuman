@@ -5,11 +5,13 @@ import android.app.LocaleManager
 import android.os.LocaleList
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.data.BackupRepository
+import com.inhuman.core.data.secret.SecureStore
 import com.inhuman.core.files.WorkspaceSelfCheck
 import com.inhuman.diagnostics.AppDiagnostics
 import com.inhuman.sandbox.SandboxRuntime
 import com.inhuman.schedule.ScheduledTasks
 import com.inhuman.ui.chat.audio.OfflineAsr
+import com.inhuman.ui.chat.ComfySettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +47,15 @@ class InhumanApp : Application() {
 		// either imported or it is not, and the two offline-aware tools and the
 		// settings row read this.
 		AppCapabilities.recordOfflineAsr(OfflineAsr.installed(this))
+		// Also a configuration answer: whether a ComfyUI address resolves. Read
+		// off the main thread because it decrypts one SecureStore entry.
+		startupScope.launch {
+			runCatching {
+				AppCapabilities.recordComfyConfigured(
+					ComfySettings.isConfigured(SecureStore(this@InhumanApp)),
+				)
+			}.onFailure { Diag.w("comfy", "could not read the ComfyUI address", it) }
+		}
 		// Before any repository opens Room. A staged backup import replaces the
 		// database file, which is only safe while no connection is open.
 		BackupRepository.applyPendingRestore(this)

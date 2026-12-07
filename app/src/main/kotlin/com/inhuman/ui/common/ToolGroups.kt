@@ -52,6 +52,9 @@ fun toolFamilyOf(entry: ToolCatalog.Entry): ToolFamily = when {
 	entry.gatedByBilibili -> ToolFamily.Bilibili
 	entry.gatedByDownload -> ToolFamily.Download
 	entry.gatedByMediaConfig -> ToolFamily.Media
+	// The ComfyUI pair makes images too, and a user looking for "where do I turn
+	// image tools off" must find them in the same place.
+	entry.gatedByComfy -> ToolFamily.Media
 	entry.name.startsWith("web_") -> ToolFamily.Web
 	entry.workspaceBound -> if (entry.mutates) ToolFamily.Write else ToolFamily.Read
 	else -> ToolFamily.Other

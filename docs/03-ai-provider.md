@@ -680,6 +680,32 @@ configured independently under **Settings → 02 / Web & media**:
   Qwen Token Plan-compatible; DeepSeek is selected through its profile kind, not
   through a URL.
 
+**A server on the user's own network is a local endpoint: plain http, no key.**
+The third mode accepts `http://` when the host is this device or its own network
+-- loopback, a private or link-local address, Tailscale's `100.64.0.0/10`, or
+`localhost` by name -- and such an endpoint needs no credential, because there is
+no third-party account to authenticate to. `MediaEndpointScope` (`MediaTools.kt`)
+is the one classification: `https` on any host is `Public` and needs a key,
+`http` on a local host is `Local`, and everything else is `Invalid` -- so
+`http` to a public host is refused even with a key, and adding a key is never a
+way to make cleartext to somebody else's server acceptable. The settings save,
+the availability predicate and the two resolvers (`mediaBackend`,
+`speechBackend`) all call it, because a URL the dialog accepts and the resolver
+refuses is a tool that is offered and then fails, and the reverse hides a working
+one. The host is never resolved: a public name that resolves to `192.168.1.10`
+is the shape `GuardedHttp` exists to refuse, and a settings dialog must not do
+DNS to decide what is local. `localhost` is the only name that is local by
+definition.
+
+That is the path for a model the user runs themselves: a ComfyUI instance on the
+same machine or the same LAN, addressed through a small adapter that speaks this
+mode's Qwen shape (one POST carrying the prompt and a size, answered with an
+image URL that the client downloads at once). The `PAID` badge is static and
+still shows on a local backend; the media dialog swaps the per-call billing note
+for a local one at the point of choice, and the badge is a known wart -- making
+it follow the backend means threading the media config into every picker
+(`docs/08-port-philosophy.md` §1.4).
+
 **An unresolvable capability takes its tool off every list.** The question
 `mediaBackend`/`speechBackend` answer is asked once more, without building a
 client, by `MediaToolConfig.isConfigured` (`app/.../ui/chat/MediaTools.kt`): a
@@ -821,6 +847,68 @@ model means the capability's built-in default. `ChatViewModel.mediaBackend`
 resolves the choice per turn and passes the model into the tool, so changing the
 backend affects the next call rather than requiring a restart. A provider or key
 that is missing leaves the tool absent; it is not registered and then failed.
+
+### ComfyUI: the user's own workflow server
+
+`comfy_image` and `comfy_recipe` (2026-12-07) talk to a **ComfyUI** server the
+user names in Settings — the same machine or another on their network. This is
+not a third media backend: `generate_image` keeps its vendor and its `paid`
+badge, and this pair is free, so the badge keeps telling the truth
+(`docs/proposals/comfyui-backend.md` §0.2). The distinction that matters is
+**fixed-schema vendor API vs workflow runner**, which is why the tool is named
+after the engine and its address may be local or hosted.
+
+**The protocol** (`core/ai/.../provider/comfy/ComfyUiClient.kt`) is ComfyUI's own:
+`POST /prompt` with a workflow graph, `GET /history/{id}` for completion,
+`GET /view` for the bytes, `GET /object_info/{class}` for one node's schema,
+`GET /queue` for depth, `POST /interrupt` to stop the running prompt. It has its
+own OkHttp client: the chat client's 90-second `HeaderTimeoutInterceptor` would
+cancel a job that is merely waiting in someone else's queue, so the timeouts here
+are the job's (5 minutes read, 300 s tool budget).
+
+**A recipe is a workflow plus bindings** (`ComfyRecipe.kt`): the API-format JSON
+ComfyUI exports ("Save (API Format)"), with `bindings` naming the node and input
+for `prompt`, `negative`, `width`, `height`, `seed` and `image`. When a recipe has
+no bindings they are inferred from the conventional graph (a `KSampler` fed by
+two `CLIPTextEncode` nodes, an `EmptyLatentImage`, a `SaveImage`); a graph that
+does not match leaves a slot empty rather than guessing, because a wrong guess
+writes the prompt into an unrelated input and the user gets a strange image
+instead of an error. `ComfyWorkflowBuilder` applies the slots to a copy and
+forces `filename_prefix`, so a recipe cannot collide with another's output.
+
+**Two entrances, one execution path.** The user pastes a recipe into Settings (any
+node class — that file is their own trust decision), or the model saves one with
+`comfy_recipe` (only [ComfyNodeWhitelist] classes: model loaders, text encoders,
+samplers, scalers, `LoraLoader`, `LoadImage`, `VAEDecode`/`VAEEncode`,
+`SaveImage`). A graph runs on the user's machine with that machine's privileges,
+so an unrestricted model-written graph would be remote code execution; the
+whitelist is what makes "the agent may write recipes" safe enough to ship
+(`docs/07-gotchas.md` A55, `docs/08-port-philosophy.md` §1.8). Structural
+validation runs before anything is submitted: node count (40), exactly one
+`SaveImage`, every binding pointing at a node and input that exists, default size
+within 256..2048. Then `validate` asks the server per class whether the node
+exists and whether a bound input is one of its inputs — the cheap half of
+`/object_info`, since the whole document is megabytes on a machine with custom
+nodes.
+
+**Queueing is the server's.** ComfyUI runs one prompt at a time per machine:
+three simultaneous 832×1216 submits finished at 20.7 / 28.2 / 35.6 s, strictly
+serial, one queue. The app never queues anything itself; the tool waits on its
+own `prompt_id`, reports how many jobs it was behind, and does not use
+`/prompt`'s `front`/`number` priority, which would push the user's own ComfyUI
+work to the back. Cancelling a turn calls `/interrupt` **only** when this job is
+the only one in the queue: the endpoint is global.
+
+**Configuration** is the address (`comfy.base_url` in `SecureStore`) plus the
+recipes (`filesDir/comfy/recipes/*.json`, one document each). The address is
+classified by `MediaEndpointScope`, the same rule the paid backends use: https
+anywhere, http on the user's own network. `AppCapabilities.comfyConfigured`
+carries the answer to the pickers, so while no address resolves both rows are
+**absent** — the configuration gate `gatedByComfy` — and the gap report names
+them as something the user can fix. Settings' dialog also has a **test** (asks
+for the checkpoints) and a per-recipe **试渲染** that runs the real path once:
+validate, submit, wait, fetch, report size and seconds, saving nothing.
+
 
 The version notes below describe the original capability gate (the assistant's
 provider chose the backend); the per-tool backend above is the current rule.

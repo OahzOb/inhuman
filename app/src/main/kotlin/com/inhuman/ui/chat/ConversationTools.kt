@@ -57,6 +57,13 @@ internal fun conversationToolPlan(
 	 * than briefly showing all of them.
 	 */
 	mediaConfigured: Set<String>? = null,
+	/**
+	 * Whether a ComfyUI server address resolves.
+	 *
+	 * A configuration gate like [mediaConfigured]: while nothing is configured
+	 * the two ComfyUI rows are absent instead of offered and inert.
+	 */
+	comfyEnabled: Boolean = false,
 ): ConversationToolPlan {
 	val allNonRemote = ToolCatalog.all
 		.filterNot { it.remote }
@@ -83,6 +90,7 @@ internal fun conversationToolPlan(
 		includeOfflineAsr = AppCapabilities.offlineAsrReady,
 		includePdfVision = true,
 		mediaConfigured = mediaConfigured,
+		includeComfy = comfyEnabled,
 	)
 		.filter { it.name in ceiling || it.name in current }
 

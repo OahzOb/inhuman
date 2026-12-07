@@ -129,6 +129,53 @@ class MediaAvailabilityTest {
 	}
 
 	@Test
+	fun `a local endpoint is plain http and needs no key`() = runBlocking {
+		// The point of the local case: a server on the user's own machine is
+		// http and has nothing to authenticate. Refusing it was the only thing
+		// keeping a local ComfyUI out of `generate_image`.
+		val local = direct("http://192.168.71.14:8190", "")
+		assertTrue(local.isConfigured(MediaCapability.Image, assistant = null, profile = noProfile))
+		assertTrue(
+			direct("http://127.0.0.1:8190", "").isConfigured(
+				MediaCapability.Image,
+				assistant = null,
+				profile = noProfile,
+			),
+		)
+		// Tailscale addresses are the user's own network too.
+		assertTrue(
+			direct("http://100.115.234.81:8190", "").isConfigured(
+				MediaCapability.Image,
+				assistant = null,
+				profile = noProfile,
+			),
+		)
+		// A public host is still https-with-a-key, in both directions.
+		assertFalse(
+			direct("https://example.test/v1", "").isConfigured(
+				MediaCapability.Image,
+				assistant = null,
+				profile = noProfile,
+			),
+		)
+		assertFalse(
+			direct("http://example.test/v1", "k").isConfigured(
+				MediaCapability.Image,
+				assistant = null,
+				profile = noProfile,
+			),
+		)
+		// A public name that resolves inward is not local by resolution.
+		assertFalse(
+			direct("http://192.168.1.10.example.test:8190", "").isConfigured(
+				MediaCapability.Image,
+				assistant = null,
+				profile = noProfile,
+			),
+		)
+	}
+
+	@Test
 	fun `an unconfigured capability contributes no names`() = runBlocking {
 		val names = mediaConfiguredToolNames(
 			configFor = { MediaToolConfig() },

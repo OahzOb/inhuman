@@ -914,6 +914,23 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   is never reported -- otherwise the tool is the "greyed row" §1.2.1 refuses, in
   text form, and a prompt injection learns the name it wanted. It reports only
   what the user can fix from here: the conversation selection or a missing key.
+- **The ComfyUI pair is a free sibling, and its recipes are code.** `comfy_image`
+  and `comfy_recipe` (2026-12-07) run a workflow graph on the user's own ComfyUI
+  server: free, `optIn`, and gated by `gatedByComfy` — absent until an address
+  resolves (`AppCapabilities.comfyConfigured`, re-recorded on save/clear), never
+  greyed. They are *not* a third backend behind `generate_image`: `paid` is
+  static metadata the badges and the usage report read, so a free local backend
+  under a paid name would make the badge lie — the same reason
+  `web_search_local` exists. A recipe is a ComfyUI API-format workflow plus
+  slot bindings, and **a graph executes on the user's machine, so a recipe the
+  model writes may only use `ComfyNodeWhitelist` classes** (model loaders,
+  encoders, samplers, scalers, `LoraLoader`, `LoadImage`, `VAE*`, `SaveImage`);
+  a user-imported recipe is the user's own trust decision and is not restricted.
+  Validation is structural first, then per-class `/object_info`. The app never
+  queues (ComfyUI does, one at a time) and must not use `/prompt`'s `front`
+  priority, and it calls `/interrupt` only when its job is the only one in the
+  queue. `docs/07-gotchas.md` A55, `docs/03-ai-provider.md` §ComfyUI,
+  `docs/08-port-philosophy.md` §1.8 (the recipe exception).
 - **A media tool's absence is a configuration gate, not a capability switch.**
   `decide`, `transcribe`, `generate_image`, `generate_video`, `video_status` and
   `speak` are `gatedByMediaConfig`: while `MediaToolConfig.isConfigured` cannot

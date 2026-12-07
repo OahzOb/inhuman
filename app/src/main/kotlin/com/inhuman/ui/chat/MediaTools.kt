@@ -150,6 +150,118 @@ object MediaToolStore {
 }
 
 /**
+ * Where one media endpoint lives, which is what decides whether it may be plain
+ * HTTP and whether it needs a key.
+ *
+ * A third-party API must be HTTPS: the key rides in an `Authorization` header and
+ * the reply is somebody else's bill. The user's own machine on their own network
+ * is a different thing -- it holds no credential, the bytes never leave the LAN,
+ * and a local image or speech server speaks plain HTTP. So the rule is about the
+ * host rather than the scheme: HTTPS anywhere, HTTP only on an address that is
+ * this device or its own network.
+ *
+ * The host is never resolved. A public name that resolves to `192.168.1.10` is
+ * exactly the address the app must not follow (the DNS-rebinding lesson behind
+ * `GuardedHttp`), so a literal loopback / private / link-local address is the
+ * only way to be local, and `localhost` is the one name that means it, by
+ * definition.
+ */
+enum class MediaEndpointScope {
+	/** A third-party endpoint: HTTPS, and a key. */
+	Public,
+
+	/** This device or its own network, over HTTP: no credential of any kind. */
+	Local,
+
+	/** Not a URL this app will call. */
+	Invalid,
+}
+
+/** The endpoint can be called at all. */
+val MediaEndpointScope.usable: Boolean get() = this != MediaEndpointScope.Invalid
+
+/** The endpoint bills a third party, so it carries a credential. */
+val MediaEndpointScope.needsKey: Boolean get() = this == MediaEndpointScope.Public
+
+/**
+ * Canonical form of a typed endpoint.
+ *
+ * A Chinese IME produces full-width punctuation for `:`, `/`, `.` and `@`, so a
+ * typed or pasted `http：／／192.168.1.10：8190` is a URL the user can read and
+ * `java.net.URI` cannot parse. Narrowing the ASCII-width forms is lossless for a
+ * URL and is the difference between "the address you typed is wrong" and "the
+ * keyboard typed something else" -- the emulator run for this feature produced
+ * exactly that string. Applied on save as well as before classification, so the
+ * stored value and the predicate cannot disagree.
+ */
+fun normalizeEndpointText(raw: String): String = buildString(raw.length) {
+	for (char in raw.trim()) {
+		append(
+			when {
+				char in '\uFF01'..'\uFF5E' -> (char - 0xFEE0).toChar()
+				char == '\u3000' -> ' '
+				char == '\u3002' -> '.'
+				else -> char
+			},
+		)
+	}
+}
+
+/**
+ * Classify a media endpoint.
+ *
+ * One function for four callers -- the settings save, the availability predicate
+ * and the two resolvers -- because they must agree: a URL the dialog accepts and
+ * the resolver refuses is a tool that is offered and then fails, and the reverse
+ * hides a working one.
+ */
+fun mediaEndpointScope(raw: String): MediaEndpointScope {
+	val uri = runCatching { java.net.URI(normalizeEndpointText(raw)) }.getOrNull()
+		?: return MediaEndpointScope.Invalid
+	val host = uri.host?.takeIf { it.isNotBlank() } ?: return MediaEndpointScope.Invalid
+	if (uri.userInfo != null || uri.rawQuery != null || uri.rawFragment != null) {
+		return MediaEndpointScope.Invalid
+	}
+	return when (uri.scheme?.lowercase()) {
+		"https" -> MediaEndpointScope.Public
+		// Plain HTTP is refused for a public host rather than classified as
+		// Public: adding a key would not make cleartext to somebody else's
+		// server acceptable.
+		"http" -> if (isLocalHost(host)) MediaEndpointScope.Local else MediaEndpointScope.Invalid
+		else -> MediaEndpointScope.Invalid
+	}
+}
+
+/**
+ * Loopback, private, link-local or CGNAT, plus `localhost` by name.
+ *
+ * No DNS lookup: see [MediaEndpointScope]. `100.64.0.0/10` is Tailscale's range
+ * and counts as the user's own network, which is how a phone reaches a machine
+ * that is not on the same Wi-Fi.
+ */
+internal fun isLocalHost(host: String): Boolean {
+	val name = host.trim().lowercase().removeSurrounding("[", "]")
+	if (name == "localhost" || name.endsWith(".localhost")) return true
+	val parts = name.split('.')
+	if (parts.size == 4) {
+		val octets = parts.map { part ->
+			if (part.isEmpty() || !part.all(Char::isDigit)) return false
+			part.toIntOrNull()?.takeIf { it in 0..255 } ?: return false
+		}
+		val (a, b) = octets[0] to octets[1]
+		return a == 127 || a == 10 || (a == 172 && b in 16..31) ||
+			(a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
+	}
+	// IPv6 literals are the only names with a colon. Without this guard a public
+	// host such as `fc2.example.com` reads as `fc00::/7` and becomes local.
+	if (name.contains(':')) {
+		return name == "::1" || name.startsWith("fe80:") ||
+			name.startsWith("fc") || name.startsWith("fd")
+	}
+	return false
+}
+
+/**
  * A resolved Qwen media backend: one endpoint, one key, one model.
  *
  * Only image, video and decision resolve to this. Speech and transcription use
@@ -250,7 +362,9 @@ suspend fun MediaToolConfig.isConfigured(
 		ProviderCapabilities.supports(facts.kind, capability.providerCapability) && facts.hasKey
 	} == true
 
-	MediaMode.Direct -> apiKey.isNotBlank() && baseUrl.startsWith("https://")
+	MediaMode.Direct -> mediaEndpointScope(baseUrl).let { scope ->
+		scope.usable && (!scope.needsKey || apiKey.isNotBlank())
+	}
 }
 
 /**

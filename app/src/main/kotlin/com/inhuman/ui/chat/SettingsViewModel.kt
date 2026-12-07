@@ -13,6 +13,12 @@ import com.inhuman.core.ai.bilibili.BilibiliAuth
 import com.inhuman.core.ai.bilibili.BilibiliCredentials
 import com.inhuman.core.ai.bilibili.BilibiliQr
 import com.inhuman.core.ai.bilibili.BilibiliQrState
+import com.inhuman.core.ai.provider.comfy.ComfyRecipe
+import com.inhuman.core.ai.provider.comfy.ComfyRecipeCodec
+import com.inhuman.core.ai.provider.comfy.ComfyWorkflowBuilder
+import com.inhuman.core.ai.provider.comfy.ComfyRecipeResult
+import com.inhuman.core.ai.provider.comfy.ComfyRecipeSource
+import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.ui.bilibili.BiliQrRenderer
 import com.inhuman.AppCapabilities
 import com.inhuman.core.ai.capability.ProviderCapabilities
@@ -161,8 +167,7 @@ data class ScheduledTaskRow(
 	val task: com.inhuman.schedule.ScheduledTaskUi,
 )
 
-data class SettingsUiState(
-	/** Result of the last demo/SSH action. */
+data class SettingsUiState(	/** Result of the last demo/SSH action. */
 	val status: String? = null,
 	val statusIsError: Boolean = false,
 	val providers: List<ProviderProfileEntity> = emptyList(),
@@ -205,6 +210,12 @@ data class SettingsUiState(
 	 * row that cannot take effect (`docs/07` B46).
 	 */
 	val mediaConfiguredTools: Set<String>? = null,
+	/**
+	 * The user's own ComfyUI server: address, saved recipes and the result of the
+	 * last test. Configuration, not a capability switch -- the address is what
+	 * makes the two tools exist.
+	 */
+	val comfy: ComfyUiState = ComfyUiState(),
 	/** Reply read-aloud settings; the same SecureStore keys the chat reads. */
 	val autoReadReplies: Boolean = false,
 	val speechVoice: String = "",
@@ -553,6 +564,7 @@ class SettingsViewModel(
 			hasWebDeepSeekKey = secure.hasUsable(SecureStore.KEY_WEB_DEEPSEEK_API_KEY),
 			hasWebExaKey = secure.hasUsable(SecureStore.KEY_WEB_EXA_API_KEY),
 			mediaConfigs = loadMediaConfigs(),
+			comfy = loadComfyState(),
 			autoReadReplies = secure.get(SecureStore.KEY_SPEECH_AUTO_READ) == "1",
 			speechVoice = secure.get(SecureStore.KEY_SPEECH_VOICE).orEmpty(),
 			backupCanUndo = backup.hasUndo(),
@@ -2348,10 +2360,16 @@ class SettingsViewModel(
 			}
 			MediaMode.Direct -> {
 				val apiKey = draft.apiKeyInput.trim().ifBlank { existing.apiKey }
-				val baseUrl = draft.baseUrl.trim()
+				// Stored normalised: a Chinese IME turns `://` into full-width
+				// punctuation, and the resolver must see what the predicate saw.
+				val baseUrl = normalizeEndpointText(draft.baseUrl)
+				// A public endpoint is https and carries a key; an endpoint on the
+				// user's own network may be http and carries no credential at all.
+				val scope = mediaEndpointScope(baseUrl)
 				val failure = when {
-					!validBaseUrl(baseUrl) -> context.getString(R.string.settings_media_error_base_url)
-					apiKey.isBlank() -> context.getString(R.string.settings_media_error_key)
+					!scope.usable -> context.getString(R.string.settings_media_error_base_url)
+					scope.needsKey && apiKey.isBlank() ->
+						context.getString(R.string.settings_media_error_key)
 					else -> null
 				}
 				if (failure != null) {
@@ -2463,6 +2481,248 @@ class SettingsViewModel(
 
 	private fun loadMediaConfigs(): Map<MediaCapability, MediaToolConfig> =
 		MediaCapability.entries.associateWith { MediaToolStore.load(secure, it) }
+
+	// ---- ComfyUI: the user's own image server -------------------------------
+
+	private val comfyStore: ComfyRecipeStore
+		get() = ComfyRecipeStore(ComfySettings.recipeDirectory(context.filesDir))
+
+	/**
+	 * The stored address plus the recipes on disk.
+	 *
+	 * Read on every screen entry like the media configs: the files are the
+	 * source of truth (the agent may have written one a moment ago), so there is
+	 * no cached list to keep in sync.
+	 */
+	private fun loadComfyState(): ComfyUiState = ComfyUiState(
+		url = secure.get(ComfySettings.KEY_URL).orEmpty(),
+		recipes = comfyStore.summaries(),
+	)
+
+	fun openComfy() {
+		_state.value = _state.value.copy(comfy = loadComfyState().copy(dialogOpen = true))
+	}
+
+	fun closeComfy() {
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(dialogOpen = false, status = null),
+		)
+	}
+
+	fun setComfyUrl(value: String) {
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(url = value, status = null),
+		)
+	}
+
+	fun setComfyPaste(value: String) {
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(paste = value, status = null),
+		)
+	}
+
+	/**
+	 * Save or clear the address.
+	 *
+	 * Blank clears it, which removes both tools from every picker on the next
+	 * turn. An address is normalised the same way the paid backends' are
+	 * (`normalizeEndpointText`), because a Chinese IME types `：//` and that is
+	 * a URL a person can read and a parser cannot.
+	 */
+	fun saveComfyUrl() {
+		val url = normalizeEndpointText(_state.value.comfy.url).trimEnd('/')
+		val scope = mediaEndpointScope(url)
+		if (url.isNotBlank() && !scope.usable) {
+			_state.value = _state.value.copy(
+				comfy = _state.value.comfy.copy(
+					status = context.getString(R.string.settings_comfy_bad_url),
+					statusIsError = true,
+				),
+			)
+			return
+		}
+		if (url.isBlank()) secure.remove(ComfySettings.KEY_URL) else secure.put(ComfySettings.KEY_URL, url)
+		AppCapabilities.recordComfyConfigured(ComfySettings.isConfigured(secure))
+		_state.value = _state.value.copy(
+			comfy = loadComfyState().copy(
+				dialogOpen = true,
+				status = context.getString(
+					if (url.isBlank()) R.string.settings_comfy_cleared else R.string.settings_comfy_saved,
+				),
+			),
+		)
+		refreshMediaConfiguredTools()
+	}
+
+	/** Ask the server for its checkpoints; the cheapest proof it is there. */
+	fun testComfy() {
+		val url = ComfySettings.baseUrl(secure) ?: run {
+			_state.value = _state.value.copy(
+				comfy = _state.value.comfy.copy(
+					status = context.getString(R.string.settings_comfy_bad_url),
+					statusIsError = true,
+				),
+			)
+			return
+		}
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(
+				busy = true,
+				status = context.getString(R.string.settings_comfy_testing),
+				statusIsError = false,
+			),
+		)
+		viewModelScope.launch {
+			val result = runCatching { ComfyUiClient(url).checkpoints() }
+			_state.value = _state.value.copy(
+				comfy = _state.value.comfy.copy(
+					busy = false,
+					status = result.fold(
+						onSuccess = { names ->
+							context.getString(R.string.settings_comfy_test_ok, names.size)
+						},
+						onFailure = { failure ->
+							context.getString(
+								R.string.settings_comfy_test_failed,
+								failure.message ?: "?",
+							)
+						},
+					),
+					statusIsError = result.isFailure,
+				),
+			)
+		}
+	}
+
+	/**
+	 * Import a pasted recipe.
+	 *
+	 * Parsed as a *user* recipe, so a workflow with custom nodes is accepted:
+	 * the trust here is the user's, who pasted a file they made in their own
+	 * ComfyUI. What the model writes goes through `comfy_recipe`, which is held
+	 * to the node whitelist.
+	 */
+	fun importComfyRecipe() {
+		val raw = _state.value.comfy.paste
+		when (val parsed = ComfyRecipeCodec.parse(raw, ComfyRecipeSource.User)) {
+			is ComfyRecipeResult.Invalid -> {
+				_state.value = _state.value.copy(
+					comfy = _state.value.comfy.copy(
+						status = context.getString(
+							R.string.settings_comfy_recipe_refused,
+							parsed.reasons.joinToString("; "),
+						),
+						statusIsError = true,
+					),
+				)
+			}
+			is ComfyRecipeResult.Ok -> {
+				comfyStore.save(parsed.recipe)
+				Diag.i("settings", "comfy recipe imported name=${parsed.recipe.name}")
+				_state.value = _state.value.copy(
+					comfy = loadComfyState().copy(
+						dialogOpen = true,
+						paste = "",
+						status = context.getString(
+							R.string.settings_comfy_recipe_imported,
+							parsed.recipe.name,
+						),
+					),
+				)
+			}
+		}
+	}
+
+	fun testComfyRecipeNamed(name: String) {
+		val recipe = comfyStore.find(name) ?: return
+		testComfyRecipe(recipe)
+	}
+
+	fun deleteComfyRecipe(file: java.io.File) {
+		comfyStore.delete(file)
+		_state.value = _state.value.copy(
+			comfy = loadComfyState().copy(
+				dialogOpen = true,
+				status = context.getString(R.string.settings_comfy_recipe_removed),
+			),
+		)
+	}
+
+	/**
+	 * Render one image with a recipe, as a check.
+	 *
+	 * The same path `comfy_image` takes -- validate, build, submit, wait, fetch --
+	 * without a workspace and without a model: this is how a person confirms that
+	 * the recipe and the server agree before handing either to the agent. Nothing
+	 * is saved; the answer is a sentence about what came back.
+	 */
+	fun testComfyRecipe(recipe: ComfyRecipe) {
+		val url = ComfySettings.baseUrl(secure) ?: return
+		_state.value = _state.value.copy(
+			comfy = _state.value.comfy.copy(
+				busy = true,
+				status = context.getString(R.string.settings_comfy_rendering, recipe.name),
+				statusIsError = false,
+			),
+		)
+		viewModelScope.launch {
+			val started = System.currentTimeMillis()
+			val result = runCatching {
+				val client = ComfyUiClient(url)
+				val problems = client.validate(recipe)
+				if (problems.isNotEmpty()) error(problems.joinToString("; "))
+				val workflow = ComfyWorkflowBuilder.build(
+					recipe = recipe,
+					prompt = "a red fox sitting in grass, daylight",
+					width = recipe.defaultWidth,
+					height = recipe.defaultHeight,
+					seed = 42L,
+					filenamePrefix = "comfy/check-${System.currentTimeMillis()}",
+				)
+				val submitted = client.submit(workflow)
+				val deadline = started + ComfyWorkflowBuilder.DEFAULT_TIMEOUT_MS
+				var image: com.inhuman.core.ai.provider.comfy.ComfyImage? = null
+				while (image == null && System.currentTimeMillis() < deadline) {
+					when (val run = client.run(submitted.promptId)) {
+						is com.inhuman.core.ai.provider.comfy.ComfyRun.Completed ->
+							image = run.images.first()
+						is com.inhuman.core.ai.provider.comfy.ComfyRun.Failed ->
+							error(run.message)
+						com.inhuman.core.ai.provider.comfy.ComfyRun.Pending ->
+							kotlinx.coroutines.delay(700)
+					}
+				}
+				val found = image ?: error("nothing came back in time")
+				val bytes = client.image(found)
+				bytes.size to recipe
+			}
+			_state.value = _state.value.copy(
+				comfy = _state.value.comfy.copy(
+					busy = false,
+					status = result.fold(
+						onSuccess = { (bytes, rendered) ->
+							context.getString(
+								R.string.settings_comfy_render_ok,
+								rendered.name,
+								rendered.defaultWidth,
+								rendered.defaultHeight,
+								(System.currentTimeMillis() - started) / 1000.0,
+								bytes / 1024,
+							)
+						},
+						onFailure = { failure ->
+							context.getString(
+								R.string.settings_comfy_render_failed,
+								failure.message ?: "?",
+							)
+						},
+					),
+					statusIsError = result.isFailure,
+				),
+			)
+		}
+	}
+
 
 	/**
 	 * Auto-read is an opt-in made in Settings; that is also where the paid

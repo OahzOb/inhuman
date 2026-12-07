@@ -755,6 +755,7 @@ fun ChatScreen(
 			downloadEnabled = downloadEnabled,
 			localSearchEnabled = localSearchEnabled,
 			localFetchEnabled = localFetchEnabled,
+			comfyEnabled = AppCapabilities.comfyConfigured,
 		)
 	}
 	val rollbackAvailable by fieldOf(viewModel.state, false) { it.rollbackAvailable }
