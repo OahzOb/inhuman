@@ -36,6 +36,7 @@ enum class ToolFamily {
 	Bilibili,
 	Download,
 	Media,
+	Content,
 	SshRead,
 	SshWrite,
 	Other,
@@ -56,6 +57,9 @@ fun toolFamilyOf(entry: ToolCatalog.Entry): ToolFamily = when {
 	// image tools off" must find them in the same place.
 	entry.gatedByComfy -> ToolFamily.Media
 	entry.name.startsWith("web_") -> ToolFamily.Web
+	// Content tools produce what the reader sees on a dedicated page; folding
+	// them into Read would hide them among files and lookups.
+	entry.name == "post_moments" -> ToolFamily.Content
 	entry.workspaceBound -> if (entry.mutates) ToolFamily.Write else ToolFamily.Read
 	else -> ToolFamily.Other
 }

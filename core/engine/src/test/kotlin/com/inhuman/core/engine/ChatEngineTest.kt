@@ -355,7 +355,7 @@ class ChatEngineTest {
 				tools = listOf(tool),
 				beforeRound = EngineBeforeRound { round ->
 					calls += round
-					listOf("wait, use the other directory")
+					listOf(ChatMessage(Role.User, "wait, use the other directory"))
 				},
 			),
 		)

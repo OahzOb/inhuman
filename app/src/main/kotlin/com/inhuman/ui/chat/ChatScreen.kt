@@ -778,6 +778,7 @@ fun ChatScreen(
 	val localFetchAllowed by fieldOf(viewModel.state, false) { it.localFetchAllowed }
 	val workspaceName by fieldOf(viewModel.state, "") { it.workspaceName }
 	val workspaceId by fieldOf(viewModel.state, null) { it.workspaceId }
+	val momentsPage by fieldOf(viewModel.state, null) { it.momentsPage }
 	val workspaceIsPermanent by fieldOf(viewModel.state, false) { it.workspaceIsPermanent }
 	val isRoleplayScene by fieldOf(viewModel.state, false) { it.isRoleplayScene }
 	val isWorkshop by fieldOf(viewModel.state, false) { it.isWorkshop }
@@ -2229,6 +2230,7 @@ fun ChatScreen(
 							onDismissInstructionProposal = viewModel::dismissInstructionProposal,
 							onSavePromptProposal = viewModel::saveProposedPrompt,
 							onDismissPromptProposal = viewModel::dismissPromptProposal,
+							onOpenMoments = viewModel::openMomentsPage,
 							modelLabel = displayModel,
 							speakState = when {
 								speakingReply?.id == message.id && speechPaused ->
@@ -2747,6 +2749,18 @@ fun ChatScreen(
 				onJumpToMessage = { messageId -> jumpToMessageId = messageId },
 			)
 		}
+	}
+
+	// The Moments page is the posts half of the two-page layout: the chat keeps
+	// the conversation, this page reads the files the agent published. It is a
+	// reader, so it opens with whatever `moments/` holds now.
+	momentsPage?.let { page ->
+		MomentsPage(
+			page = page,
+			workspaceId = workspaceId,
+			assistantName = displayTitle,
+			onDismiss = viewModel::closeMomentsPage,
+		)
 	}
 
 	if (showChatMenu) {
@@ -5707,6 +5721,7 @@ private fun toolRowTitle(name: String?): String = when (name) {
 	// The proposal's *result* is the card; this names the call that prepared it
 	// rather than showing a raw `rp_create_scene` in the transcript.
 	"rp_create_scene" -> stringResource(R.string.chat_scene_proposal_title)
+	PostMomentsTool.NAME -> stringResource(R.string.chat_moments_title)
 	RP_REHEARSE_TOOL_NAME -> stringResource(R.string.chat_rehearsal_title)
 	RP_PREVIEW_TOOL_NAME -> stringResource(R.string.chat_page_preview_tool_title)
 	ReadConversationTool.NAME -> stringResource(R.string.chat_read_conversation_title)
@@ -5981,6 +5996,8 @@ private fun MessageBubble(
 	onSavePromptProposal: (String) -> Unit = {},
 	/** Drop a prompt-library draft without saving it. */
 	onDismissPromptProposal: (String) -> Unit = {},
+	/** Open the page the Moments posts live on; the card is its door. */
+	onOpenMoments: () -> Unit = {},
 	/** The model label shown on a scene proposal card. */
 	modelLabel: String = "",
 	onSelectBranch: (String?, String) -> Unit,
@@ -6071,6 +6088,14 @@ private fun MessageBubble(
 				error = message.promptProposalError,
 				onSave = { onSavePromptProposal(message.id) },
 				onDismiss = { onDismissPromptProposal(message.id) },
+			)
+			return
+		}
+		val moments = message.momentsProposal
+		if (moments != null) {
+			MomentsProposalCard(
+				manifest = moments,
+				onOpen = onOpenMoments,
 			)
 			return
 		}

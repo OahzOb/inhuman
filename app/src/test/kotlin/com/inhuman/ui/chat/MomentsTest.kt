@@ -1,0 +1,242 @@
+package com.inhuman.ui.chat
+
+import com.inhuman.core.files.SessionWorkspace
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * The Moments file format and its one publish path.
+ *
+ * The page reads files, so this is the release gate for both sides: the parser
+ * has to report what the agent must fix, the scan has to be newest-first and
+ * tolerant of a broken file, and `post_moments` must refuse anything the page
+ * could not draw. The tool's manifest is what the chat card renders, so it is
+ * pinned too.
+ */
+class MomentsTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun workspace(name: String = "workspace"): Pair<SessionWorkspace, File> {
+        val root = tmp.newFolder(name)
+        return SessionWorkspace.open(root) to root
+    }
+
+    private fun write(root: File, path: String, text: String) {
+        val file = File(root, path)
+        file.parentFile?.mkdirs()
+        file.writeText(text)
+    }
+
+    private fun arguments(json: String) = Json.parseToJsonElement(json).jsonObject
+
+    private fun post(type: String, extra: String = ""): String =
+        """{"type":"$type"$extra}"""
+
+    @Test
+    fun `a valid file with every post kind parses`() {
+        val raw = """
+            {"version":1,"posts":[
+              {"type":"text","author":"雨夜电台","time":"23:40","text":"只听见电流声。"},
+              {"type":"photo","text":"灯还亮着","images":["generated/a.png","generated/b.jpg"]},
+              {"type":"link","title":"停播记录","source":"旧档案","summary":"1998 年到 2003 年。"}
+            ]}
+        """.trimIndent()
+
+        val check = Moments.parse(raw)
+
+        assertTrue(check.issues(), check.ok)
+        val posts = check.file!!.posts
+        assertEquals(3, posts.size)
+        assertEquals(MomentsKind.Photo, posts[1].kind)
+        assertEquals(2, posts[1].images.size)
+        assertEquals("停播记录", posts[2].title)
+    }
+
+    @Test
+    fun `a photo post needs images and a text post does not take them`() {
+        val photo = Moments.parse("""{"posts":[${post("photo")}]}""")
+        assertFalse(photo.ok)
+        assertTrue(photo.problems.any { it.contains("no images") })
+
+        val text = Moments.parse(
+            """{"posts":[${post("text", ""","text":"hi","images":["generated/a.png"]""")}]}""",
+        )
+        assertFalse(text.ok)
+        assertTrue(text.problems.any { it.contains("text post") })
+    }
+
+    @Test
+    fun `a link post needs a title`() {
+        val check = Moments.parse(
+            """{"posts":[{"type":"link","summary":"only a summary"}]}""",
+        )
+        assertFalse(check.ok)
+        assertTrue(check.problems.any { it.contains("title is required") })
+    }
+
+    @Test
+    fun `an unknown type, too many posts and long text are reported by index`() {
+        val many = (1..(Moments.MAX_POSTS + 1)).joinToString(",") {
+            """{"type":"text","text":"p$it"}"""
+        }
+        val over = Moments.parse("""{"posts":[$many]}""")
+        assertFalse(over.ok)
+        assertTrue(over.problems.any { it.contains("over the ${Moments.MAX_POSTS}-post limit") })
+
+        val unknown = Moments.parse("""{"posts":[{"type":"video","text":"x"}]}""")
+        assertFalse(unknown.ok)
+        assertTrue(unknown.problems.any { it.contains("posts[0].type") })
+
+        val long = Moments.parse(
+            """{"posts":[{"type":"text","text":"${"x".repeat(Moments.MAX_TEXT + 1)}"}]}""",
+        )
+        assertFalse(long.ok)
+        assertTrue(long.problems.any { it.contains("posts[0].text") })
+    }
+
+    @Test
+    fun `only moments slash a lower-case slug json is publishable`() {
+        assertTrue(Moments.isMomentsPath("moments/rain.json"))
+        assertTrue(Moments.isMomentsPath("moments/demo-1_x.json"))
+        assertFalse(Moments.isMomentsPath("moments/Rain.json"))
+        assertFalse(Moments.isMomentsPath("moments/nested/rain.json"))
+        assertFalse(Moments.isMomentsPath("other/rain.json"))
+        assertFalse(Moments.isMomentsPath("moments/rain.txt"))
+        assertFalse(Moments.isMomentsPath(null))
+    }
+
+    @Test
+    fun `image paths refuse urls absolute paths and traversal`() {
+        assertTrue(Moments.isWorkspaceImagePath("generated/a.png"))
+        assertTrue(Moments.isWorkspaceImagePath("imports/photo-1.webp"))
+        assertFalse(Moments.isWorkspaceImagePath("https://example.com/a.png"))
+        assertFalse(Moments.isWorkspaceImagePath("/etc/passwd.png"))
+        assertFalse(Moments.isWorkspaceImagePath("../outside.png"))
+        assertFalse(Moments.isWorkspaceImagePath("generated/a.txt"))
+        assertFalse(Moments.isWorkspaceImagePath("generated//a.png"))
+    }
+
+    @Test
+    fun `a manifest round trips through the tool result`() {
+        val file = Moments.parse(
+            """{"posts":[
+              {"type":"text","text":"one"},
+              {"type":"photo","images":["generated/a.png","generated/b.png"]}
+            ]}""",
+        ).file!!
+
+        val manifest = Moments.parseManifest(Moments.manifest("moments/demo.json", file))
+
+        assertNotNull(manifest)
+        assertEquals("moments/demo.json", manifest!!.path)
+        assertEquals(2, manifest.posts)
+        assertEquals(2, manifest.images)
+        assertNull(Moments.parseManifest("{}"))
+        assertNull(Moments.parseManifest("""{"path":"other/x.json","posts":1,"images":0}"""))
+    }
+
+    @Test
+    fun `scan lists the newest file first and reports a broken file`() {
+        val (workspace, root) = workspace()
+        write(root, "moments/old.json", """{"posts":[{"type":"text","text":"old"}]}""")
+        write(root, "moments/new.json", """{"posts":[{"type":"text","text":"new"}]}""")
+        write(root, "moments/bad.json", """{"posts":"not an array"}""")
+        val old = File(root, "moments/old.json")
+        val new = File(root, "moments/new.json")
+        old.setLastModified(1_000L)
+        new.setLastModified(2_000L)
+
+        val scan = Moments.scan(workspace)
+
+        assertEquals(listOf("moments/new.json", "moments/old.json"), scan.groups.map { it.path })
+        assertEquals(1, scan.broken.size)
+        assertEquals("moments/bad.json", scan.broken.first().path)
+        assertEquals(2, scan.postCount)
+    }
+
+    @Test
+    fun `a missing moments folder is an empty page`() {
+        val (workspace) = workspace()
+
+        val scan = Moments.scan(workspace)
+
+        assertTrue(scan.groups.isEmpty())
+        assertTrue(scan.broken.isEmpty())
+    }
+
+    @Test
+    fun `the tool publishes a valid file and returns the compact manifest`() {
+        val (workspace, root) = workspace()
+        write(
+            root,
+            "moments/demo.json",
+            """{"posts":[{"type":"text","text":"hello"},{"type":"link","title":"a link"}]}""",
+        )
+
+        val result = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/demo.json"}"""))
+        }
+
+        assertFalse(result.isError)
+        val manifest = Moments.parseManifest(result.persistedContent)
+        assertNotNull(manifest)
+        assertEquals(2, manifest!!.posts)
+        assertEquals(0, manifest.images)
+    }
+
+    @Test
+    fun `the tool refuses a file that was not written, a bad path and a missing image`() {
+        val (workspace, root) = workspace()
+
+        val missing = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/none.json"}"""))
+        }
+        assertTrue(missing.isError)
+        assertTrue(missing.content.contains("does not exist"))
+
+        val outside = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"notes.json"}"""))
+        }
+        assertTrue(outside.isError)
+        assertTrue(outside.content.contains("moments/<lower-case-name>.json"))
+
+        write(
+            root,
+            "moments/photo.json",
+            """{"posts":[{"type":"photo","images":["generated/missing.png"]}]}""",
+        )
+        val noImage = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/photo.json"}"""))
+        }
+        assertTrue(noImage.isError)
+        assertTrue(noImage.content.contains("cannot be shown"))
+    }
+
+    @Test
+    fun `an invalid file comes back as a list of fields to fix`() {
+        val (workspace, root) = workspace()
+        write(root, "moments/bad.json", """{"posts":[{"type":"link","summary":"no title"}]}""")
+
+        val result = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/bad.json"}"""))
+        }
+
+        assertTrue(result.isError)
+        assertTrue(result.content.contains("cannot be published"))
+        assertTrue(result.content.contains("title is required"))
+    }
+
+    private fun MomentsCheck.issues(): String = problems.joinToString("; ")
+}

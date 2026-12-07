@@ -1381,6 +1381,14 @@ Two special cases that exist for real reasons:
   documented order. The instruction draft names no workspace, so it targets the
   conversation's own (the workshop). The next round answers prose instead of
   proposing again, and no tool call writes app state.
+- **A message naming `moments` (or 朋友圈) writes and publishes a Posts file.** When
+  the request offers `post_moments` and the file tools, the script writes
+  `moments/demo.json` (a text post, a link card and another text post) and then
+  calls `post_moments`, so the chat card and the separate Moments page are
+  reachable offline. It publishes no photo post: the demo cannot generate an
+  image, and `post_moments` refuses one that names a missing file. The image grid
+  is exercised by a real image-tool turn instead (`DemoProvider.kt`, the
+  `MOMENTS_*` constants).
 
 ## `web_search` and `web_fetch`: independently configured paid backends
 

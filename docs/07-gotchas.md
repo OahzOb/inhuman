@@ -3277,3 +3277,20 @@ bytes after the call and keeps a `ChatMessage(Role.User, ..., images)` in
 - **Drain it even when the user typed nothing.** The model was told it would see
   the picture; dropping it because no injection arrived makes the tool result a
   lie. `deliverInjections` returns staged images first, then the queued lines.
+### A57. A Moments post is a workspace file; the tool result is only a manifest
+
+The chat can show a post set as a card, but the posts are not in the card, not in the
+system prompt and not in a table. The agent writes `moments/<slug>.json` with the ordinary
+file tools, `post_moments` validates that file and returns
+`{"path":...,"posts":N,"images":M}`, and the separate Moments page scans the folder when
+it opens. That is what makes reload, rewind and export work without a second content
+model: the card is rebuilt from the manifest (`ChatUiState.momentsProposal` /
+`toUi`), and a rewind that restores the workspace restores the posts with it.
+
+Do not parse posts out of the reply text (this is the "do not depend on the model obeying
+a format" rule again), do not render the full posts in the transcript, and do not accept
+a URL or an absolute path as an image: images are workspace-relative paths drawn by
+`loadWorkspaceImage`, normally a path an image tool just returned. Keep the format parser
+and the tool's checks in `Moments.kt`, keep the root flat and bounded
+(`moments/<slug>.json`, 100 files, 8 MiB), and do not add likes/comments or a second
+turn loop to the page without a separate product decision.

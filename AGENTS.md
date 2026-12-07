@@ -841,6 +841,20 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   validating or when a stage axis, status kind or opening kind has no example.
   Design: `docs/proposals/rp-builtin-examples.md`; invariant:
   `docs/07-gotchas.md` A56.
+- **A Moments post is a workspace file; the tool result is only a manifest.** The
+  free, non-mutating `post_moments` tool reads `moments/<slug>.json` the agent
+  wrote with `write_file`/`append_file`, validates the closed post types and caps,
+  proves every image is a real workspace image, and returns
+  `{"path":...,"posts":N,"images":M}`. That manifest is what the chat card renders
+  and what `toUi` re-parses after a reload; the posts are read from the workspace
+  by the separate Moments page, never from the reply text, the system prompt or a
+  database table. The page scans `moments/` on open (bounded), draws text / photo
+  grid / link card, loads images through `loadWorkspaceImage` (workspace-relative
+  only -- no URLs, no network) and opens them in `ImageViewerDialog`. Keep the
+  format parser and the tool's validation in the same place (`Moments.kt`), do not
+  add likes/comments or a second turn loop for v1, and note the demo script
+  (`README` marker `moments`) is the offline verification path. Design:
+  `docs/proposals/moments.md`; invariant: `docs/07-gotchas.md` A57.
 - **The final-answer retry keeps tools but suppresses calls.** The **Answer
   again** choice in Rewind rewrites final text from existing results; keeping the
   definitions preserves the cache prefix, while a transient system instruction

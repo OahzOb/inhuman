@@ -2250,6 +2250,49 @@ class ChatViewModel(
 		}
 	}
 
+	// --- Moments page --------------------------------------------------------
+
+	/**
+	 * Open the conversation's Moments page.
+	 *
+	 * The posts are workspace files written by the agent, so the page reads the
+	 * folder when it opens instead of observing it: a post set is written once
+	 * per publish, and the same files are what the workspace export and the
+	 * rewind snapshots carry. A second open while the page is already up is
+	 * ignored.
+	 */
+	fun openMomentsPage() {
+		if (_state.value.momentsPage != null) return
+		val entity = conversation ?: return
+		_state.update { it.copy(momentsPage = MomentsPageUi(loading = true)) }
+		viewModelScope.launch {
+			val scan = withContext(Dispatchers.IO) {
+				runCatching { Moments.scan(repository.workspace(entity)) }
+					.onFailure { failure -> Diag.w("moments", "posts could not be read", failure) }
+					.getOrNull()
+			}
+			_state.update { current ->
+				val page = current.momentsPage ?: return@update current
+				current.copy(
+					momentsPage = page.copy(
+						loading = false,
+						scan = scan ?: MomentsScan(),
+						error = if (scan == null) {
+							context.getString(R.string.moments_page_error)
+						} else {
+							null
+						},
+					),
+				)
+			}
+		}
+	}
+
+	/** Close the Moments page; the files stay where they are. */
+	fun closeMomentsPage() {
+		_state.update { it.copy(momentsPage = null) }
+	}
+
 	// --- Configuration workshop proposals ----------------------------------
 
 	/**
@@ -6747,6 +6790,15 @@ class ChatViewModel(
 											it.copy(promptProposal = proposal)
 										}
 									}
+
+								PostMomentsTool.NAME ->
+									Moments.parseManifest(
+										event.result.persistedContent ?: event.result.content,
+									)?.let { manifest ->
+										attachToToolResult(call.id) {
+											it.copy(momentsProposal = manifest)
+										}
+									}
 							}
 						}
 						// The suggestions are the result. They are rendered as
@@ -8281,6 +8333,12 @@ class ChatViewModel(
 
 		return buildList {
 			addAll(fileTools)
+			// The Moments publisher reads one file and returns a card. It is not
+			// opt-in: with no moments file it can only refuse, and the page it
+			// fronts is reachable only after a successful publish.
+			workspace?.let { ws ->
+				if (ToolCatalog.permits(selected, PostMomentsTool.NAME)) add(PostMomentsTool(ws))
+			}
 			// Local audio tools. Independent of `gatedByMediaConfig` on purpose:
 			// they spend nothing and reach no network, so trimming a recording
 			// must work for a user who has configured no ASR or TTS at all.
@@ -9962,6 +10020,13 @@ private fun MessageEntity.toUi(
 		mutated = mutated,
 		attachments = decodeAttachments(attachmentsJson),
 		changedFiles = decodeChangedFiles(changedFilesJson),
+		// The persisted Moments result is the compact manifest, so the card can
+		// be rebuilt after a reload without storing the posts twice.
+		momentsProposal = if (roleFromWire(role) == Role.Tool && toolName == PostMomentsTool.NAME) {
+			Moments.parseManifest(content)
+		} else {
+			null
+		},
 	)
 }
 

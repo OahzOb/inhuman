@@ -287,6 +287,15 @@ object ToolCatalog {
 			optIn = true,
 		),
 		Entry("read_time", "The current date and time, and date arithmetic", mutates = false),
+		// Content, not capability: the agent writes the posts file with the file
+		// tools; this reads and validates it and returns a card-sized manifest.
+		// Listed with the reads because it changes nothing.
+		Entry(
+			"post_moments",
+			"Publish the Moments posts written to a moments/*.json file",
+			mutates = false,
+			workspaceBound = true,
+		),
 		Entry(
 			"run_javascript",
 			"Run a short JavaScript calculation in an isolated no-network sandbox",

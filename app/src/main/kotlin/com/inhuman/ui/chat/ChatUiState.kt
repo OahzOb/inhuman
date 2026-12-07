@@ -175,6 +175,14 @@ data class ChatUiState(
 	val showRoleplayInternals: Boolean = false,
 	/** The workspace switch sheet, non-null only while it is open. */
 	val workspaceSwitch: WorkspaceSwitchUi? = null,
+	/**
+	 * The Moments page, non-null only while it is open.
+	 *
+	 * Transient like the pickers: the posts are workspace files, read when the
+	 * page opens. The page is a reader, so a malformed file is listed as broken
+	 * rather than failing the page.
+	 */
+	val momentsPage: MomentsPageUi? = null,
 	val messages: List<ChatMessageUi> = emptyList(),
 	val input: String = "",
 	/**
@@ -536,6 +544,20 @@ class PickedImage(
 	val open: () -> java.io.InputStream,
 )
 
+/**
+ * The Moments page as it is being read.
+ *
+ * A reader of workspace files, not a document: [scan] is whatever the folder
+ * held when the page opened, so a file deleted or edited afterwards shows up on
+ * the next open. The page never writes, and a malformed file lands in
+ * `scan.broken` instead of failing the read.
+ */
+data class MomentsPageUi(
+	val loading: Boolean = true,
+	val scan: MomentsScan = MomentsScan(),
+	val error: String? = null,
+)
+
 data class ChatMessageUi(
 	val id: String,
 	/** The message this one answers. Kept so a branch can be extended later. */
@@ -718,6 +740,14 @@ data class ChatMessageUi(
 	val promptProposalSaved: Boolean = false,
 	/** Why the save failed; shown on the card so retry is possible. */
 	val promptProposalError: String? = null,
+	/**
+	 * The Moments card this tool result renders.
+	 *
+	 * Unlike the workshop proposals this survives a reload: the tool's persisted
+	 * result is the compact manifest, so `toUi` can rebuild the card from the
+	 * stored row. The posts themselves are files, read by the Moments page.
+	 */
+	val momentsProposal: MomentsManifest? = null,
 )
 
 /**

@@ -1722,6 +1722,35 @@ device: `capBrief` (section/line-boundary truncation with an explicit
 covered by `ProjectionPlannerTest`; `RecallToolTest` covers search, turn
 numbers, exclusions and the persisted stub.
 
+### Moments: a chat and a posts page
+
+A conversation can produce a Moments (朋友圈) feed without a second turn loop or a new
+content model. The agent writes this turn's posts to `moments/<slug>.json` with the
+ordinary `write_file`/`append_file` tools, then calls the free, non-mutating
+`post_moments` with that path. The tool validates the file (closed post types
+`text`/`photo`/`link`, 1-5 posts, text ≤ 2000 characters, 1-9 photo images, 1-64 KiB
+file, and every image must exist in the workspace and start with a real image
+header) and returns a compact manifest: `{"path":...,"posts":N,"images":M}`. The
+chat renders that result as one card (counts and **Open Moments**), not as the posts
+themselves; the persisted tool result is the manifest, so `toUi` rebuilds the card
+after a reload.
+
+The second page is a reader over the conversation's `moments/` folder. It scans the
+folder on open (newest file first, ≤ 100 files, ≤ 8 MiB total; a malformed file is
+listed as broken rather than failing the page) and draws each post as a card: avatar
+monogram, author (`post.author`, falling back to the conversation title), time
+(`post.time`, falling back to the file mtime), body text, a 1/2/3-column photo grid,
+or a link card (title/source/summary, never fetched). Images load through
+`loadWorkspaceImage` from the same workspace (`generated/...` files the image tools
+made, or files the user imported) and open in `ImageViewerDialog`; nothing is
+fetched, and a missing image is a placeholder. There is no likes/comments surface in
+v1 -- the chat is the interaction -- and no database change: posts are workspace
+files, carried by rewind snapshots and workspace export like any other file.
+
+The demo script makes this reachable offline: a message naming `moments`/朋友圈 in a
+conversation that offers both file tools and `post_moments` writes
+`moments/demo.json` and publishes it.
+
 ### Role-play scenes
 
 A conversation can be a role-play scene. The assistant carries a **character

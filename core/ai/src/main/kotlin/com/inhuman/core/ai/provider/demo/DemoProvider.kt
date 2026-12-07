@@ -133,6 +133,9 @@ class DemoProvider(
 		emit(StreamChunk.TextStart())
 		val answer = when {
 			calls.any { it.name == PROPOSAL_TOOL } -> PROPOSAL_PREAMBLE
+			// The Moments script is a content proposal: the card below opens the
+			// page instead of pasting the posts into the transcript.
+			calls.any { it.name == POST_MOMENTS_TOOL } -> MOMENTS_PREAMBLE
 			// The configuration workshop's three drafts are also proposals: they
 			// write nothing and open the user's editors or cards.
 			calls.any {
@@ -457,6 +460,23 @@ class DemoProvider(
 			return listOf(ScriptedCall(TRIAL_TOOL, TRIAL_ARGUMENTS))
 		}
 
+		// The Moments loop: the script writes the posts file with the real
+		// `write_file` tool, then publishes it. Both calls are only emitted when
+		// the request offers them, so an assistant without file tools answers as
+		// prose instead of demonstrating something it cannot do.
+		if (
+			POST_MOMENTS_TOOL in offered &&
+			(
+				request.messages[lastUser].content.contains(MOMENTS_MARKER, ignoreCase = true) ||
+					request.messages[lastUser].content.contains(MOMENTS_MARKER_ZH)
+				)
+		) {
+			return listOfNotNull(
+				fileCall("write_file", offered, MOMENTS_WRITE_ARGUMENTS),
+				ScriptedCall(POST_MOMENTS_TOOL, MOMENTS_PUBLISH_ARGUMENTS),
+			)
+		}
+
 		return listOfNotNull(
 			fileCall("write_file", offered, WRITE_ARGUMENTS),
 			fileCall("delete_file", offered, DELETE_ARGUMENTS),
@@ -716,6 +736,45 @@ class DemoProvider(
 		const val CONFIG_PREAMBLE =
 			"Demo mode. The configuration workshop prepared drafts; nothing is " +
 				"written until you open the editors and save there."
+
+		/**
+		 * The Moments loop for an assistant that offers `post_moments`.
+		 *
+		 * The tool belongs to the app module, so the names are duplicated here
+		 * like the role-play markers: they are the contract between the demo
+		 * script and the tool, not text a card or user can fabricate.
+		 */
+		const val POST_MOMENTS_TOOL = "post_moments"
+		const val MOMENTS_MARKER = "moments"
+		const val MOMENTS_MARKER_ZH = "朋友圈"
+
+		/**
+		 * A demo post set: text and a link card, no generated photo.
+		 *
+		 * The demo cannot generate an image, and a photo post naming a file that
+		 * does not exist would be refused by the tool -- the demo must only emit
+		 * calls the app would accept. The photo grid is exercised by the app's
+		 * own tests and by a real image-tool turn.
+		 */
+		val MOMENTS_FILE = """
+			{"version":1,"posts":[
+			  {"type":"text","author":"雨夜电台","time":"23:40","text":"凌晨的电台只剩电流声。导播间的人说，停播的频道今晚又亮了一次。"},
+			  {"type":"link","author":"雨夜电台","time":"23:52","title":"停播频道的收听记录","source":"旧电台档案","summary":"1998 年到 2003 年，凌晨两点到三点，只有电流声和一首没放完的歌。"},
+			  {"type":"text","author":"雨夜电台","time":"00:07","text":"今晚不播了。有人把导播间的灯留着，像是等一个不会来的人。"}
+			]}
+		""".trimIndent()
+
+		val MOMENTS_WRITE_ARGUMENTS: String = buildString {
+			append("""{"path":"moments/demo.json","content":""")
+			append(kotlinx.serialization.json.JsonPrimitive(MOMENTS_FILE))
+			append('}')
+		}
+
+		const val MOMENTS_PUBLISH_ARGUMENTS = """{"path":"moments/demo.json"}"""
+
+		const val MOMENTS_PREAMBLE =
+			"Demo mode. The script wrote a Moments file and published it; the posts " +
+				"are on the separate 朋友圈 page, not in this reply. Open the card below."
 
 		/**
 		 * The closing answer, written in Markdown on purpose.
