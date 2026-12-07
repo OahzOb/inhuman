@@ -28,8 +28,10 @@ import kotlinx.coroutines.withContext
  * `DocumentsProvider` URI, the same door the Files screen and the audio player
  * use, so this adds no new file path.
  *
- * Decoding is bounded: at most [MAX_IMAGES] per reply, downsampled to
- * [MAX_DIMENSION], because a reply is a message and not a gallery.
+ * Decoding is bounded -- [MAX_IMAGES] per reply, downsampled to
+ * [MAX_DIMENSION] and to [BATCH_DIMENSION] once a reply is a batch -- because a
+ * reply is a message and not a gallery. The bound is *stated* when it bites
+ * (`omitted`), never silent: a hidden cap reads as lost images.
  */
 internal object ReplyImages {
 
@@ -40,11 +42,26 @@ internal object ReplyImages {
 	 * lists a batch (`![](a.png)` on eleven lines, which the model writes when
 	 * the user asks for eleven) then showed four and *silently* dropped the
 	 * rest -- the user sees "the images are missing", which is exactly what
-	 * happened. Twelve covers a batch of three calls without turning a transcript
-	 * into a gallery, and anything beyond it is reported rather than hidden.
+	 * happened. Forty covers several batches in one reply; beyond that the
+	 * count is reported rather than hidden, and the batch dimension keeps the
+	 * memory sane.
 	 */
-	const val MAX_IMAGES = 12
-	const val MAX_DIMENSION = 900
+	const val MAX_IMAGES = 40
+	/** Long side for a reply with a handful of images. */
+	const val MAX_DIMENSION = 1200
+
+	/**
+	 * Long side once a reply carries a batch.
+	 *
+	 * Forty images at full size is a hundred megabytes of bitmaps inside one
+	 * `LazyColumn` item, so a long reply decodes smaller instead of refusing to
+	 * draw: the user asked for the batch, and a smaller inline copy that opens
+	 * full size in the viewer is the useful trade.
+	 */
+	const val BATCH_DIMENSION = 720
+
+	/** Above this many images the batch size applies. */
+	const val BATCH_THRESHOLD = 16
 
 	private val LINK = Regex("""!\[[^\]]*]\(\s*([^)\s]+)\s*\)""")
 	private val EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif")
@@ -99,9 +116,14 @@ internal fun rememberReplyImages(workspaceId: String?, text: String): Map<String
 			images = emptyMap()
 			return@LaunchedEffect
 		}
+		val dimension = if (paths.size > ReplyImages.BATCH_THRESHOLD) {
+			ReplyImages.BATCH_DIMENSION
+		} else {
+			ReplyImages.MAX_DIMENSION
+		}
 		images = withContext(Dispatchers.IO) {
 			paths.mapNotNull { path ->
-				loadWorkspaceImage(context, workspaceId, path)?.let { path to it }
+				loadWorkspaceImage(context, workspaceId, path, dimension)?.let { path to it }
 			}.toMap()
 		}
 	}
@@ -113,6 +135,7 @@ internal fun loadWorkspaceImage(
 	context: Context,
 	workspaceId: String,
 	path: String,
+	maxDimension: Int = ReplyImages.MAX_DIMENSION,
 ): ImageBitmap? {
 	val uri = workspaceFileUri(context, workspaceId, path)
 	val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -123,7 +146,7 @@ internal fun loadWorkspaceImage(
 	}.onFailure { Diag.w("image", "inline image could not be read") }
 	if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 	var sample = 1
-	while (maxOf(bounds.outWidth, bounds.outHeight) / sample > ReplyImages.MAX_DIMENSION) {
+	while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxDimension) {
 		sample *= 2
 	}
 	val options = BitmapFactory.Options().apply { inSampleSize = sample }

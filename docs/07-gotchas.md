@@ -3244,9 +3244,9 @@ dressed as a renderer feature. The fence is the URL shape, in `ReplyImages`:
 - **A missing or undecodable file stays a link.** That is the correct failure: a
   broken image link is what a person expects, and a placeholder box would claim
   the file exists.
-- **A bounded list must be reported, never silently cut.** The cap is twelve
-  images per reply (downsampled to 900 px, because twelve full-size pictures is
-  tens of megabytes), and `ReplyImages.omitted` counts what the cap left out so
+- **A bounded list must be reported, never silently cut.** The cap is forty
+  images per reply (downsampled to 1000/720 px, because forty full-size pictures
+  is a hundred megabytes), and `ReplyImages.omitted` counts what the cap left out so
   the bubble can say so. This was a real bug: the cap was four with no notice,
   and a reply carrying eleven `![](…)` lines drew four and turned the rest into
   un-clickable placeholders, which a user correctly reported as "the images are

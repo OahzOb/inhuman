@@ -49,14 +49,17 @@ class ReplyImagesTest {
 		// reads as "the images were lost" -- so the count is surfaced instead.
 		val eleven = (1..11).joinToString("\n") { "![](generated/$it.png)" }
 		assertEquals(0, ReplyImages.omitted(eleven))
-		val many = (1..20).joinToString("\n") { "![](generated/$it.png)" }
-		assertEquals(20 - ReplyImages.MAX_IMAGES, ReplyImages.omitted(many))
+		val many = (1..(ReplyImages.MAX_IMAGES + 7)).joinToString("\n") {
+			"![](generated/$it.png)"
+		}
+		assertEquals(7, ReplyImages.omitted(many))
 	}
 
 	@Test
 	fun `duplicates collapse and the count is capped`() {
-		val text = (1..20).joinToString("\n") { "![](generated/$it.png)" } +
-			"\n![](generated/1.png)"
+		val text = (1..(ReplyImages.MAX_IMAGES + 5)).joinToString("\n") {
+			"![](generated/$it.png)"
+		} + "\n![](generated/1.png)"
 		val paths = ReplyImages.paths(text)
 		assertEquals(ReplyImages.MAX_IMAGES, paths.size)
 		assertEquals(paths.distinct(), paths)
