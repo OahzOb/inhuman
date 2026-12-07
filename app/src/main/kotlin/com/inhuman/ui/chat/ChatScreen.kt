@@ -7550,10 +7550,20 @@ private fun Composer(
 		}
 	}
 
-	/** 台词/动作/剧情: a format toggle on the selection, not a mode. */
+	/**
+	 * 台词/动作/剧情: wraps the selection, or opens an empty pair at the caret.
+	 *
+	 * Marking with a caret is the phone-friendly path: the chip inserts `「」`
+	 * and leaves the caret inside, so the next keystrokes are the marked span
+	 * and no selection handles are involved.
+	 */
 	fun applyMarkToDraft(kind: MarkKind) {
 		val current = fieldValue
-		val result = applyMark(current.text, current.selection.min, current.selection.max, kind)
+		val result = if (current.selection.collapsed) {
+			applyMarkAtCursor(current.text, current.selection.start, kind)
+		} else {
+			applyMark(current.text, current.selection.min, current.selection.max, kind)
+		}
 		if (result.text == current.text) return
 		fieldValue = TextFieldValue(
 			text = result.text,
@@ -7879,12 +7889,15 @@ private fun Composer(
 				)
 
 
-				// A selection is the whole gesture: this row exists only while
-				// text in a scene is selected, so an ordinary message pays no
-				// height and there is no mode to switch. The chips are the only
-				// place the wrappers are inserted; the message stays plain text
-				// and the request builder still sends the characters as typed.
-				if (roleplayHint && inputEnabled && !fieldValue.selection.collapsed) {
+				// The mark row is for marking while typing, so it is attached to
+				// focus rather than to a selection: dragging selection handles on
+				// a phone is the awkward part, and with a plain caret a chip
+				// opens an empty pair (`「」`, caret inside) so the next typed
+				// characters are the marked span. With text selected the chip
+				// still wraps it. An unfocused composer pays no height and there
+				// is no mode to switch; the message stays plain text and the
+				// request builder still sends the characters as typed.
+				if (roleplayHint && inputEnabled && fieldFocused) {
 					Row(
 						modifier = Modifier
 							.fillMaxWidth()

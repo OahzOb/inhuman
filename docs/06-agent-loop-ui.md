@@ -625,22 +625,29 @@ styled at the end. `RoleplayTypographyTest` pins the conventions, the
 unclosed/streaming cases, the display-only round-trip and the Markdown fallback;
 the result was checked on 1280x800, 360x640 and 360x640 at 1.5x font.
 
-**The player's input is plain text, with optional marks.** In a scene, selecting
-a span inside the composer shows a compact four-chip row -- **Line**, **Action**,
-**Director**, **Clear** -- for as long as the selection exists; no selection means
-no row, no permanent hint line and no mode. It sits **below** the text field on
-purpose: Android's own selection toolbar (`Cut / Copy / Read aloud`) floats above
-the selection, and a row placed above the field was covered by it on a device --
-the first build put it there and the chips could not be tapped reliably. A chip wraps the selected span in
-`「…」`, `（…）` or `【导演：…】`, and **Clear** removes whichever wrapper the
-selection touches; the same chip on an already-wrapped span unwraps it instead of
-nesting, and whitespace at the ends of the selection stays outside the brackets.
-`SceneInputMarks.kt` is the pure `(text, start, end) -> MarkResult` edit, pinned
-by `SceneInputMarksTest`; the composer tracks a `TextFieldValue` internally so
-the selection is known, and an external `value` change (a queued message, voice
-text, a follow-up suggestion) resyncs it with the cursor at the end. The stored,
-sent, copied, exported and searched message is the same characters: no syntax is
-parsed and nothing is rewritten. What teaches the model the marks is the fixed
+**The player's input is plain text, with optional marks.** In a scene the
+composer's focused state shows a compact four-chip row -- **Line**, **Action**,
+**Director**, **Clear** -- below the text field; an unfocused composer pays no
+height and there is no mode to switch. It sits **below** the field on purpose:
+Android's own selection toolbar (`Cut / Copy / Read aloud`) floats above the
+selection, and a row placed above the field was covered by it on a device --
+the first build put it there and the chips could not be tapped reliably.
+**Marking does not require selecting text** (2026-12-07): with a plain caret a
+chip inserts an empty pair and leaves the caret inside (`「」`, `（）`,
+`【导演：】`), so the next typed characters are the marked span, and tapping the
+same chip again on the empty pair removes it. Dragging selection handles is the
+awkward part on a phone; this makes the common case two taps plus typing. With a
+selection the chip still wraps the selected span in `「…」`, `（…）` or
+`【导演：…】` and the same chip unwraps it instead of nesting; whitespace at the
+ends of the selection stays outside the brackets. **Clear** removes one wrapper
+-- at the caret, or the one the selection touches. `SceneInputMarks.kt` is the
+pure edit (`applyMark` for a selection, `applyMarkAtCursor` for a caret,
+`clearMark` for both), pinned by `SceneInputMarksTest`; the composer tracks a
+`TextFieldValue` internally so the caret and selection are known, and an
+external `value` change (a queued message, voice text, a follow-up suggestion)
+resyncs it with the cursor at the end. The stored, sent, copied, exported and
+searched message is the same characters: no syntax is parsed and nothing is
+rewritten. What teaches the model the marks is the fixed
 `RoleplayPrompt.PLAYER_INPUT_CONVENTIONS` block (one static section after the
 scene; Chinese; the player's input format only, not a reply format); design
 record: [proposals/rp-input-marks.md](proposals/rp-input-marks.md).

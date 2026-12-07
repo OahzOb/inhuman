@@ -752,9 +752,12 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   persona, scene/status, model settings and pinned `AGENTS.md` into a new
   conversation (`ConversationRepository.forkConversation`); do not copy message
   ids, branch pointers, consent flags, budgets or the compaction summary. Player
-  input in a scene is plain text with **optional marks**: selecting a span shows
-  台词/动作/剧情/清除 chips that wrap it in `「…」`/`（…）`/`【导演：…】` (a toggle;
-  the characters are stored, never parsed), and the static
+  input in a scene is plain text with **optional marks**: the focused composer
+  shows 台词/动作/剧情/清除 chips; with text selected a chip wraps it, and with a
+  plain caret it inserts an empty pair (`「」`/`（）`/`【导演：】`, caret inside) so
+  marking needs no selection handles -- the awkward part on a phone. Both are a
+  toggle (the same chip on an empty pair or wrapped span removes it; the
+  characters are stored, never parsed), and the static
   `RoleplayPrompt.PLAYER_INPUT_CONVENTIONS` section tells the narrator what a
   mark means **and that unmarked input is ordinary input** -- keep it static for
   the cache prefix (`docs/07-gotchas.md` A46/A47). A `rp_create_scene` proposal's **预览** opens

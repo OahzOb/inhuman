@@ -1,8 +1,11 @@
 # Role-play input marks
 
-**Status: implemented 2026-12-01.** The composer can mark a selected span as
-speech, action or director instruction; the default is unchanged plain text.
-Code: `app/.../ui/chat/SceneInputMarks.kt` (pure edit),
+**Status: implemented 2026-12-01; interaction amended 2026-12-07 (the mark row
+is attached to composer focus and a chip can insert an empty pair at the caret,
+so marking no longer requires selecting text).** The composer can mark a
+selected span as speech, action or director instruction; the default is
+unchanged plain text.
+Code: `app/.../ui/chat/SceneInputMarks.kt` (pure edits),
 `SceneInputMarksTest` (JVM), the `Composer` mark row in `ChatScreen.kt`, and
 `RoleplayPrompt.PLAYER_INPUT_CONVENTIONS` in `core/engine/.../roleplay/`.
 
@@ -23,24 +26,29 @@ should stay exactly as they were before the feature existed.
 **Default: plain text.** A message typed and sent is sent unchanged; the app
 adds nothing, parses nothing and does not classify it.
 
-**Optional: mark a selection after it is typed.** In a role-play scene, selecting
-a span inside the composer shows a compact row of four chips for as long as the
-selection exists. No selection means no row, no permanent hint line (the
-placeholder was updated to say the gesture in one sentence) and no mode.
+**Optional: mark while typing, or mark a selection after it is typed.** In a
+role-play scene the four-chip row is attached to the composer's focus. A chip
+tapped with a plain caret inserts an empty wrapper and leaves the caret inside
+(`「」`, `（）`, `【导演：】`), so the next typed characters are the marked span and
+no selection handles are involved; tapping the same chip again on that empty pair
+removes it. A chip tapped with a selection wraps (or unwraps) the selection
+instead. An unfocused composer pays no height and there is no mode to switch.
 
-| chip | wrapper |
-|---|---|
-| 台词 / Line | `「` … `」` |
-| 动作 / Action | `（` … `）` |
-| 剧情 / Director | `【导演：` … `】` |
-| 清除 / Clear | removes whichever of the three wrappers the selection touches |
+| chip | wrapper | caret tap | selection tap |
+|---|---|---|---|
+| 台词 / Line | `「` … `」` | inserts `「」` | wraps / unwraps |
+| 动作 / Action | `（` … `）` | inserts `（）` | wraps / unwraps |
+| 剧情 / Director | `【导演：` … `】` | inserts `【导演：】` | wraps / unwraps |
+| 清除 / Clear | removes one wrapper | removes the one at the caret | removes the one the selection touches |
 
 The edit is a format toggle, not an append: tapping the same chip on an
 already-wrapped span removes the wrapper instead of nesting it, and 清除 removes
 one layer of any kind (nested marks peel from the inside out). Whitespace at the
 ends of the selection stays outside the wrapper, so the brackets hug the words.
 The "already wrapped" test also accepts a selection that covers only the wrapped
-content, which is what dragging inside a wrapped span usually selects.
+content, which is what dragging inside a wrapped span usually selects. A caret
+inside a *filled* wrapper inserts a new pair rather than stripping it -- deleting
+a filled mark is 清除's job, and a stray cursor move must not delete text.
 
 The wrappers were chosen because the reply display already recognises them
 (`RoleplayTypography`: `「...」`/`"..."` speech, `（...）`/`*...*` action) and

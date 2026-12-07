@@ -175,4 +175,58 @@ class SceneInputMarksTest {
 			assertEquals("$kind round trip", "一句台词", back.text)
 		}
 	}
+
+	@Test
+	fun `a caret opens an empty pair and leaves the caret inside`() {
+		val line = applyMarkAtCursor("你好", 2, MarkKind.Line)
+		assertEquals("你好「」", line.text)
+		// The caret is between 「 and 」, so the next keystrokes are marked.
+		assertEquals(3, line.selectionStart)
+		assertEquals(3, line.selectionEnd)
+
+		val action = applyMarkAtCursor("ab", 1, MarkKind.Action)
+		assertEquals("a（）b", action.text)
+		assertEquals(2, action.selectionStart)
+
+		val director = applyMarkAtCursor("", 0, MarkKind.Director)
+		assertEquals("【导演：】", director.text)
+		// "【导演：" is four characters; the caret sits before 】.
+		assertEquals(4, director.selectionStart)
+		assertEquals(4, director.selectionEnd)
+	}
+
+	@Test
+	fun `a caret inside the empty pair removes it`() {
+		val opened = applyMarkAtCursor("x", 1, MarkKind.Line)
+		val closed = applyMarkAtCursor(opened.text, opened.selectionStart, MarkKind.Line)
+		assertEquals("x", closed.text)
+		assertEquals(1, closed.selectionStart)
+	}
+
+	@Test
+	fun `a caret inside a filled pair opens a new pair instead of stripping it`() {
+		val result = applyMarkAtCursor("「你好」", 2, MarkKind.Line)
+		assertEquals("「你「」好」", result.text)
+	}
+
+	@Test
+	fun `clear at a caret removes the innermost wrapper`() {
+		val cleared = clearMark("「你好」", 2, 2)
+		assertEquals("你好", cleared.text)
+		// The caret keeps its place inside the content.
+		assertEquals(1, cleared.selectionStart)
+		assertEquals(1, cleared.selectionEnd)
+
+		val nested = clearMark("「（点头）」", 3, 3)
+		assertEquals("「点头」", nested.text)
+
+		// A caret outside every wrapper changes nothing.
+		assertEquals(MarkResult("hi", 1, 1), clearMark("hi", 1, 1))
+	}
+
+	@Test
+	fun `insertion at an out of range caret is clamped`() {
+		assertEquals("ab「」", applyMarkAtCursor("ab", 99, MarkKind.Line).text)
+		assertEquals("「」ab", applyMarkAtCursor("ab", -1, MarkKind.Line).text)
+	}
 }
