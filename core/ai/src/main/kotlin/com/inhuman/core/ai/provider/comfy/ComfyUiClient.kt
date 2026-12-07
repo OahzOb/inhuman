@@ -162,19 +162,25 @@ class ComfyUiClient(
 			.url("$root/object_info/${java.net.URLEncoder.encode(className, "UTF-8")}")
 			.get()
 			.build()
-		runCatching {
-			client.newCall(request).execute().use { response ->
-				if (!response.isSuccessful) return@use null
-				val json = Json.parseToJsonElement(response.body.string()).jsonObject
-				val node = json[className]?.jsonObject ?: return@use null
-				val input = node["input"]?.jsonObject
-				val names = linkedSetOf<String>()
-				for (section in listOf("required", "optional")) {
-					input?.get(section)?.jsonObject?.keys?.let { names += it }
-				}
-				ComfyNodeSchema(className, names)
+		client.newCall(request).execute().use { response ->
+			// Only a 404 means "this server does not have that class". A
+			// timeout, a refused connection or a 5xx is the server being
+			// unreachable, and reporting those as "no such node" is how a
+			// configuration mistake reads as a broken recipe -- which is exactly
+			// what happened once, seven times over, in 147 seconds.
+			if (response.code == 404) return@use null
+			if (!response.isSuccessful) {
+				throw ComfyUiException("ComfyUI answered HTTP ${response.code} for $className")
 			}
-		}.getOrNull()
+			val json = Json.parseToJsonElement(response.body.string()).jsonObject
+			val node = json[className]?.jsonObject ?: return@use null
+			val input = node["input"]?.jsonObject
+			val names = linkedSetOf<String>()
+			for (section in listOf("required", "optional")) {
+				input?.get(section)?.jsonObject?.keys?.let { names += it }
+			}
+			ComfyNodeSchema(className, names)
+		}
 	}
 
 	/** The checkpoints this server can load, in its own order. */
@@ -229,6 +235,11 @@ class ComfyUiClient(
 	 * Two questions only: does every class in the graph exist here, and does
 	 * every node input this recipe *binds* exist on that class. Anything else is
 	 * `/prompt`'s job, and it has the final word.
+	 *
+	 * **A transport failure aborts on the first class.** Seven classes used to
+	 * mean seven 20-second connect timeouts and then a message claiming the
+	 * server had none of them; one unreachable server now produces one sentence
+	 * naming the address.
 	 */
 	suspend fun validate(recipe: ComfyRecipe): List<String> {
 		val problems = mutableListOf<String>()
@@ -236,7 +247,17 @@ class ComfyUiClient(
 		for (id in recipe.nodeIds) {
 			val node = recipe.workflow[id]?.jsonObject ?: continue
 			val type = node["class_type"]?.jsonPrimitive?.contentOrNull ?: continue
-			val schema = schemas.getOrPut(type) { nodeSchema(type) }
+			val schema = if (schemas.containsKey(type)) {
+				schemas[type]
+			} else {
+				val fetched = try {
+					nodeSchema(type)
+				} catch (failure: Exception) {
+					throw ComfyUiException("cannot reach the ComfyUI server at $root: ${failure.message}")
+				}
+				schemas[type] = fetched
+				fetched
+			}
 			if (schema == null) {
 				problems += "node $id uses `$type`, which this ComfyUI does not have"
 			}
@@ -258,18 +279,18 @@ class ComfyUiClient(
 			.url("$root/object_info/${java.net.URLEncoder.encode(className, "UTF-8")}")
 			.get()
 			.build()
-		runCatching {
-			client.newCall(request).execute().use { response ->
-				if (!response.isSuccessful) return@use emptyList()
-				val json = Json.parseToJsonElement(response.body.string()).jsonObject
-				val required = json[className]?.jsonObject?.get("input")?.jsonObject
-					?.get("required")?.jsonObject
-				val entry = required?.values?.firstOrNull()?.jsonArray ?: JsonArray(emptyList())
-				entry.firstOrNull()?.let { runCatching { it.jsonArray }.getOrNull() }
-					?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
-					.orEmpty()
+		client.newCall(request).execute().use { response ->
+			if (!response.isSuccessful) {
+				throw ComfyUiException("ComfyUI answered HTTP ${response.code} for $className")
 			}
-		}.getOrDefault(emptyList())
+			val json = Json.parseToJsonElement(response.body.string()).jsonObject
+			val required = json[className]?.jsonObject?.get("input")?.jsonObject
+				?.get("required")?.jsonObject
+			val entry = required?.values?.firstOrNull()?.jsonArray ?: JsonArray(emptyList())
+			entry.firstOrNull()?.let { runCatching { it.jsonArray }.getOrNull() }
+				?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+				.orEmpty()
+		}
 	}
 
 	/** `node_errors` flattened into one line a person can act on. */

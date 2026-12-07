@@ -76,6 +76,7 @@ class ComfyUiClientTest {
 			  "optional":{"add_noise":["BOOL",{}]}}}}
 		""".trimIndent()
 		path == "/object_info/NotHere" -> 404 to """{}"""
+		path == "/object_info/Boom" -> 500 to """{}"""
 		else -> 404 to """{}"""
 	}
 
@@ -155,6 +156,26 @@ class ComfyUiClientTest {
 		) as ComfyRecipeResult.Ok).recipe
 		val problems = client.validate(recipe)
 		assertTrue(problems.toString(), problems.any { "NotHere" in it })
+	}
+
+	@Test
+	fun `an unreachable server is not reported as a missing node`() = runBlocking {
+		// A 5xx (or a timeout) means "cannot reach", not "this ComfyUI has no
+		// such class": the second sentence sends the user to edit a recipe that
+		// was never the problem.
+		val graph = Json.parseToJsonElement(
+			"""{"5":{"class_type":"Boom","inputs":{}},
+			   "9":{"class_type":"SaveImage","inputs":{"images":[]}}}""",
+		).jsonObject
+		val recipe = (ComfyRecipeCodec.parse(
+			"""{"workflow":$graph}""",
+			ComfyRecipeSource.User,
+		) as ComfyRecipeResult.Ok).recipe
+		val failure = runCatching { client.validate(recipe) }.exceptionOrNull()
+		assertNotNull(failure)
+		val message = failure!!.message.orEmpty()
+		assertTrue(message, "cannot reach" in message)
+		assertTrue(message, "Boom" in message || "HTTP 500" in message)
 	}
 
 	@Test
