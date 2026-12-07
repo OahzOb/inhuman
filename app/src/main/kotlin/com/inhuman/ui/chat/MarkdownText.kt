@@ -5,7 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -15,7 +20,11 @@ import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import com.mikepenz.markdown.compose.components.MarkdownComponentModel
+import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownImage
+import com.mikepenz.markdown.compose.elements.MarkdownInlineImage
 import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
@@ -29,6 +38,7 @@ import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import androidx.compose.ui.unit.dp
 
 /**
  * Table cells that wrap instead of truncating.
@@ -45,7 +55,21 @@ import kotlinx.coroutines.sync.withLock
  * defaults to the base renderer's checkbox, while the m3 `Markdown` entry point
  * supplies its own. Replacing the table must not silently downgrade that.
  */
-private val chatMarkdownComponents = markdownComponents(
+/**
+ * The component set, with the image slots optionally replaced.
+ *
+ * The library's own image component draws `ImageData` and applies its
+ * `modifier`, but a tap inside that placeholder did not reach us on a device, so
+ * the app draws its own image when it has one to draw: a plain `Image` in a
+ * `Box` with a `clickable`. The default component stays as the fallback, so a
+ * math formula or a link this app cannot resolve renders exactly as before.
+ */
+private fun chatMarkdownComponents(
+	image: (@Composable (MarkdownComponentModel) -> Unit)? = null,
+	inlineImage: (@Composable (MarkdownComponentModel) -> Unit)? = null,
+): MarkdownComponents = markdownComponents(
+	image = image ?: { model -> MarkdownImage(model.content, model.node) },
+	inlineImage = inlineImage ?: { model -> MarkdownInlineImage(model.content, model.node) },
 	checkbox = { model -> MarkdownCheckBox(model.content, model.node, model.typography.text) },
 	table = { model ->
 		MarkdownTable(
@@ -130,6 +154,60 @@ private val chatMarkdownComponents = markdownComponents(
  * formula is withheld rather than shown raw and then replaced; see the doc on
  * `LatexMarkdown`.
  */
+/** The destination of an image node, however the library hands the source over. */
+private fun markdownImageUrl(content: String): String? {
+	val text = content.trim()
+	val open = text.lastIndexOf("](")
+	if (open >= 0 && text.endsWith(")")) {
+		return text.substring(open + 2, text.length - 1).trim()
+	}
+	return text.takeIf { it.isNotEmpty() && !it.contains(' ') }
+}
+
+/**
+ * One image the app knows how to draw, with a tap that actually arrives.
+ *
+ * The library's `ImageData.modifier` carried our `clickable`, and on a device the
+ * tap never reached it -- the picture drew, the click did nothing. So the app
+ * draws the picture itself: a plain `Image` inside a `Box` whose `clickable` is
+ * the only pointer input. A link the app cannot resolve falls back to the
+ * library's component, which keeps formulas and unknown links rendering.
+ */
+@Composable
+private fun TappableImage(
+	model: MarkdownComponentModel,
+	images: Map<String, ImageBitmap>,
+	onClick: (String) -> Unit,
+	inline: Boolean,
+) {
+	val url = markdownImageUrl(model.content)
+	val bitmap = url?.let { images[it] }
+	if (url == null || bitmap == null) {
+		if (inline) {
+			MarkdownInlineImage(model.content, model.node)
+		} else {
+			MarkdownImage(model.content, model.node)
+		}
+		return
+	}
+	Box(
+		modifier = Modifier
+			.then(if (inline) Modifier else Modifier.fillMaxWidth())
+			.clickable { onClick(url) },
+	) {
+		Image(
+			bitmap = bitmap,
+			contentDescription = null,
+			contentScale = ContentScale.Fit,
+			modifier = if (inline) {
+				Modifier.sizeIn(maxWidth = 240.dp, maxHeight = 240.dp)
+			} else {
+				Modifier.fillMaxWidth().heightIn(max = 420.dp)
+			},
+		)
+	}
+}
+
 @Composable
 fun MarkdownText(
 	text: String,
@@ -182,6 +260,16 @@ fun MarkdownText(
 	)
 
 	val math = rememberMathImageTransformer()
+	val components = remember(onImageClick, workspaceImages) {
+		if (onImageClick == null) {
+			chatMarkdownComponents()
+		} else {
+			chatMarkdownComponents(
+				image = { model -> TappableImage(model, workspaceImages, onImageClick, inline = false) },
+				inlineImage = { model -> TappableImage(model, workspaceImages, onImageClick, inline = true) },
+			)
+		}
+	}
 	// Math is asked first so a formula keeps its own painter; then a workspace
 	// image; anything else (a real URL, an anchor) stays the renderer's default.
 	val transformer = remember(math, workspaceImages, onImageClick) {
@@ -282,7 +370,7 @@ fun MarkdownText(
 			typography,
 			modifier,
 			imageTransformer = transformer,
-			components = chatMarkdownComponents,
+			components = components,
 		)
 		return
 	}
@@ -295,7 +383,7 @@ fun MarkdownText(
 			typography,
 			modifier,
 			imageTransformer = transformer,
-			components = chatMarkdownComponents,
+			components = components,
 		)
 		return
 	}
@@ -308,7 +396,7 @@ fun MarkdownText(
 		typography = typography,
 		modifier = modifier,
 		imageTransformer = transformer,
-		components = chatMarkdownComponents,
+		components = components,
 		immediate = true,
 	)
 }
