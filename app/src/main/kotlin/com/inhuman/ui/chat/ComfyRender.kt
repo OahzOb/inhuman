@@ -100,3 +100,62 @@ object ComfyRender {
 	/** A seed any caller can use when the user (or the model) names none. */
 	fun randomSeed(): Long = kotlin.math.abs(System.nanoTime() % 2_000_000_000L)
 }
+
+/**
+ * Where generated images go, and what they are called.
+ *
+ * A caller may name the path (the model already names paths for every file tool,
+ * so withholding it here was an inconsistency), and a batch is several images
+ * from one call. The rules are small enough to pin in a test and they are the
+ * part a caller can get wrong: a missing suffix, a name that already exists, or
+ * a count outside what the render budget allows.
+ */
+object ComfyOutput {
+
+	const val DEFAULT_DIRECTORY = "generated/comfy"
+
+	/** One call may ask for this many images; each is a separate server job. */
+	const val MAX_COUNT = 4
+
+	private val EXTENSIONS = setOf("png", "jpg", "jpeg", "webp")
+
+	fun count(requested: Int?): Int = (requested ?: 1).coerceIn(1, MAX_COUNT)
+
+	/**
+	 * The workspace-relative path for image [index] of [count].
+	 *
+	 * Omitted: `generated/comfy/image-<stamp>-<n>.<ext>`, the shape every earlier
+	 * build wrote. Given: the requested path with the image suffix enforced and,
+	 * for a batch, `-<n>` inserted before it, so a four-image call cannot
+	 * overwrite itself.
+	 */
+	fun path(
+		requested: String?,
+		index: Int,
+		count: Int,
+		extension: String,
+		stamp: Long,
+	): String {
+		val raw = extension.lowercase().removePrefix(".").ifBlank { "png" }
+		// A renderer that reports something this app cannot show still produces a
+		// file the image loader can open, so an unknown suffix becomes png rather
+		// than a name nothing will draw.
+		val ext = raw.takeIf { it in EXTENSIONS } ?: "png"
+		val base = requested?.trim()?.trimStart('/')?.takeIf { it.isNotEmpty() }
+		if (base == null) {
+			return "$DEFAULT_DIRECTORY/image-$stamp-${index + 1}.$ext"
+		}
+		// A name the caller typed with another image suffix is renamed, not
+		// double-suffixed: "art/fox.png" asked for as webp is "art/fox.webp".
+		val stem = if (base.substringAfterLast('.', "").lowercase() in EXTENSIONS) {
+			base.substringBeforeLast('.')
+		} else {
+			base
+		}
+		val named = "$stem.$ext"
+		if (count <= 1) return named
+		val batchStem = named.substringBeforeLast('.')
+		val batchSuffix = named.substringAfterLast('.')
+		return "$batchStem-${index + 1}.$batchSuffix"
+	}
+}

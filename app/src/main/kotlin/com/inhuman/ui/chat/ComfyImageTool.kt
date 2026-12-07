@@ -50,6 +50,11 @@ class ComfyImageTool(
 		running, yours waits and the result says so. This is free (the user's own
 		machine), but it is not instant -- a 832x1216 SDXL image takes some
 		seconds, and the first one after the model was unloaded can take longer.
+
+		You may name the output path, and you may ask for up to
+		${ComfyOutput.MAX_COUNT} images in one call (same prompt, consecutive
+		seeds, one server job each). The result lists every saved path; put
+		`![](path)` on its own line to show one in your reply.
 	""".trimIndent()
 
 	override val parameters: Map<String, Any?> = mapOf(
@@ -72,6 +77,19 @@ class ComfyImageTool(
 			"seed" to mapOf(
 				"type" to "integer",
 				"description" to "Repeat a previous result. Omit for a random seed.",
+			),
+			"path" to mapOf(
+				"type" to "string",
+				"description" to
+					"Where to save it, relative to the workspace, e.g. art/fox.png. Omit for " +
+					"generated/comfy/image-<time>-<n>.png. The suffix follows the image; an " +
+					"existing file is refused, never overwritten.",
+			),
+			"count" to mapOf(
+				"type" to "integer",
+				"description" to
+					"How many images, 1-${ComfyOutput.MAX_COUNT}. Each is a separate server job " +
+					"and they queue one after another, so a batch takes that many times as long.",
 			),
 		),
 		"required" to listOf("prompt"),
@@ -119,27 +137,66 @@ class ComfyImageTool(
 		}
 
 		val extension = rendered.filename.substringAfterLast('.', "png").lowercase()
-		val path = "generated/comfy/${System.currentTimeMillis()}.$extension"
-		val resolution = workspace.resolve(path)
-		if (resolution !is SessionWorkspace.Resolution.Ok) {
-			return ToolResult("the workspace refused the generated image path", isError = true)
-		}
-		workspace.quotaRefusal(
-			stagingBytes = 0,
-			stagingFiles = 0,
-			replacedBytes = 0,
-			addsFiles = 1,
-			newBytes = rendered.bytes.size.toLong(),
-		)?.let { return ToolResult(it, isError = true) }
-		resolution.file.parentFile?.mkdirs()
-		resolution.file.writeBytes(rendered.bytes)
+		val count = ComfyOutput.count(arguments["count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull())
+		val requestedPath = arguments["path"]?.jsonPrimitive?.contentOrNull
+		val stamp = System.currentTimeMillis()
+		val saved = mutableListOf<Triple<String, ComfyRenderResult, Long>>()
+		val failures = mutableListOf<String>()
 
-		val waited = if (rendered.queuedBehind > 0) ", waited behind ${rendered.queuedBehind}" else ""
-		Diag.i("comfy", "tool image recipe=${recipe.name} path=$path bytes=${rendered.bytes.size}")
+		for (index in 0 until count) {
+			val useSeed = seed + index
+			val image = if (index == 0) {
+				rendered
+			} else {
+				runCatching { ComfyRender.run(client, recipe, prompt, size.first, size.second, useSeed) }
+					.getOrElse {
+						failures += "image ${index + 1}: ${it.message}"
+						continue
+					}
+			}
+			val imageExtension = image.filename.substringAfterLast('.', extension).lowercase()
+			val path = ComfyOutput.path(requestedPath, index, count, imageExtension, stamp)
+			val resolution = workspace.resolve(path)
+			if (resolution !is SessionWorkspace.Resolution.Ok) {
+				failures += "image ${index + 1}: the workspace refused $path"
+				continue
+			}
+			// Never overwrite: a generated image is the user's only copy of a
+			// render, and replacing one because a name repeated is silent loss.
+			if (resolution.file.exists()) {
+				failures += "image ${index + 1}: $path already exists"
+				continue
+			}
+			workspace.quotaRefusal(
+				stagingBytes = 0,
+				stagingFiles = 0,
+				replacedBytes = 0,
+				addsFiles = 1,
+				newBytes = image.bytes.size.toLong(),
+			)?.let {
+				failures += "image ${index + 1}: $it"
+				continue
+			}
+			resolution.file.parentFile?.mkdirs()
+			resolution.file.writeBytes(image.bytes)
+			saved += Triple(path, image, useSeed)
+			Diag.i("comfy", "tool image recipe=${recipe.name} path=$path bytes=${image.bytes.size}")
+		}
+
+		if (saved.isEmpty()) {
+			return ToolResult(
+				failures.joinToString("; ").ifEmpty { "no image was produced" },
+				isError = true,
+			)
+		}
+		val lines = saved.joinToString("\n") { (path, image, imageSeed) ->
+			val waited = if (image.queuedBehind > 0) ", waited behind ${image.queuedBehind}" else ""
+			"- $path (${image.width}×${image.height}, ${"%.1f".format(image.seconds)} s$waited, " +
+				"recipe ${recipe.name}, seed $imageSeed) · show it with ![]($path)"
+		}
+		val partial = if (failures.isEmpty()) "" else "\nFailed: " + failures.joinToString("; ")
 		return ToolResult.ok(
-			"Generated image saved at $path (${rendered.width}×${rendered.height}, " +
-				"${"%.1f".format(rendered.seconds)} s$waited, recipe ${recipe.name}, seed $seed). " +
-				"To show it in your reply, write ![]($path) on its own line.",
+			"Generated ${saved.size} image(s):\n$lines$partial",
 		)
 	}
 }

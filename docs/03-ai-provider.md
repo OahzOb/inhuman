@@ -920,6 +920,16 @@ downsampled to 1200 px. A tool result row that names such a path shows the image
 too, because that row is where someone checks what a call produced. `comfy_image`
 ends its result with the syntax to use, which is how the model learns it without
 a static prompt block.
+**The agent names the output, and may ask for a batch.** `comfy_image` takes
+`path` (workspace-relative; the image suffix follows the file, a typed suffix is
+renamed rather than doubled, and an existing file is refused -- a render is the
+user's only copy) and `count` (1..4, same prompt, consecutive seeds, one server
+job each, so a batch takes that many times as long and queues). The result lists
+every saved path with its seed and the `![](...)` line to show it. Defaults
+unchanged: `generated/comfy/image-<stamp>-<n>.<ext>`. `ComfyOutput` owns the
+naming and `ComfyOutputTest` pins it. The paid `generate_image` still takes only
+prompt and size: its vendor call returns one image, and a batch there is a
+separate decision, not a missing parameter.
 **The user can use it without the agent, and edit what the agent made.** Three
 surfaces share one store and one pipeline:
 
