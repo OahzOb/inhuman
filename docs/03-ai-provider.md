@@ -921,7 +921,7 @@ too, because that row is where someone checks what a call produced. `comfy_image
 ends its result with the syntax to use, which is how the model learns it without
 a static prompt block. Tapping an inline image opens `ImageViewerDialog`: full
 screen, the reply's images in reading order, pinch or double-tap to zoom, and
-while a page is zoomed the pager stops taking the horizontal drag. A message's **attachment thumbnails** open the same viewer, paging over that message's images: a thumbnail is a picture, and a picture on a phone wants to be tappable.
+while a page is zoomed the pager stops taking the horizontal drag. A message's **attachment thumbnails** open the same viewer, paging over that message's images: a thumbnail is a picture, and a picture on a phone wants to be tappable. The Files screen's image preview is that viewer too, paging over the folder's images in list order -- the dialog it replaced showed a static picture with no zoom and no next, which is not what opening a picture means.
 **The agent names the output, and may ask for a batch.** `comfy_image` takes
 `path` (workspace-relative; the image suffix follows the file, a typed suffix is
 renamed rather than doubled, and an existing file is refused -- a render is the

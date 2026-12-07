@@ -106,7 +106,9 @@ import com.inhuman.core.design.WideDialog
 import com.inhuman.core.design.WorkbenchGrid
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.ui.chat.InstructionEditRequest
+import com.inhuman.ui.chat.ImageViewerDialog
 import com.inhuman.ui.chat.MarkdownText
+import com.inhuman.ui.chat.ReplyImages
 import com.inhuman.ui.common.WorkbenchBackButton
 import com.inhuman.ui.common.openWorkspaceInFiles
 import kotlinx.coroutines.CancellationException
@@ -622,6 +624,26 @@ fun FilesScreen(
 	state.preview?.let { preview ->
 		val markdown = isMarkdownName(preview.name)
 		val image = preview.mimeType.startsWith("image/")
+		// An image opens the in-app viewer rather than this dialog: zooming and
+		// paging are what "look at the picture" means, and the dialog had a static
+		// picture with neither. The pager walks this folder's images in the order
+		// the list already shows them, so the next swipe is the next row.
+		if (image) {
+			val workspaceId = state.workspaceId
+			if (workspaceId != null) {
+				val images = visibleEntries
+					.filter { !it.isDirectory }
+					.map { it.relativePath }
+					.filter { ReplyImages.isWorkspaceImage(it) }
+				ImageViewerDialog(
+					paths = images.ifEmpty { listOf(preview.relativePath) },
+					startAt = preview.relativePath,
+					workspaceId = workspaceId,
+					onDismiss = viewModel::closePreview,
+				)
+				return@let
+			}
+		}
 		// A recording is previewed by playing it, not by printing a megabyte of
 		// compressed bytes. The player is the same one read-aloud uses.
 		val audio = isAudioFile(preview.name, preview.mimeType)
