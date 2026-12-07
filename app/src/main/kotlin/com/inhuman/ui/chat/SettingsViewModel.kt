@@ -332,6 +332,8 @@ data class SettingsUiState(	/** Result of the last demo/SSH action. */
 	 * request the model chose and a URL can carry data out.
 	 */
 	val downloadEnabled: Boolean = false,
+	/** Whether the agent may attach a workspace image to its own request. */
+	val visionEnabled: Boolean = false,
 	/**
 	 * The global approval rules, by tool name.
 	 *
@@ -550,6 +552,7 @@ class SettingsViewModel(
 			startInNewChat = secure.startInNewChat(),
 			sshToolEnabled = secure.get(SecureStore.KEY_SSH_TOOL_ENABLED) == "1",
 			downloadEnabled = secure.get(SecureStore.KEY_DOWNLOAD_TOOL_ENABLED) == "1",
+			visionEnabled = secure.get(SecureStore.KEY_VISION_TOOL_ENABLED) == "1",
 			sshLimits = SshLimits.fromStored(
 				commandTimeoutSeconds = secure.get(SecureStore.KEY_SSH_COMMAND_TIMEOUT_SECONDS),
 				outputBytes = secure.get(SecureStore.KEY_SSH_OUTPUT_BYTES),
@@ -1624,6 +1627,19 @@ class SettingsViewModel(
 	 * reason SSH does: a consent that survives the capability being switched off
 	 * and on again is a consent the user did not give for the second enabling.
 	 */
+	/**
+	 * Turn looking at pictures on or off.
+	 *
+	 * A switch rather than a per-conversation grant because the disclosure is
+	 * about the provider, not about one conversation: every image the agent
+	 * looks at leaves the device the same way. The tool is `optIn`, so turning
+	 * this on still does not give it to an assistant that never selected it.
+	 */
+	fun setVisionEnabled(enabled: Boolean) {
+		secure.put(SecureStore.KEY_VISION_TOOL_ENABLED, if (enabled) "1" else "0")
+		_state.update { it.copy(visionEnabled = enabled) }
+	}
+
 	fun setDownloadEnabled(enabled: Boolean) {
 		secure.put(SecureStore.KEY_DOWNLOAD_TOOL_ENABLED, if (enabled) "1" else "0")
 		_state.value = _state.value.copy(

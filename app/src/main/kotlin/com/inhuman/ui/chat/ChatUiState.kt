@@ -217,6 +217,8 @@ data class ChatUiState(
 	val localFetchEnabled: Boolean = false,
 	/** Whether the global download capability is on; off hides every affordance. */
 	val downloadEnabled: Boolean = false,
+	/** Whether the agent may attach a workspace image to its own request. */
+	val visionEnabled: Boolean = false,
 	/**
 	 * The machines saved in Settings, for the host sheet to list.
 	 *

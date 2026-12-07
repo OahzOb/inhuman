@@ -84,6 +84,7 @@ fun chatViewModel(
 			)
 		},
 		workspaceToolsEnabled = { AppCapabilities.workspaceOk },
+		visionEnabled = { secure.get(SecureStore.KEY_VISION_TOOL_ENABLED) == "1" },
 		suggestionsEnabled = { secure.get(SecureStore.KEY_SUGGESTIONS_ENABLED) == "1" },
 		onTurnStatus = onTurnStatus,
 		unattended = unattended,

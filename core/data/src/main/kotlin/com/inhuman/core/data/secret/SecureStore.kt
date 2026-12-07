@@ -361,6 +361,15 @@ class SecureStore(
 		 */
 		const val KEY_DOWNLOAD_TOOL_ENABLED = "download.tool_enabled"
 
+	/**
+	 * Whether the agent may attach a workspace image to its own request.
+	 *
+	 * Off by default and separate from the workspace fence: the fence decides
+	 * which files the agent can reach, this decides whether a picture among them
+	 * is sent to the model provider. Reading a file is local; looking is not.
+	 */
+	const val KEY_VISION_TOOL_ENABLED = "vision.tool_enabled"
+
 		/**
 		 * User ceilings for SSH work. The model may only ask for less.
 		 *

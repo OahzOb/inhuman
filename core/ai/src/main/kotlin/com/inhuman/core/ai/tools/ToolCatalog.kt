@@ -166,6 +166,15 @@ object ToolCatalog {
 		 * because a release added it.
 		 */
 		val gatedByDownload: Boolean = false,
+	/**
+	 * Whether the tool exists only once the user allows it to see.
+	 *
+	 * `view_image` attaches a workspace picture to the next request, so its
+	 * bytes leave the device to the model provider. That is the user's call, not
+	 * a default: off means the row is **absent** from every picker and from the
+	 * gap report, the same rule the other configuration gates follow.
+	 */
+	val gatedByVision: Boolean = false,
 		/**
 		 * Whether this tool exists only once its backend is configured.
 		 *
@@ -246,6 +255,14 @@ object ToolCatalog {
 			"Size and modified date of a file",
 			mutates = false,
 			workspaceBound = true,
+		),
+		Entry(
+			"view_image",
+			"Look at a picture in the folder",
+			mutates = false,
+			workspaceBound = true,
+			optIn = true,
+			gatedByVision = true,
 		),
 		Entry(
 			"read_document",
@@ -705,6 +722,8 @@ object ToolCatalog {
 		 * not read the setting cannot offer a row that would do nothing.
 		 */
 		includeComfy: Boolean = false,
+		/** Whether the user allowed the agent to look at workspace images. */
+		includeVision: Boolean = false,
 	): List<Entry> =
 		all.filter { entry ->
 			(includeSsh || !(entry.remote || entry.gatedBySsh)) &&
@@ -719,6 +738,7 @@ object ToolCatalog {
 				(includePdfVision || entry.name != PDF_VISION_TOOL) &&
 				(includeOfflineAsr || !entry.gatedByOfflineAsr) &&
 				(includeComfy || !entry.gatedByComfy) &&
+			(includeVision || !entry.gatedByVision) &&
 				(mediaConfigured == null || !entry.gatedByMediaConfig ||
 					entry.name in mediaConfigured)
 		}

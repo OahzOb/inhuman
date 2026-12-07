@@ -949,6 +949,19 @@ checkpoints and LoRAs, because a hi-res recipe cannot be written without knowing
 which one exists. Strength (`denoise`), adapter weights and the upscale factor
 are the recipe's decisions, not per-call parameters: they are part of the look,
 and the editor is where the look is changed.
+**The agent can look at a picture it made.** `view_image` takes a workspace image
+path; the tool result says only that the file was attached, because a tool result
+is text and the picture cannot travel in it. The host reads the file after a
+successful call and stages a wire-only user message carrying the bytes
+(`ChatMessage` with `images`), which `EngineBeforeRound` adds to the **next**
+round's request -- one round of latency, and nothing persisted, so a conversation
+that looked at twenty images does not carry them forever. Gated four ways: the
+tool is absent while the Settings switch is off (`KEY_VISION_TOOL_ENABLED`), it is
+`optIn` so a null "all tools" never grants it, the model must accept images, and
+the workspace fence must be up. The first three are the honest ones: looking
+sends the bytes to the provider, so it is the user's switch and not a default;
+the copy in Settings says exactly that. `ViewImageToolTest` pins the refusals
+(non-image, missing, outside the fence) and `VisionToolGateTest` the visibility.
 **Built-in templates, because a recipe needs a name only the server knows.** Two
 shapes ship in `ComfyTemplates`: an img2img pass (`LoadImage` -> `VAEEncode` at
 denoise 0.55, the "same person, new scene" end of the range) and a pure upscale

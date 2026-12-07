@@ -43,6 +43,7 @@ internal fun conversationToolPlan(
 	 * user to remember it.
 	 */
 	downloadEnabled: Boolean = false,
+	visionEnabled: Boolean = false,
 	/** False hides the app's own (keyless) web tools. */
 	localSearchEnabled: Boolean = false,
 	localFetchEnabled: Boolean = false,
@@ -85,6 +86,7 @@ internal fun conversationToolPlan(
 		includeBilibili = bilibiliEnabled,
 		includeBilibiliLogin = bilibiliLoggedIn,
 		includeDownload = downloadEnabled,
+		includeVision = visionEnabled,
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,
 		includeOfflineAsr = AppCapabilities.offlineAsrReady,

@@ -3260,3 +3260,20 @@ the next swipe jump to another image mid-zoom; and the dialog is hosted by
 `ReplyMarkdown`, not `MessageBubble`, so the tool-result image gets the same
 gestures without threading state through the bubble. A missing file shows "no
 longer in the workspace" rather than an empty black page.
+
+### A58. A tool result is text; a picture rides the round boundary
+
+`ToolResult` is a string in every wire format and in the transcript, so no tool
+may hand an image back through it. `view_image` therefore stages: the tool
+validates and answers "attached ... for your next round", the host reads the
+bytes after the call and keeps a `ChatMessage(Role.User, ..., images)` in
+`pendingVision`, and `EngineBeforeRound` (now `List<ChatMessage>`, not
+`List<String>`) drains it into the next request. Two rules follow:
+
+- **Do not "simplify" this into a persisted user row.** The bytes would join the
+  transcript, enter every later request and every export, and a conversation that
+  looked at twenty images would carry them forever. The tool result is the record;
+  the image is one round's context.
+- **Drain it even when the user typed nothing.** The model was told it would see
+  the picture; dropping it because no injection arrived makes the tool result a
+  lie. `deliverInjections` returns staged images first, then the queued lines.

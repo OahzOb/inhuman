@@ -28,8 +28,10 @@ import com.inhuman.core.ai.FinishReason
 import com.inhuman.core.ai.RemoteModel
 import com.inhuman.core.ai.Role
 import com.inhuman.core.ai.StreamChunk
+import com.inhuman.core.ai.ChatImage
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolCallArguments
+import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.ai.ToolSpec
 import com.inhuman.core.ai.policy.PolicySet
 import com.inhuman.core.ai.policy.PolicySource
@@ -178,7 +180,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.ByteArrayInputStream
 import java.util.UUID
@@ -306,6 +310,8 @@ class ChatViewModel(
 	 * teaches it to retry.
 	 */
 	private val workspaceToolsEnabled: () -> Boolean = { true },
+	/** Whether the user allows the agent to look at workspace images. */
+	private val visionEnabled: () -> Boolean = { false },
 	/**
 	 * Where `rp_preview` paints a scene page, or null when this host has no
 	 * window to compose in.
@@ -409,6 +415,7 @@ class ChatViewModel(
 			bilibiliEnabled = bilibiliEnabled(),
 			bilibiliLoggedIn = bilibiliLoggedIn(),
 			downloadEnabled = downloadEnabled(),
+			visionEnabled = visionEnabled(),
 		),
 	)
 	val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -3194,6 +3201,7 @@ class ChatViewModel(
 				suggestionsEnabled = suggestionsEnabled(),
 				downloadAllowed = downloadAllowed,
 				downloadEnabled = downloadEnabled(),
+			visionEnabled = visionEnabled(),
 				localFetchAllowed = localFetchAllowed,
 				trialBudgetRemaining = trialBudgetRemaining,
 				localSearchEnabled = localSearchEnabled(),
@@ -5207,6 +5215,7 @@ class ChatViewModel(
 				toolCallLimit = toolCallLimit(),
 				sshToolEnabled = sshToolEnabled(),
 				downloadEnabled = downloadEnabled(),
+			visionEnabled = visionEnabled(),
 				suggestionsEnabled = suggestionsEnabled(),
 			)
 		}
@@ -5766,10 +5775,66 @@ class ChatViewModel(
 	 * A failed write leaves the entry in the queue, and the end-of-turn flush
 	 * sends it as the next turn rather than losing it.
 	 */
-	private suspend fun deliverInjections(round: Int): List<String> {
+	/**
+	 * Pictures the agent asked to see, waiting for the next round's request.
+	 *
+	 * Not persisted, not part of the transcript: the tool result records that
+	 * the file was attached, and the bytes ride along with one request. A turn
+	 * that looks at twenty images therefore does not carry them forever.
+	 */
+	private val pendingVision = mutableListOf<ChatMessage>()
+
+	/**
+	 * Read a `view_image` result and stage its bytes for the next round.
+	 *
+	 * The engine's tool result is text-only by design, so the picture cannot
+	 * travel inside it. Re-reading the file here (rather than having the tool
+	 * hand back bytes) keeps `ToolResult` a string and keeps one reader for
+	 * workspace paths.
+	 */
+	private suspend fun stageVision(call: EngineToolCall, result: ToolResult) {
+		if (call.name != "view_image" || result.isError) return
+		val path = runCatching {
+			Json.parseToJsonElement(call.argumentsJson)
+				.jsonObject["path"]?.jsonPrimitive?.contentOrNull
+		}.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+		val entity = conversation ?: return
+		val ws = runCatching { repository.workspace(entity) }.getOrNull() ?: return
+		val bytes = withContext(Dispatchers.IO) {
+			val resolution = ws.resolve(path)
+			if (resolution is SessionWorkspace.Resolution.Ok && resolution.file.isFile) {
+				runCatching { resolution.file.readBytes() }.getOrNull()
+			} else {
+				null
+			}
+		} ?: return
+		val mime = when (path.substringAfterLast('.', "png").lowercase()) {
+			"jpg", "jpeg" -> "image/jpeg"
+			"webp" -> "image/webp"
+			"gif" -> "image/gif"
+			else -> "image/png"
+		}
+		pendingVision += ChatMessage(
+			role = Role.User,
+			content = "[view_image] $path",
+			images = listOf(ChatImage(mime, bytes)),
+		)
+		Diag.i("vision", "staged path=$path bytes=${bytes.size}")
+	}
+
+	private suspend fun deliverInjections(round: Int): List<ChatMessage> {
 		val pending = _state.value.queued.filter { it.insert && it.insertable }
-		if (pending.isEmpty()) return emptyList()
-		val delivered = mutableListOf<String>()
+		val delivered = mutableListOf<ChatMessage>()
+		// Pictures the agent asked to see travel with this round's request. They
+		// are drained whether or not the user typed anything: the tool ran and
+		// the model said it would look, so dropping the image would make that a
+		// lie. Nothing here is persisted -- the transcript keeps the tool result
+		// ("attached ..."), not a second copy of the bytes.
+		if (pendingVision.isNotEmpty()) {
+			delivered += pendingVision.toList()
+			pendingVision.clear()
+		}
+		if (pending.isEmpty()) return delivered
 		for (entry in pending) {
 			val parent = _state.value.messages.lastOrNull()?.id
 			val entity = MessageEntity(
@@ -5794,7 +5859,7 @@ class ChatViewModel(
 					queued = state.queued.filterNot { it.id == entry.id },
 				)
 			}
-			delivered += entry.text
+			delivered += ChatMessage(Role.User, entry.text)
 		}
 		if (delivered.isNotEmpty()) Diag.i("turn", "injected round=$round count=${delivered.size}")
 		return delivered
@@ -8336,6 +8401,19 @@ class ChatViewModel(
 			) {
 				add(ReadScannedTool(DeepSeekOcrApi(apiKey = { ocrKey }), ocrWorkspace))
 			}
+			// Looking at a workspace picture. Two gates besides the assistant's
+			// selection: the user's switch (the entry is opt-in, so a null "all
+			// tools" must not inherit it) and a model that accepts images -- an
+			// attach to a text-only model is a paid no-op.
+			val lookWorkspace = workspace
+			if (
+				lookWorkspace != null &&
+				visionEnabled() &&
+				_state.value.modelSupportsVision &&
+				ToolCatalog.permits(selected, "view_image")
+			) {
+				add(ViewImageTool(lookWorkspace))
+			}
 			// Anonymous Bilibili reads. Free and account-free, but still an
 			// external data path the user chose, so the global switch is the
 			// first gate; `ToolCatalog.permits` is the second, because all of
@@ -8714,6 +8792,7 @@ class ChatViewModel(
 							includeBilibili = bilibiliEnabled(),
 							includeBilibiliLogin = bilibiliLoggedIn(),
 							includeDownload = downloadEnabled(),
+							includeVision = visionEnabled(),
 							includeLocalSearch = localSearchEnabled(),
 							includeLocalFetch = localFetchEnabled(),
 							includePdfVision = true,

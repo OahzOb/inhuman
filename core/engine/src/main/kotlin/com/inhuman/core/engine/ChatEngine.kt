@@ -61,8 +61,10 @@ class ChatEngine(
 			// model saw and the record does not contain is exactly the
 			// disagreement this hook exists to prevent.
 			if (round > 1) {
-				turn.beforeRound?.messages(round)?.forEach { text ->
-					if (text.isNotBlank()) history += ChatMessage(Role.User, text)
+				turn.beforeRound?.messages(round)?.forEach { message ->
+					if (message.content.isNotBlank() || message.images.isNotEmpty()) {
+						history += message
+					}
 				}
 			}
 			val request = ChatRequest(
@@ -506,7 +508,15 @@ data class EngineTurn(
  * model that read a line the transcript does not contain.
  */
 fun interface EngineBeforeRound {
-	suspend fun messages(round: Int): List<String>
+		/**
+	 * Messages to add for this round, already in wire form.
+	 *
+	 * A list of messages rather than of strings because the host may have a
+	 * picture to hand the model -- the agent's own view_image result -- and a
+	 * text-only seam would silently drop it. An ordinary injected line is a
+	 * ChatMessage(Role.User, text) with no images.
+	 */
+	suspend fun messages(round: Int): List<ChatMessage>
 }
 
 data class EngineToolCall(

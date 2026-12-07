@@ -714,6 +714,7 @@ fun ChatScreen(
 	val sshToolEnabled by fieldOf(viewModel.state, false) { it.sshToolEnabled }
 	val downloadAllowed by fieldOf(viewModel.state, false) { it.downloadAllowed }
 	val downloadEnabled by fieldOf(viewModel.state, false) { it.downloadEnabled }
+	val visionEnabled by fieldOf(viewModel.state, false) { it.visionEnabled }
 	val sshHosts by fieldOf(viewModel.state, emptyList()) { it.sshHosts }
 	val sshHostIds by fieldOf(viewModel.state, emptyList()) { it.sshHostIds }
 	val suggestionsEnabled by fieldOf(viewModel.state, false) { it.suggestionsEnabled }
@@ -753,6 +754,7 @@ fun ChatScreen(
 			bilibiliEnabled = bilibiliEnabled,
 			bilibiliLoggedIn = bilibiliLoggedIn,
 			downloadEnabled = downloadEnabled,
+			visionEnabled = visionEnabled,
 			localSearchEnabled = localSearchEnabled,
 			localFetchEnabled = localFetchEnabled,
 			comfyEnabled = AppCapabilities.comfyConfigured,
