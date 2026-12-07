@@ -62,7 +62,10 @@ import com.inhuman.updates.loadServerEndpoints
 import com.inhuman.updates.logUploadUrl
 import com.inhuman.updates.normalizeServerUrl
 import com.inhuman.updates.parseUpdateInfo
+import com.inhuman.updates.joinUploadServerUrls
+import com.inhuman.updates.normalizeUploadServerUrls
 import com.inhuman.updates.storeServerUrl
+import com.inhuman.updates.storeUploadServerUrl
 import com.inhuman.updates.updateManifestUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -721,7 +724,7 @@ class SettingsViewModel(
 		_state.value = _state.value.copy(uploadServerUrl = value)
 		// Same rule for the upload address, which the chat's conversation upload
 		// reads directly from SecureStore.
-		storeServerUrl(secure, SecureStore.KEY_UPLOAD_SERVER_URL, value)
+		storeUploadServerUrl(secure, value)
 	}
 
 	/**
@@ -744,13 +747,15 @@ class SettingsViewModel(
 	}
 
 	/** The normalized upload address, persisted the first time an action uses it. */
-	private fun requireUploadServerUrl(): String? {
-		val normalized = normalizeServerUrl(_state.value.uploadServerUrl) ?: return null
-		secure.put(SecureStore.KEY_UPLOAD_SERVER_URL, normalized)
-		if (normalized != _state.value.uploadServerUrl) {
-			_state.value = _state.value.copy(uploadServerUrl = normalized)
+	private fun requireUploadServerUrls(): List<String> {
+		val urls = normalizeUploadServerUrls(_state.value.uploadServerUrl)
+		if (urls.isEmpty()) return emptyList()
+		val joined = joinUploadServerUrls(urls)
+		secure.put(SecureStore.KEY_UPLOAD_SERVER_URL, joined)
+		if (joined != _state.value.uploadServerUrl) {
+			_state.value = _state.value.copy(uploadServerUrl = joined)
 		}
-		return normalized
+		return urls
 	}
 
 	/**
@@ -1110,8 +1115,8 @@ class SettingsViewModel(
 			)
 			return
 		}
-		val base = requireUploadServerUrl()
-		if (base == null) {
+		val bases = requireUploadServerUrls()
+		if (bases.isEmpty()) {
 			_state.value = _state.value.copy(
 				logUploadStatus = context.getString(R.string.settings_log_no_server),
 				logUploadStatusIsError = true,
@@ -1154,7 +1159,7 @@ class SettingsViewModel(
 					// above it is the recorder's text unchanged.
 					val body = text.trimEnd('\n') + "\n" +
 						Diag.format(Diag.Level.Info, "diag", summary) + "\n"
-					summary to postLog(base, body)
+					summary to postLogToAny(bases, body)
 				}
 			}
 			val elapsed = System.currentTimeMillis() - started
@@ -1212,6 +1217,25 @@ class SettingsViewModel(
 		val info = context.packageManager.getPackageInfo(context.packageName, 0)
 		"${info.versionName} (${info.longVersionCode})"
 	}.getOrDefault("?")
+
+	/**
+	 * POST to the first upload address that answers.
+	 *
+	 * Trying every address before failing is the point of the list; the error
+	 * names the last failure, because "all of them refused" and "the last one
+	 * timed out" are the same thing to someone about to press the button again.
+	 */
+	private fun postLogToAny(bases: List<String>, text: String): Pair<String, String> {
+		var last: Throwable? = null
+		for (base in bases) {
+			try {
+				return base to postLog(base, text)
+			} catch (failure: Throwable) {
+				last = failure
+			}
+		}
+		throw last ?: IllegalStateException("no upload server")
+	}
 
 	private fun postLog(base: String, text: String): String {
 		val body = text.toRequestBody("text/plain; charset=utf-8".toMediaType())

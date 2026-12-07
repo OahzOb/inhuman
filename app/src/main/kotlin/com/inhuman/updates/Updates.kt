@@ -47,6 +47,41 @@ fun normalizeServerUrl(raw: String): String? {
 	return text.trimEnd('/')
 }
 
+/**
+ * One upload address, with the dev server's default port and an optional scheme.
+ *
+ * The upload target is almost always `tools/dev-server.py`, which listens on
+ * 8787 and is typed as a bare LAN address, so "192.168.1.20" means
+ * `http://192.168.1.20:8787`. Requiring both every time was friction that
+ * prevented no failure. The *update* address deliberately does not get this
+ * treatment: a public release feed has no port, and appending one would break
+ * the one address that must resolve from anywhere.
+ */
+fun normalizeUploadServerUrl(raw: String): String? {
+	val text = raw.trim()
+	if (text.isEmpty()) return null
+	val withScheme = if (text.contains("://")) text else "http://$text"
+	val normalized = normalizeServerUrl(withScheme) ?: return null
+	val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
+	return if (uri.port == -1) "$normalized:8787" else normalized
+}
+
+/**
+ * Several upload addresses, in the order they should be tried.
+ *
+ * A phone changes networks: the LAN address works at home, the Tailscale one
+ * away from it, and a second dev machine may be running elsewhere. The field
+ * takes any mix of commas, spaces and newlines; unusable lines are dropped
+ * rather than failing the whole field, because a half-typed line while someone
+ * edits should not silently disable the working ones.
+ */
+fun normalizeUploadServerUrls(raw: String): List<String> =
+	raw.split(',', ';', ' ', '\n', '\r', '\t')
+		.mapNotNull { normalizeUploadServerUrl(it) }
+		.distinct()
+
+/** What is stored: one address per line, so a reloaded field reads as a list. */
+fun joinUploadServerUrls(urls: List<String>): String = urls.joinToString("\n")
 fun updateManifestUrl(base: String): String = "$base/update.json"
 
 /**
@@ -83,6 +118,8 @@ val BUILT_IN_UPDATE_URLS: List<String> = listOf(
 data class ServerEndpoints(
 	val updateBaseUrl: String?,
 	val uploadBaseUrl: String?,
+	/** Every configured upload address, in the order the user wrote them. */
+	val uploadBaseUrls: List<String> = listOfNotNull(uploadBaseUrl),
 )
 
 /**
@@ -101,15 +138,18 @@ fun resolveServerEndpoints(
 	legacyRaw: String?,
 ): ServerEndpoints {
 	val update = normalizeServerUrl(updateRaw.orEmpty())
-	val upload = normalizeServerUrl(uploadRaw.orEmpty())
+	val uploads = normalizeUploadServerUrls(uploadRaw.orEmpty())
+	val upload = uploads.firstOrNull()
 	// Any stored new key means the split has happened. Falling back to the
 	// legacy value here would resurrect an address the user cleared.
-	if (update != null || upload != null) return ServerEndpoints(update, upload)
+	if (update != null || upload != null) return ServerEndpoints(update, upload, uploads)
 	val legacy = normalizeServerUrl(legacyRaw.orEmpty())
 		?: return ServerEndpoints(null, null)
+	val legacyUpload = legacy.takeUnless { isReleaseFeedUrl(it) }
 	return ServerEndpoints(
 		updateBaseUrl = legacy,
-		uploadBaseUrl = legacy.takeUnless { isReleaseFeedUrl(it) },
+		uploadBaseUrl = legacyUpload,
+		uploadBaseUrls = listOfNotNull(legacyUpload),
 	)
 }
 

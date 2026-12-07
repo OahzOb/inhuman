@@ -39,14 +39,28 @@ owns, which survives the process and a crash.
   `tools/dev-server.py` saves it under `logs/`. The address is set in
   **Settings → Updates and uploads** and is **separate from the update server**:
   the useful setup checks updates against the GitHub Releases feed and uploads
-  logs/conversations to a LAN or Tailscale server. It is a user action, not
+  logs/conversations to a LAN or Tailscale server. **The field takes several
+  addresses, one per line** (commas and spaces work too): uploads try them in
+  order and stop at the first that answers, so the LAN address working at home
+  and the Tailscale one working away from it does not mean editing the setting
+  when the phone changes networks. A line may be a bare address --
+  `192.168.1.20` means `http://192.168.1.20:8787` -- because the dev server
+  listens on 8787 and typing the scheme and port every time was friction that
+  prevented nothing. A bare *hostname* is still refused: cleartext is allowed
+  only for a local address, and a name could resolve anywhere. The **update**
+  address never gets the default port: a public release feed has none, and
+  appending one would break the address that has to resolve from anywhere.
+  It is a user action, not
   polling: nothing is uploaded until the button is pressed. The body is that
   text **plus one trailing line describing it** — build, zone, line count, and
   the first and last timestamps it covers — because a saved file that does not
   say which span it is makes the reader ask, and the answer is not in the file
   once it has been renamed by the server.
 - **Upload conversation** is a different action and a different endpoint:
-  `<upload server>/conversation`, saved under `logs/conversations/`. It posts
+  `<upload server>/conversation`, saved under `logs/conversations/`. It is
+  reachable from the chat menu **and from the export/share dialog**, because
+  "include tool results or not" is the same choice in both places and the
+  preview/consent that follows is unchanged. It posts
   the conversation's Markdown, so unlike this recorder it contains message text,
   reasoning, attachment paths, and — when the tool-result checkbox is on; it is
   off by default — tool calls and results, which can contain file or document

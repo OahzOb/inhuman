@@ -40,6 +40,22 @@ fun storeServerUrl(secure: SecureStore, key: String, raw: String) {
 	storeEndpoint(secure, key, normalizeServerUrl(raw))
 }
 
+/**
+ * Persist the upload addresses as one newline-separated value.
+ *
+ * One key, not a schema: the field is a list the user edits by hand, and a
+ * list of addresses is still one setting. An empty or unusable field removes
+ * the key, so a cleared field cannot leave a hidden target behind it.
+ */
+fun storeUploadServerUrl(secure: SecureStore, raw: String) {
+	val urls = normalizeUploadServerUrls(raw)
+	storeEndpoint(
+		secure,
+		SecureStore.KEY_UPLOAD_SERVER_URL,
+		if (urls.isEmpty()) null else joinUploadServerUrls(urls),
+	)
+}
+
 private fun storeEndpoint(secure: SecureStore, key: String, value: String?) {
 	if (value != null) secure.put(key, value) else secure.remove(key)
 }

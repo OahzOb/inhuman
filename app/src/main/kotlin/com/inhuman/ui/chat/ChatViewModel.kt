@@ -2752,7 +2752,7 @@ class ChatViewModel(
 	 * server on the LAN/Tailscale, and the feeds have no `/conversation`
 	 * endpoint.
 	 */
-	fun conversationUploadTarget(): String? = loadServerEndpoints(secure).uploadBaseUrl
+	fun conversationUploadTarget(): String? = loadServerEndpoints(secure).uploadBaseUrls.firstOrNull()
 
 	/**
 	 * Upload one transcript to `POST /conversation`.
@@ -2772,8 +2772,8 @@ class ChatViewModel(
 			)
 			return
 		}
-		val base = conversationUploadTarget()
-		if (base == null) {
+		val bases = loadServerEndpoints(secure).uploadBaseUrls
+		if (bases.isEmpty()) {
 			onResult(
 				Result.failure(
 					IllegalStateException(context.getString(R.string.chat_upload_no_server)),
@@ -2790,7 +2790,15 @@ class ChatViewModel(
 						"conversation chars=${markdown.length} tools=$includeToolResults " +
 							"conv=${Diag.shortId(conversationId)}",
 					)
-					ConversationUploader.upload(base, markdown, appVersionLabel())
+					var last: Throwable? = null
+					for (base in bases) {
+						try {
+							return@runCatching ConversationUploader.upload(base, markdown, appVersionLabel())
+						} catch (failure: Throwable) {
+							last = failure
+						}
+					}
+					throw last ?: IllegalStateException("no upload server")
 				}
 			}
 			result.onFailure { Diag.w("upload", "conversation upload failed", it) }

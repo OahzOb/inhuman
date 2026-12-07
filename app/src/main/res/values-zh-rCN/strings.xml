@@ -2133,4 +2133,6 @@
 	<string name="settings_comfy_edit_body">整份配方的 JSON：workflow 是 ComfyUI 的 API 格式图，bindings 说明提示词、宽高、种子写进哪个节点的哪个输入。改 name 会重命名（旧名字的文件会被删掉）。保存时按导入的规则校验。</string>
 	<string name="settings_comfy_edit_json">配方 JSON</string>
 	<string name="settings_comfy_recipe_saved">配方「%1$s」已保存。</string>
+	<string name="settings_upload_server_multi">每行一个地址；端口可以省略（默认 8787）。上传时按顺序尝试。</string>
+	<string name="export_upload_action">上传</string>
 </resources>
