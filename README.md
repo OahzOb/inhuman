@@ -601,6 +601,11 @@ open; closing the window or Ctrl+C stops the server. It prints the LAN and
 Tailscale URLs. To start it at logon, put a shortcut to it in
 `shell:startup`.
 
+On Windows the logon task `inhuman dev-server` starts the server hidden via
+`tools/dev-server-autostart.vbs` (`schtasks /Create /SC ONLOGON`). It deliberately
+runs `python.exe`, not `pythonw.exe`: the inbound firewall rule that lets the
+tablet through is bound to `python.exe`.
+
 `release-apk.ps1` builds `:app:assembleRelease`, verifies the APK with
 `apksigner`, copies it to `dist/`, and writes `dist/update.json` with the
 version, relative APK URL and SHA-256. `dev-server.py` serves that directory,
