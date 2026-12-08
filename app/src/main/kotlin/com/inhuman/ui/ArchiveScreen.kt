@@ -1,5 +1,7 @@
 package com.inhuman.ui
 
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,7 +135,7 @@ internal fun ArchivedConversationsDialog(
 					) {
 						IconButton(onClick = onDismiss) {
 							Icon(
-								imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+								imageVector = benchIcon(WorkbenchIcon.Back, Icons.AutoMirrored.Filled.ArrowBack),
 								contentDescription = stringResource(R.string.common_back),
 							)
 						}
@@ -187,7 +189,7 @@ internal fun ArchivedConversationsDialog(
 							},
 							leadingIcon = {
 								Icon(
-									imageVector = Icons.Outlined.Search,
+									imageVector = benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 									contentDescription = null,
 									modifier = Modifier.size(18.dp),
 								)
@@ -305,7 +307,7 @@ private fun ArchivedConversationRow(
 				if (conversation.isRoleplayScene()) {
 					Spacer(Modifier.width(8.dp))
 					Icon(
-						imageVector = Icons.Outlined.AutoStories,
+						imageVector = benchIcon(WorkbenchIcon.Book, Icons.Outlined.AutoStories),
 						contentDescription = stringResource(R.string.home_scene_badge),
 						tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
 						modifier = Modifier.size(13.dp),
@@ -335,7 +337,7 @@ private fun ArchivedConversationRow(
 		Box {
 			IconButton(onClick = { menu = true }) {
 				Icon(
-					imageVector = Icons.Filled.MoreVert,
+					imageVector = benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert),
 					contentDescription = stringResource(R.string.home_conversation_actions),
 					tint = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.size(18.dp),
@@ -344,7 +346,7 @@ private fun ArchivedConversationRow(
 			DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
 				DropdownMenuItem(
 					text = { Text(stringResource(R.string.home_restore)) },
-					leadingIcon = { Icon(Icons.Outlined.Unarchive, contentDescription = null) },
+					leadingIcon = { Icon(benchIcon(WorkbenchIcon.Archive, Icons.Outlined.Unarchive), contentDescription = null) },
 					onClick = {
 						menu = false
 						onRestore()
@@ -354,7 +356,7 @@ private fun ArchivedConversationRow(
 					text = { Text(stringResource(R.string.common_delete)) },
 					leadingIcon = {
 						Icon(
-							imageVector = Icons.Outlined.Delete,
+							imageVector = benchIcon(WorkbenchIcon.Delete, Icons.Outlined.Delete),
 							contentDescription = null,
 							tint = MaterialTheme.colorScheme.error,
 						)

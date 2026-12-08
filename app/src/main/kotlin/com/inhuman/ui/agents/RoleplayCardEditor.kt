@@ -1,5 +1,7 @@
 package com.inhuman.ui.agents
 
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -695,7 +697,7 @@ private fun GalleryThumbnail(
 			contentAlignment = Alignment.Center,
 		) {
 			Icon(
-				imageVector = Icons.Filled.Close,
+				imageVector = benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 				contentDescription = stringResource(R.string.roleplay_card_remove_image),
 				tint = MaterialTheme.colorScheme.onSurface,
 				modifier = Modifier.size(12.dp),
@@ -716,7 +718,7 @@ private fun AddGalleryCell(enabled: Boolean, onClick: () -> Unit) {
 		contentAlignment = Alignment.Center,
 	) {
 		Icon(
-			imageVector = Icons.Filled.Add,
+			imageVector = benchIcon(WorkbenchIcon.Add, Icons.Filled.Add),
 			contentDescription = stringResource(R.string.roleplay_card_add_gallery),
 			tint = MaterialTheme.colorScheme.onSurfaceVariant,
 		)

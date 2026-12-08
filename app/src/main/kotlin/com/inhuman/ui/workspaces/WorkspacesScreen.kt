@@ -58,6 +58,8 @@ import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.prefersFabForPrimaryAction
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.WorkbenchBackButton
 import com.inhuman.ui.page.BenchScreenHeader
 import java.text.DateFormat
@@ -150,7 +152,7 @@ fun WorkspacesScreen(
 				navigationIcon = {
 					if (state.selecting) {
 						IconButton(onClick = viewModel::cancelSelection) {
-							Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.workspaces_cancel_selection))
+							Icon(benchIcon(WorkbenchIcon.Close, Icons.Filled.Close), contentDescription = stringResource(R.string.workspaces_cancel_selection))
 						}
 					} else {
 						WorkbenchBackButton(onClick = onBack)
@@ -162,7 +164,7 @@ fun WorkspacesScreen(
 							onClick = { showBulkDelete = true },
 							enabled = state.selectedIds.isNotEmpty() && !state.deletingSelection,
 						) {
-							Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.workspaces_delete_selected))
+							Icon(benchIcon(WorkbenchIcon.Delete, Icons.Outlined.Delete), contentDescription = stringResource(R.string.workspaces_delete_selected))
 						}
 					} else {
 						// Same rule as the home list and the assistants screen: a FAB
@@ -193,7 +195,7 @@ fun WorkspacesScreen(
 					contentColor = MaterialTheme.colorScheme.onPrimary,
 					shape = MaterialTheme.shapes.medium,
 				) {
-					Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.workspaces_new))
+					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.workspaces_new))
 				}
 			}
 		},

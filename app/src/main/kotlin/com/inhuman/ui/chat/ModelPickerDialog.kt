@@ -1,5 +1,7 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -550,7 +552,7 @@ private fun ModelOption(
 		onEditTags?.let { onEdit ->
 			IconButton(onClick = onEdit) {
 				Icon(
-					imageVector = Icons.AutoMirrored.Outlined.Label,
+					imageVector = benchIcon(WorkbenchIcon.Label, Icons.AutoMirrored.Outlined.Label),
 					contentDescription = stringResource(R.string.model_picker_edit_tags),
 					tint = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.size(18.dp),

@@ -94,6 +94,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.FlowRowCompat
 import com.inhuman.ui.common.formatBytes
 import com.inhuman.R
@@ -345,14 +347,14 @@ fun FilesScreen(
 							},
 						) {
 							Icon(
-								if (searchOpen) Icons.Filled.Close else Icons.Outlined.Search,
+								if (searchOpen) benchIcon(WorkbenchIcon.Close, Icons.Filled.Close) else benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 								contentDescription = stringResource(
 									if (searchOpen) R.string.files_search_close else R.string.files_search,
 								),
 							)
 						}
 						IconButton(onClick = { importer.launch(arrayOf("*/*")) }) {
-							Icon(Icons.Filled.Upload, contentDescription = stringResource(R.string.files_import))
+							Icon(benchIcon(WorkbenchIcon.Upload, Icons.Filled.Upload), contentDescription = stringResource(R.string.files_import))
 						}
 						// The other three actions and the sort order live here.
 						// Four separate icons on a phone left the quota line
@@ -361,7 +363,7 @@ fun FilesScreen(
 						Box {
 							IconButton(onClick = { actionsMenu = true }) {
 								Icon(
-									Icons.Filled.MoreVert,
+									benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert),
 									contentDescription = stringResource(R.string.files_more_actions),
 								)
 							}
@@ -384,7 +386,7 @@ fun FilesScreen(
 										},
 										trailingIcon = {
 											if (sort == option) {
-												Icon(Icons.Filled.Check, contentDescription = null)
+												Icon(benchIcon(WorkbenchIcon.Check, Icons.Filled.Check), contentDescription = null)
 											}
 										},
 									)
@@ -393,7 +395,7 @@ fun FilesScreen(
 								DropdownMenuItem(
 									text = { Text(stringResource(R.string.files_workspace_location)) },
 									leadingIcon = {
-										Icon(Icons.Outlined.Folder, contentDescription = null)
+										Icon(benchIcon(WorkbenchIcon.Folder, Icons.Outlined.Folder), contentDescription = null)
 									},
 									onClick = {
 										actionsMenu = false
@@ -403,7 +405,7 @@ fun FilesScreen(
 								DropdownMenuItem(
 									text = { Text(stringResource(R.string.download_title)) },
 									leadingIcon = {
-										Icon(Icons.Filled.Download, contentDescription = null)
+										Icon(benchIcon(WorkbenchIcon.Download, Icons.Filled.Download), contentDescription = null)
 									},
 									onClick = {
 										actionsMenu = false
@@ -413,7 +415,7 @@ fun FilesScreen(
 								DropdownMenuItem(
 									text = { Text(stringResource(R.string.files_import_workspace)) },
 									leadingIcon = {
-										Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+										Icon(benchIcon(WorkbenchIcon.Copy, Icons.Outlined.ContentCopy), contentDescription = null)
 									},
 									onClick = {
 										actionsMenu = false
@@ -1597,7 +1599,7 @@ private fun FileRow(
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		Icon(
-			imageVector = if (entry.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
+			imageVector = if (entry.isDirectory) benchIcon(WorkbenchIcon.Folder, Icons.Outlined.Folder) else benchIcon(WorkbenchIcon.Description, Icons.Outlined.Description),
 			contentDescription = null,
 			tint = if (entry.isDirectory) {
 				MaterialTheme.colorScheme.primary
@@ -1646,8 +1648,8 @@ private fun FileRow(
 			Box {
 				IconButton(onClick = { ruleMenuOpen = true }) {
 					Icon(
-						if (entry.rule == ToolPolicy.Free) Icons.Outlined.LockOpen
-						else Icons.Filled.Lock,
+						if (entry.rule == ToolPolicy.Free) benchIcon(WorkbenchIcon.Unlock, Icons.Outlined.LockOpen)
+						else benchIcon(WorkbenchIcon.Lock, Icons.Filled.Lock),
 						contentDescription = stringResource(R.string.files_rule_button),
 						tint = if (entry.rule == ToolPolicy.Free) {
 							MaterialTheme.colorScheme.onSurfaceVariant
@@ -1678,7 +1680,7 @@ private fun FileRow(
 		Box {
 			IconButton(onClick = { actionsMenuOpen = true }) {
 				Icon(
-					Icons.Filled.MoreVert,
+					benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert),
 					contentDescription = stringResource(R.string.files_more_actions),
 					tint = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.size(18.dp),
@@ -1692,7 +1694,7 @@ private fun FileRow(
 					DropdownMenuItem(
 						text = { Text(stringResource(R.string.files_save_copy)) },
 						leadingIcon = {
-							Icon(Icons.Outlined.SaveAlt, contentDescription = null)
+							Icon(benchIcon(WorkbenchIcon.Download, Icons.Outlined.SaveAlt), contentDescription = null)
 						},
 						onClick = {
 							actionsMenuOpen = false
@@ -1704,7 +1706,7 @@ private fun FileRow(
 					text = { Text(stringResource(R.string.common_delete)) },
 					leadingIcon = {
 						Icon(
-							Icons.Outlined.Delete,
+							benchIcon(WorkbenchIcon.Delete, Icons.Outlined.Delete),
 							contentDescription = null,
 							tint = MaterialTheme.colorScheme.error,
 						)
@@ -1781,7 +1783,7 @@ private fun FilesSearchBar(query: String, onQueryChange: (String) -> Unit) {
 				placeholder = { Text(stringResource(R.string.files_search_placeholder)) },
 				leadingIcon = {
 					Icon(
-						Icons.Outlined.Search,
+						benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 						contentDescription = null,
 						modifier = Modifier.size(18.dp),
 					)
@@ -1790,7 +1792,7 @@ private fun FilesSearchBar(query: String, onQueryChange: (String) -> Unit) {
 					{
 						IconButton(onClick = { onQueryChange("") }) {
 							Icon(
-								Icons.Filled.Close,
+								benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 								contentDescription = stringResource(R.string.files_search_clear),
 								modifier = Modifier.size(18.dp),
 							)

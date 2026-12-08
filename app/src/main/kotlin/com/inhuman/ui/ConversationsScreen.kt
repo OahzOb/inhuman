@@ -121,6 +121,7 @@ import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.ui.backup.BackupReminderUi
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.LocalWorkbenchIcons
 import com.inhuman.ui.common.WorkbenchIcon
 import com.inhuman.ui.common.highlightSnippet
@@ -334,7 +335,7 @@ fun ConversationsScreen(
 					contentColor = MaterialTheme.colorScheme.onPrimary,
 					shape = MaterialTheme.shapes.medium,
 				) {
-					Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.common_create))
+					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.common_create))
 				}
 			}
 		},
@@ -921,7 +922,7 @@ private fun CreateSheet(
 						onClick = { choosingWorkspace = false },
 					) {
 						Icon(
-							Icons.AutoMirrored.Filled.ArrowBack,
+							benchIcon(WorkbenchIcon.Back, Icons.AutoMirrored.Filled.ArrowBack),
 							contentDescription = stringResource(R.string.home_create_back),
 							modifier = Modifier.size(18.dp),
 						)
@@ -973,7 +974,7 @@ private fun CreateSheet(
 					title = stringResource(R.string.home_create_new_conversation),
 					detail = stringResource(R.string.home_create_new_conversation_detail),
 					onClick = onConversation,
-					leadingIcon = Icons.Filled.Add,
+					leadingIcon = benchIcon(WorkbenchIcon.Add, Icons.Filled.Add),
 				)
 				// "New conversation" uses the default assistant. This row is the
 				// deliberate exception, and the only way to start with another
@@ -982,7 +983,7 @@ private fun CreateSheet(
 					title = stringResource(R.string.home_create_choose_assistant),
 					detail = stringResource(R.string.home_create_choose_assistant_detail),
 					onClick = onChooseAssistant,
-					leadingIcon = Icons.Outlined.Person,
+					leadingIcon = benchIcon(WorkbenchIcon.Person, Icons.Outlined.Person),
 				)
 				// Beside "New conversation" rather than under a second heading:
 				// both start an empty temporary workspace, and the only
@@ -991,7 +992,7 @@ private fun CreateSheet(
 					title = stringResource(R.string.scene_new),
 					detail = stringResource(R.string.scene_new_detail),
 					onClick = onNewScene,
-					leadingIcon = Icons.Outlined.TheaterComedy,
+					leadingIcon = benchIcon(WorkbenchIcon.Workshop, Icons.Outlined.TheaterComedy),
 				)
 				// The same entry as the persistent row above the list: the
 				// Create sheet is where a user who is already creating goes,
@@ -1001,7 +1002,7 @@ private fun CreateSheet(
 					title = workshopName ?: stringResource(R.string.workshop_name),
 					detail = stringResource(R.string.home_create_workshop_detail),
 					onClick = onOpenWorkshop,
-					leadingIcon = Icons.Outlined.TheaterComedy,
+					leadingIcon = benchIcon(WorkbenchIcon.Workshop, Icons.Outlined.TheaterComedy),
 				)
 				CreateChoice(
 					title = stringResource(R.string.home_import_bundle),
@@ -1012,13 +1013,13 @@ private fun CreateSheet(
 					title = stringResource(R.string.workspaces_new),
 					detail = stringResource(R.string.home_create_new_workspace_detail),
 					onClick = onNewWorkspace,
-					leadingIcon = Icons.Outlined.CreateNewFolder,
+					leadingIcon = benchIcon(WorkbenchIcon.Folder, Icons.Outlined.CreateNewFolder),
 				)
 				CreateChoice(
 					title = stringResource(R.string.home_create_choose_workspace),
 					detail = stringResource(R.string.home_create_choose_workspace_detail),
 					onClick = { choosingWorkspace = true },
-					leadingIcon = Icons.Outlined.FolderOpen,
+					leadingIcon = benchIcon(WorkbenchIcon.FolderOpen, Icons.Outlined.FolderOpen),
 				)
 				Hairline()
 				ContinuousSessionChoice(
@@ -1074,7 +1075,7 @@ private fun CreateChoice(
 			)
 		}
 		Icon(
-			Icons.AutoMirrored.Filled.KeyboardArrowRight,
+			benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight),
 			contentDescription = null,
 			tint = MaterialTheme.colorScheme.onSurfaceVariant,
 			modifier = Modifier.size(18.dp),
@@ -1171,16 +1172,16 @@ private fun HomeHeader(
 				)
 			}
 			if (wide) {
-				HeaderTextAction(stringResource(R.string.workspaces_title), Icons.Outlined.FolderOpen, onOpenWorkspaces)
-				HeaderTextAction(stringResource(R.string.common_assistants), Icons.Outlined.Person, onOpenAgents)
-				HeaderTextAction(stringResource(R.string.common_settings), Icons.Outlined.Settings, onOpenSettings)
+				HeaderTextAction(stringResource(R.string.workspaces_title), benchIcon(WorkbenchIcon.FolderOpen, Icons.Outlined.FolderOpen), onOpenWorkspaces)
+				HeaderTextAction(stringResource(R.string.common_assistants), benchIcon(WorkbenchIcon.Person, Icons.Outlined.Person), onOpenAgents)
+				HeaderTextAction(stringResource(R.string.common_settings), benchIcon(WorkbenchIcon.Settings, Icons.Outlined.Settings), onOpenSettings)
 				Button(
 					onClick = onCreate,
 					shape = MaterialTheme.shapes.small,
 					contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
 				) {
 					Icon(
-						Icons.Filled.Add,
+						benchIcon(WorkbenchIcon.Add, Icons.Filled.Add),
 						contentDescription = null,
 						modifier = Modifier.size(16.dp),
 					)
@@ -1195,7 +1196,7 @@ private fun HomeHeader(
 				Box {
 					var menu by remember { mutableStateOf(false) }
 					IconButton(onClick = { menu = true }) {
-						Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.home_more_destinations))
+						Icon(benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert), contentDescription = stringResource(R.string.home_more_destinations))
 					}
 					DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
 						// Create lives here when the header collapsed: at large
@@ -1207,7 +1208,7 @@ private fun HomeHeader(
 							DropdownMenuItem(
 								text = { Text(stringResource(R.string.common_create)) },
 								leadingIcon = {
-									Icon(Icons.Filled.Add, contentDescription = null)
+									Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = null)
 								},
 								onClick = {
 									menu = false
@@ -1217,7 +1218,7 @@ private fun HomeHeader(
 						}
 						DropdownMenuItem(
 							text = { Text(stringResource(R.string.workspaces_title)) },
-							leadingIcon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
+							leadingIcon = { Icon(benchIcon(WorkbenchIcon.FolderOpen, Icons.Outlined.FolderOpen), contentDescription = null) },
 							onClick = {
 								menu = false
 								onOpenWorkspaces()
@@ -1225,7 +1226,7 @@ private fun HomeHeader(
 						)
 						DropdownMenuItem(
 							text = { Text(stringResource(R.string.common_assistants)) },
-							leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
+							leadingIcon = { Icon(benchIcon(WorkbenchIcon.Person, Icons.Outlined.Person), contentDescription = null) },
 							onClick = {
 								menu = false
 								onOpenAgents()
@@ -1233,7 +1234,7 @@ private fun HomeHeader(
 						)
 						DropdownMenuItem(
 							text = { Text(stringResource(R.string.common_settings)) },
-							leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+							leadingIcon = { Icon(benchIcon(WorkbenchIcon.Settings, Icons.Outlined.Settings), contentDescription = null) },
 							onClick = {
 								menu = false
 								onOpenSettings()
@@ -1246,13 +1247,13 @@ private fun HomeHeader(
 				// On a phone the icons fit on the bar, and hiding them only made
 				// the app feel smaller.
 				IconButton(onClick = onOpenWorkspaces) {
-					Icon(Icons.Outlined.FolderOpen, contentDescription = stringResource(R.string.workspaces_title))
+					Icon(benchIcon(WorkbenchIcon.FolderOpen, Icons.Outlined.FolderOpen), contentDescription = stringResource(R.string.workspaces_title))
 				}
 				IconButton(onClick = onOpenAgents) {
-					Icon(Icons.Outlined.Person, contentDescription = stringResource(R.string.common_assistants))
+					Icon(benchIcon(WorkbenchIcon.Person, Icons.Outlined.Person), contentDescription = stringResource(R.string.common_assistants))
 				}
 				IconButton(onClick = onOpenSettings) {
-					Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.common_settings))
+					Icon(benchIcon(WorkbenchIcon.Settings, Icons.Outlined.Settings), contentDescription = stringResource(R.string.common_settings))
 				}
 				if (showCreate) {
 					Button(
@@ -1261,7 +1262,7 @@ private fun HomeHeader(
 						contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
 					) {
 						Icon(
-							Icons.Filled.Add,
+							benchIcon(WorkbenchIcon.Add, Icons.Filled.Add),
 							contentDescription = null,
 							modifier = Modifier.size(16.dp),
 						)
@@ -1683,7 +1684,7 @@ private fun ConversationPanel(
 						},
 						leadingIcon = {
 							Icon(
-								Icons.Outlined.Search,
+								benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 								contentDescription = null,
 								modifier = Modifier.size(18.dp),
 							)
@@ -1692,7 +1693,7 @@ private fun ConversationPanel(
 							{
 								IconButton(onClick = onClearSearch) {
 									Icon(
-										Icons.Filled.Close,
+										benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 										contentDescription = stringResource(R.string.home_search_clear),
 										modifier = Modifier.size(18.dp),
 									)
@@ -1812,7 +1813,7 @@ private fun ArchivedEntryRow(count: Int, onClick: () -> Unit) {
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 		Icon(
-			imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+			imageVector = benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight),
 			contentDescription = null,
 			modifier = Modifier.size(18.dp),
 			tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1977,7 +1978,7 @@ private fun WorkshopEntryRow(
 		}
 		Spacer(Modifier.width(8.dp))
 		Icon(
-			Icons.AutoMirrored.Filled.KeyboardArrowRight,
+			benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight),
 			contentDescription = null,
 			modifier = Modifier.size(18.dp),
 			tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2384,7 +2385,7 @@ private fun ConversationRow(
 				if (hasSpeech) {
 					Spacer(Modifier.width(8.dp))
 					Icon(
-						imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
+						imageVector = benchIcon(WorkbenchIcon.Volume, Icons.AutoMirrored.Outlined.VolumeUp),
 						contentDescription = stringResource(R.string.home_speech_ready),
 						tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
 						modifier = Modifier.size(13.dp),
@@ -2393,7 +2394,7 @@ private fun ConversationRow(
 				if (conversation.pinned) {
 					Spacer(Modifier.width(8.dp))
 					Icon(
-						imageVector = Icons.Outlined.PushPin,
+						imageVector = benchIcon(WorkbenchIcon.Pin, Icons.Outlined.PushPin),
 						contentDescription = null,
 						tint = MaterialTheme.colorScheme.primary,
 						modifier = Modifier.size(13.dp),
@@ -2464,7 +2465,7 @@ private fun ConversationRow(
 								),
 							)
 						},
-						leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+						leadingIcon = { Icon(benchIcon(WorkbenchIcon.Pin, Icons.Outlined.PushPin), contentDescription = null) },
 						onClick = {
 							menu = false
 							onTogglePin()
@@ -2473,7 +2474,7 @@ private fun ConversationRow(
 					DropdownMenuItem(
 						text = { Text(stringResource(R.string.home_archive)) },
 						leadingIcon = {
-							Icon(Icons.Outlined.Archive, contentDescription = null)
+							Icon(benchIcon(WorkbenchIcon.Archive, Icons.Outlined.Archive), contentDescription = null)
 						},
 						onClick = {
 							menu = false
@@ -2482,7 +2483,7 @@ private fun ConversationRow(
 					)
 					DropdownMenuItem(
 						text = { Text(stringResource(R.string.chat_rename)) },
-						leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+						leadingIcon = { Icon(benchIcon(WorkbenchIcon.Edit, Icons.Outlined.Edit), contentDescription = null) },
 						onClick = {
 							menu = false
 							onRename()
@@ -2492,7 +2493,7 @@ private fun ConversationRow(
 						text = { Text(stringResource(R.string.common_delete)) },
 						leadingIcon = {
 							Icon(
-								Icons.Outlined.Delete,
+								benchIcon(WorkbenchIcon.Delete, Icons.Outlined.Delete),
 								contentDescription = null,
 								tint = MaterialTheme.colorScheme.error,
 							)
@@ -2543,7 +2544,7 @@ private fun ConversationSignalGlyph(signal: ConversationSignal) {
 			)
 
 			ConversationSignal.Kind.FAILED -> Icon(
-				imageVector = Icons.Outlined.ErrorOutline,
+				imageVector = benchIcon(WorkbenchIcon.Warning, Icons.Outlined.ErrorOutline),
 				contentDescription = null,
 				tint = MaterialTheme.colorScheme.error,
 				modifier = Modifier.size(14.dp),
@@ -2643,7 +2644,7 @@ private fun EmptyState(
 				shape = MaterialTheme.shapes.small,
 				contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
 			) {
-				Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+				Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = null, modifier = Modifier.size(16.dp))
 				Spacer(Modifier.width(7.dp))
 				Text(stringResource(R.string.scene_new), style = MaterialTheme.typography.labelLarge)
 			}
@@ -2671,7 +2672,7 @@ private fun EmptyState(
 					shape = MaterialTheme.shapes.small,
 					contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
 				) {
-					Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = null, modifier = Modifier.size(16.dp))
 					Spacer(Modifier.width(7.dp))
 					Text(stringResource(R.string.common_create), style = MaterialTheme.typography.labelLarge)
 				}
@@ -2696,7 +2697,7 @@ private fun EmptyState(
 				shape = MaterialTheme.shapes.small,
 				contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
 			) {
-				Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+				Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = null, modifier = Modifier.size(16.dp))
 				Spacer(Modifier.width(7.dp))
 				Text(stringResource(R.string.common_create), style = MaterialTheme.typography.labelLarge)
 			}

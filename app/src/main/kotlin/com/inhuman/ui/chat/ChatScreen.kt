@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.ui.focus.focusRequester
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -105,7 +106,6 @@ import androidx.compose.material3.DropdownMenuItem
 import com.inhuman.ui.page.BenchFilterChip as FilterChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -138,7 +138,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -146,8 +145,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -214,6 +213,7 @@ import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.WorkbenchGrid
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.dialogBodyMaxHeight
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.LocalWorkbenchIcons
 import com.inhuman.ui.common.WorkbenchIcon
 import com.inhuman.ui.common.formatBytes
@@ -1582,7 +1582,7 @@ fun ChatScreen(
 								)
 								Spacer(Modifier.width(4.dp))
 								Icon(
-									Icons.Filled.KeyboardArrowDown,
+									benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown),
 									contentDescription = null,
 									tint = MaterialTheme.colorScheme.onSurfaceVariant,
 									modifier = Modifier.size(16.dp),
@@ -1614,7 +1614,7 @@ fun ChatScreen(
 					navigationIcon = {
 						IconButton(onClick = onBack) {
 							Icon(
-								Icons.AutoMirrored.Filled.ArrowBack,
+								benchIcon(WorkbenchIcon.Back, Icons.AutoMirrored.Filled.ArrowBack),
 								contentDescription = stringResource(R.string.common_back),
 								modifier = Modifier.size(20.dp),
 							)
@@ -1629,7 +1629,7 @@ fun ChatScreen(
 								},
 							) {
 								Icon(
-									Icons.Outlined.Search,
+									benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 									contentDescription = stringResource(
 										if (searchOpen) R.string.chat_search_close else R.string.chat_search,
 									),
@@ -1639,7 +1639,7 @@ fun ChatScreen(
 						}
 						IconButton(onClick = onOpenFiles) {
 							Icon(
-								Icons.Outlined.FolderOpen,
+								benchIcon(WorkbenchIcon.FolderOpen, Icons.Outlined.FolderOpen),
 								contentDescription = stringResource(R.string.files_title),
 								modifier = Modifier.size(20.dp),
 							)
@@ -1658,7 +1658,7 @@ fun ChatScreen(
 								enabled = !creatingConversation,
 							) {
 								Icon(
-									Icons.Outlined.Add,
+									benchIcon(WorkbenchIcon.Add, Icons.Outlined.Add),
 									contentDescription = stringResource(R.string.chat_new_conversation),
 									modifier = Modifier.size(20.dp),
 								)
@@ -1666,7 +1666,7 @@ fun ChatScreen(
 						}
 						IconButton(onClick = { showChatMenu = true }) {
 							Icon(
-								imageVector = Icons.Filled.MoreVert,
+								imageVector = benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert),
 								contentDescription = stringResource(R.string.chat_more),
 								modifier = Modifier.size(20.dp),
 							)
@@ -1980,7 +1980,7 @@ fun ChatScreen(
 								},
 								leadingIcon = {
 									Icon(
-										Icons.AutoMirrored.Outlined.List,
+										benchIcon(WorkbenchIcon.List, Icons.AutoMirrored.Outlined.List),
 										contentDescription = null,
 										modifier = Modifier.size(16.dp),
 									)
@@ -2402,7 +2402,7 @@ fun ChatScreen(
 							modifier = Modifier.size(36.dp),
 						) {
 							Icon(
-								Icons.AutoMirrored.Filled.ArrowBack,
+								benchIcon(WorkbenchIcon.Back, Icons.AutoMirrored.Filled.ArrowBack),
 								contentDescription = stringResource(R.string.common_back),
 								modifier = Modifier.size(18.dp),
 							)
@@ -2412,7 +2412,7 @@ fun ChatScreen(
 							modifier = Modifier.size(36.dp),
 						) {
 							Icon(
-								Icons.Filled.MoreVert,
+								benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert),
 								contentDescription = stringResource(R.string.chat_more),
 								modifier = Modifier.size(18.dp),
 							)
@@ -2455,7 +2455,7 @@ fun ChatScreen(
 							.padding(end = comfortableGutter(), bottom = 12.dp),
 					) {
 						Icon(
-							imageVector = Icons.Filled.KeyboardArrowDown,
+							imageVector = benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown),
 							contentDescription = stringResource(R.string.chat_jump_latest),
 						)
 					}
@@ -4086,7 +4086,7 @@ private fun ChatSearchDialog(
 						placeholder = { Text(stringResource(R.string.chat_search_placeholder)) },
 						leadingIcon = {
 							Icon(
-								Icons.Outlined.Search,
+								benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 								contentDescription = null,
 								modifier = Modifier.size(18.dp),
 							)
@@ -4095,7 +4095,7 @@ private fun ChatSearchDialog(
 							if (query.isNotEmpty()) {
 								IconButton(onClick = { onQueryChange("") }) {
 									Icon(
-										Icons.Filled.Close,
+										benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 										contentDescription = stringResource(R.string.chat_search_clear),
 										modifier = Modifier.size(18.dp),
 									)
@@ -4429,7 +4429,7 @@ private fun WorkspaceCapabilityBanner(onShowDetails: () -> Unit) {
 			horizontalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
 		) {
 			Icon(
-				Icons.Filled.Warning,
+				benchIcon(WorkbenchIcon.Warning, Icons.Filled.Warning),
 				contentDescription = null,
 				tint = MaterialTheme.colorScheme.onErrorContainer,
 				modifier = Modifier.size(20.dp),
@@ -5232,7 +5232,7 @@ private fun ChatWorkbenchDialog(
 						shape = MaterialTheme.shapes.small,
 					) {
 						Icon(
-							Icons.Outlined.Search,
+							benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 							contentDescription = null,
 							modifier = Modifier.size(16.dp),
 						)
@@ -5245,7 +5245,7 @@ private fun ChatWorkbenchDialog(
 						shape = MaterialTheme.shapes.small,
 					) {
 						Icon(
-							Icons.Outlined.Add,
+							benchIcon(WorkbenchIcon.Add, Icons.Outlined.Add),
 							contentDescription = null,
 							modifier = Modifier.size(16.dp),
 						)
@@ -5496,12 +5496,12 @@ private fun ChatWorkbenchDialog(
 				)
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_approval_history),
-					leadingIcon = Icons.Outlined.History,
+					leadingIcon = benchIcon(WorkbenchIcon.History, Icons.Outlined.History),
 					onClick = onOpenApprovalHistory,
 				)
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_provider_keys),
-					leadingIcon = Icons.Outlined.Key,
+					leadingIcon = benchIcon(WorkbenchIcon.Key, Icons.Outlined.Key),
 					onClick = onOpenProviderKeys,
 				)
 			}
@@ -5510,7 +5510,7 @@ private fun ChatWorkbenchDialog(
 				ChatWorkbenchSectionHeading("03 / " + stringResource(R.string.chat_menu_files))
 				ChatWorkbenchRow(
 					title = stringResource(R.string.files_title),
-					leadingIcon = Icons.Outlined.FolderOpen,
+					leadingIcon = benchIcon(WorkbenchIcon.FolderOpen, Icons.Outlined.FolderOpen),
 					onClick = onOpenFiles,
 				)
 				ChatWorkbenchRow(
@@ -5550,7 +5550,7 @@ private fun ChatWorkbenchDialog(
 				ChatWorkbenchSectionHeading("04 / " + stringResource(R.string.chat_menu_media))
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_generate_image),
-					leadingIcon = Icons.Outlined.Image,
+					leadingIcon = benchIcon(WorkbenchIcon.Photo, Icons.Outlined.Image),
 					paid = true,
 					onClick = onGenerateImage,
 				)
@@ -5560,31 +5560,31 @@ private fun ChatWorkbenchDialog(
 				if (comfyEnabled) {
 					ChatWorkbenchRow(
 						title = stringResource(R.string.chat_comfy_render),
-						leadingIcon = Icons.Outlined.Image,
+						leadingIcon = benchIcon(WorkbenchIcon.Photo, Icons.Outlined.Image),
 						onClick = onComfyRender,
 					)
 				}
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_generate_video),
-					leadingIcon = Icons.Outlined.PlayArrow,
+					leadingIcon = benchIcon(WorkbenchIcon.Play, Icons.Outlined.PlayArrow),
 					paid = true,
 					onClick = onGenerateVideo,
 				)
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_text_to_speech),
-					leadingIcon = Icons.Outlined.PlayArrow,
+					leadingIcon = benchIcon(WorkbenchIcon.Play, Icons.Outlined.PlayArrow),
 					paid = true,
 					onClick = onTextToSpeech,
 				)
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_transcribe_audio_file),
-					leadingIcon = Icons.Outlined.PlayArrow,
+					leadingIcon = benchIcon(WorkbenchIcon.Play, Icons.Outlined.PlayArrow),
 					paid = true,
 					onClick = onTranscribeAudio,
 				)
 				ChatWorkbenchRow(
 					title = stringResource(R.string.chat_decision),
-					leadingIcon = Icons.Outlined.DataObject,
+					leadingIcon = benchIcon(WorkbenchIcon.Wire, Icons.Outlined.DataObject),
 					paid = true,
 					onClick = onDecision,
 				)
@@ -5782,7 +5782,7 @@ private fun ChatWorkbenchRow(
 				}
 			}
 			Icon(
-				imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+				imageVector = benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight),
 				contentDescription = null,
 				tint = detailColor,
 				modifier = Modifier.size(18.dp),
@@ -6713,7 +6713,7 @@ private fun MessageBubble(
 						onClick = onToggleSource,
 					) {
 						Icon(
-							imageVector = Icons.Outlined.Code,
+							imageVector = benchIcon(WorkbenchIcon.Code, Icons.Outlined.Code),
 							contentDescription = if (showSource) {
 								stringResource(R.string.chat_show_rendered)
 							} else {
@@ -6755,12 +6755,12 @@ private fun MessageBubble(
 						IconButton(onClick = onSpeakReply) {
 							Icon(
 								imageVector = when (speakState) {
-									ReplySpeechState.Playing -> Icons.Filled.Stop
-									ReplySpeechState.Paused -> Icons.Outlined.PlayArrow
+									ReplySpeechState.Playing -> benchIcon(WorkbenchIcon.Stop, Icons.Filled.Stop)
+									ReplySpeechState.Paused -> benchIcon(WorkbenchIcon.Play, Icons.Outlined.PlayArrow)
 									else -> if (speechCached) {
-										Icons.AutoMirrored.Filled.VolumeUp
+										benchIcon(WorkbenchIcon.Volume, Icons.AutoMirrored.Filled.VolumeUp)
 									} else {
-										Icons.AutoMirrored.Outlined.VolumeUp
+										benchIcon(WorkbenchIcon.Volume, Icons.AutoMirrored.Outlined.VolumeUp)
 									}
 								},
 								contentDescription = stringResource(
@@ -8006,7 +8006,7 @@ private fun Composer(
 						// Material's 48dp target.
 						IconButton(onClick = { onRemoveAttachment(attachment) }) {
 							Icon(
-								Icons.Filled.Close,
+								benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 								contentDescription = stringResource(R.string.chat_remove_attachment),
 								tint = MaterialTheme.colorScheme.error,
 								modifier = Modifier.size(16.dp),
@@ -8243,7 +8243,7 @@ private fun Composer(
 							DropdownMenuItem(
 								text = { Text(stringResource(R.string.chat_attach_from_files)) },
 								leadingIcon = {
-									Icon(Icons.Outlined.FolderOpen, contentDescription = null)
+									Icon(benchIcon(WorkbenchIcon.FolderOpen, Icons.Outlined.FolderOpen), contentDescription = null)
 								},
 								onClick = {
 									attachSources = false
@@ -8253,7 +8253,7 @@ private fun Composer(
 							DropdownMenuItem(
 								text = { Text(stringResource(R.string.chat_attach_take_photo)) },
 								leadingIcon = {
-									Icon(Icons.Outlined.PhotoCamera, contentDescription = null)
+									Icon(benchIcon(WorkbenchIcon.Camera, Icons.Outlined.PhotoCamera), contentDescription = null)
 								},
 								onClick = {
 									attachSources = false
@@ -8486,7 +8486,7 @@ private fun QueuedMessagesStrip(
 				}
 				IconButton(onClick = { onCancel(entry.id) }) {
 					Icon(
-						Icons.Filled.Close,
+						benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 						contentDescription = stringResource(R.string.chat_queue_cancel),
 						tint = MaterialTheme.colorScheme.onSurfaceVariant,
 						modifier = Modifier.size(16.dp),
@@ -10445,9 +10445,9 @@ private fun SpeechPlayerBar(
 				IconButton(onClick = onPauseResume) {
 					Icon(
 						imageVector = if (paused) {
-							Icons.Outlined.PlayArrow
+							benchIcon(WorkbenchIcon.Play, Icons.Outlined.PlayArrow)
 						} else {
-							Icons.Filled.Pause
+							benchIcon(WorkbenchIcon.Pause, Icons.Filled.Pause)
 						},
 						contentDescription = stringResource(
 							if (paused) R.string.chat_speech_continue else R.string.chat_pause,
@@ -10504,7 +10504,7 @@ private fun SpeechPlayerBar(
 				}
 				IconButton(onClick = onStop) {
 					Icon(
-						imageVector = Icons.Filled.Stop,
+						imageVector = benchIcon(WorkbenchIcon.Stop, Icons.Filled.Stop),
 						contentDescription = stringResource(R.string.chat_stop),
 						tint = MaterialTheme.colorScheme.primary,
 						modifier = Modifier.size(18.dp),

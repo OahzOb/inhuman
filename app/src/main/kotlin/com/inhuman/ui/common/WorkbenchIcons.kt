@@ -1,5 +1,11 @@
 package com.inhuman.ui.common
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import com.inhuman.core.design.workbenchComposition
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -22,6 +28,29 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TheaterComedy
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -31,9 +60,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
+import com.inhuman.core.design.LocalWorkbenchComposition
 import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.WorkbenchSkin
-import com.inhuman.core.design.workbenchComposition
 
 /**
  * The icons a world draws, by a name the app owns.
@@ -56,6 +85,7 @@ enum class WorkbenchIcon {
 	Add,
 	Settings,
 	Folder,
+	FolderOpen,
 	Person,
 	Attach,
 	Send,
@@ -73,6 +103,27 @@ enum class WorkbenchIcon {
 	Rewind,
 	ChevronDown,
 	ChevronUp,
+	ChevronRight,
+	ChevronLeft,
+	Play,
+	Pause,
+	Delete,
+	Check,
+	Edit,
+	Pin,
+	Camera,
+	Chat,
+	Code,
+	Description,
+	Download,
+	Upload,
+	Lock,
+	Unlock,
+	Warning,
+	Key,
+	History,
+	List,
+	Label,
 	;
 }
 
@@ -127,6 +178,28 @@ val StockWorkbenchIcons: WorkbenchIconSet = WorkbenchIconSet(
 		WorkbenchIcon.Rewind to Icons.AutoMirrored.Outlined.Undo,
 		WorkbenchIcon.ChevronDown to Icons.Filled.KeyboardArrowDown,
 		WorkbenchIcon.ChevronUp to Icons.Filled.KeyboardArrowUp,
+		WorkbenchIcon.FolderOpen to Icons.Outlined.FolderOpen,
+		WorkbenchIcon.ChevronRight to Icons.AutoMirrored.Filled.KeyboardArrowRight,
+		WorkbenchIcon.ChevronLeft to Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+		WorkbenchIcon.Play to Icons.Filled.PlayArrow,
+		WorkbenchIcon.Pause to Icons.Filled.Pause,
+		WorkbenchIcon.Delete to Icons.Outlined.Delete,
+		WorkbenchIcon.Check to Icons.Filled.Check,
+		WorkbenchIcon.Edit to Icons.Outlined.Edit,
+		WorkbenchIcon.Pin to Icons.Outlined.PushPin,
+		WorkbenchIcon.Camera to Icons.Outlined.PhotoCamera,
+		WorkbenchIcon.Chat to Icons.AutoMirrored.Outlined.Chat,
+		WorkbenchIcon.Code to Icons.Outlined.Code,
+		WorkbenchIcon.Description to Icons.Outlined.Description,
+		WorkbenchIcon.Download to Icons.Filled.Download,
+		WorkbenchIcon.Upload to Icons.Filled.Upload,
+		WorkbenchIcon.Lock to Icons.Filled.Lock,
+		WorkbenchIcon.Unlock to Icons.Outlined.LockOpen,
+		WorkbenchIcon.Warning to Icons.Filled.Warning,
+		WorkbenchIcon.Key to Icons.Outlined.Key,
+		WorkbenchIcon.History to Icons.Outlined.History,
+		WorkbenchIcon.List to Icons.AutoMirrored.Outlined.List,
+		WorkbenchIcon.Label to Icons.AutoMirrored.Outlined.Label,
 	),
 )
 
@@ -229,6 +302,28 @@ private val PageOverrides: Map<WorkbenchIcon, ImageVector> = mapOf(
 	WorkbenchIcon.Rewind to pageIcon("rewind", "M5 12a7 7 0 1 0 2.4-5.3M5 5.5V11h5.5"),
 	WorkbenchIcon.ChevronDown to pageIcon("chevron-down", "M6 9l6 6 6-6"),
 	WorkbenchIcon.ChevronUp to pageIcon("chevron-up", "M6 15l6-6 6 6"),
+	WorkbenchIcon.FolderOpen to pageIcon("folder-open", "M4 8h6l2 2h8v10H4zM4 8V6h6l2 2"),
+	WorkbenchIcon.ChevronRight to pageIcon("chevron-right", "M9 6l6 6-6 6"),
+	WorkbenchIcon.ChevronLeft to pageIcon("chevron-left", "M15 6l-6 6 6 6"),
+	WorkbenchIcon.Play to pageIcon("play", "M8 5l11 7-11 7z"),
+	WorkbenchIcon.Pause to pageIcon("pause", "M9 5v14M15 5v14"),
+	WorkbenchIcon.Delete to pageIcon("delete", "M5 7h14M9 7V4.5h6V7M7 7l1 12.5h8L17 7"),
+	WorkbenchIcon.Check to pageIcon("check", "M4.5 12.5l5 5 10-11"),
+	WorkbenchIcon.Edit to pageIcon("edit", "M4 20h4L19.5 8.5l-4-4L4 16z"),
+	WorkbenchIcon.Pin to pageIcon("pin", "M12 3v6M8.5 9h7l-1.5 5h-4zM12 14v7"),
+	WorkbenchIcon.Camera to pageIcon("camera", "M4 7h4l2-2h4l2 2h4v12H4zM15 13a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
+	WorkbenchIcon.Chat to pageIcon("chat", "M4 5h16v11H9l-5 4z"),
+	WorkbenchIcon.Code to pageIcon("code", "M9 6l-5 6 5 6M15 6l5 6-5 6"),
+	WorkbenchIcon.Description to pageIcon("description", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15h6M9 18h4"),
+	WorkbenchIcon.Download to pageIcon("download", "M12 4v11M7 10l5 5 5-5M5 20h14"),
+	WorkbenchIcon.Upload to pageIcon("upload", "M12 16V5M7 10l5-5 5 5M5 20h14"),
+	WorkbenchIcon.Lock to pageIcon("lock", "M6 10h12v10H6zM9 10V7a3 3 0 0 1 6 0v3"),
+	WorkbenchIcon.Unlock to pageIcon("unlock", "M6 10h12v10H6zM9 10V7a3 3 0 0 1 6 0"),
+	WorkbenchIcon.Warning to pageIcon("warning", "M12 4.5l8.5 15h-17zM12 10v4.5M12 17.5v.3"),
+	WorkbenchIcon.Key to pageIcon("key", "M15.5 8.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0M12.5 11l-7 7M7.5 16l2 2M5.5 18l1.5 1.5"),
+	WorkbenchIcon.History to pageIcon("history", "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5M12 8v5l3 2"),
+	WorkbenchIcon.List to pageIcon("list", "M8 6h12M8 12h12M8 18h12", "M4 5h2v2H4zM4 11h2v2H4zM4 17h2v2H4z"),
+	WorkbenchIcon.Label to pageIcon("label", "M4 5h10l6 7-6 7H4z", "M7.5 11h2v2h-2z"),
 )
 
 /** Every world's full set, keyed by the arrangement it draws in. */
@@ -247,3 +342,17 @@ fun workbenchIconSet(skin: WorkbenchSkin): WorkbenchIconSet =
 
 /** Supplied once at the root next to the skin; every icon reads this. */
 val LocalWorkbenchIcons = staticCompositionLocalOf { StockWorkbenchIcons }
+/**
+ * The icon a world draws where a call site already has a Material vector.
+ *
+ * The workbench returns [fallback] itself, so the default world keeps the exact
+ * glyph it always used; the page world returns its engraved drawing. This lets
+ * a screen swap every stock icon without losing the original look.
+ */
+@Composable
+fun benchIcon(icon: WorkbenchIcon, fallback: ImageVector): ImageVector =
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+		LocalWorkbenchIcons.current[icon]
+	} else {
+		fallback
+	}

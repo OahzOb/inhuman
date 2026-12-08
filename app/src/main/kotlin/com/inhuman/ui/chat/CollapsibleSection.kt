@@ -35,6 +35,8 @@ import com.inhuman.core.design.LocalWorkbenchComposition
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.WorkbenchComposition
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.PaidBadge
 import androidx.compose.ui.unit.dp
 
@@ -149,12 +151,12 @@ fun CollapsibleSection(
 		) {
 			Icon(
 				imageVector = if (expanded) {
-					Icons.Filled.KeyboardArrowDown
+					benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown)
 				} else {
 					// The AutoMirrored variant, so the arrow points the right
 					// way under an RTL layout: a disclosure triangle is one of
 					// the few glyphs whose meaning is directional.
-					Icons.AutoMirrored.Filled.KeyboardArrowRight
+					benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight)
 				},
 				contentDescription = stringResource(
 					if (expanded) R.string.chat_collapse_section else R.string.chat_expand_section,

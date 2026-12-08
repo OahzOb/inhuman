@@ -91,6 +91,8 @@ import com.inhuman.core.design.prefersFabForPrimaryAction
 import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayPrompt
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.FlowRowCompat
 import com.inhuman.ui.common.WorkbenchBackButton
 import com.inhuman.ui.common.PaidBadge
@@ -197,7 +199,7 @@ fun AgentsScreen(
 					contentColor = MaterialTheme.colorScheme.onPrimary,
 					shape = MaterialTheme.shapes.medium,
 				) {
-					Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.agents_new))
+					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.agents_new))
 				}
 			}
 		},
@@ -413,7 +415,7 @@ private fun AgentRow(
 			Box {
 				IconButton(onClick = { menu = true }) {
 					Icon(
-						Icons.Filled.MoreVert,
+						benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert),
 						contentDescription = stringResource(R.string.agents_row_actions),
 						tint = MaterialTheme.colorScheme.onSurfaceVariant,
 						modifier = Modifier.size(18.dp),
@@ -422,7 +424,7 @@ private fun AgentRow(
 				DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
 					DropdownMenuItem(
 						text = { Text(stringResource(R.string.common_edit)) },
-						leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+						leadingIcon = { Icon(benchIcon(WorkbenchIcon.Edit, Icons.Outlined.Edit), contentDescription = null) },
 						onClick = {
 							menu = false
 							onEdit()
@@ -437,7 +439,7 @@ private fun AgentRow(
 						DropdownMenuItem(
 							text = { Text(stringResource(R.string.agents_make_default)) },
 							leadingIcon = {
-								Icon(Icons.Outlined.Check, contentDescription = null)
+								Icon(benchIcon(WorkbenchIcon.Check, Icons.Outlined.Check), contentDescription = null)
 							},
 							onClick = {
 								menu = false
@@ -450,7 +452,7 @@ private fun AgentRow(
 							text = { Text(stringResource(R.string.common_delete)) },
 							leadingIcon = {
 								Icon(
-									Icons.Filled.Delete,
+									benchIcon(WorkbenchIcon.Delete, Icons.Filled.Delete),
 									contentDescription = null,
 									tint = MaterialTheme.colorScheme.error,
 								)

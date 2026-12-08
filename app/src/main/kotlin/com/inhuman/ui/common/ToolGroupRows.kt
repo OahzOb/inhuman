@@ -1,5 +1,7 @@
 package com.inhuman.ui.common
 
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -104,10 +106,10 @@ fun ToolGroupMasterRow(
 		) {
 			Icon(
 				imageVector = if (expanded) {
-					Icons.Filled.KeyboardArrowDown
+					benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown)
 				} else {
 					// Auto-mirrored: a disclosure triangle is directional.
-					Icons.AutoMirrored.Filled.KeyboardArrowRight
+					benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight)
 				},
 				contentDescription = stringResource(
 					if (expanded) R.string.chat_collapse_section else R.string.chat_expand_section,
@@ -180,9 +182,9 @@ fun ToolGroupPolicyRow(
 		) {
 			Icon(
 				imageVector = if (expanded) {
-					Icons.Filled.KeyboardArrowDown
+					benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown)
 				} else {
-					Icons.AutoMirrored.Filled.KeyboardArrowRight
+					benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight)
 				},
 				contentDescription = stringResource(
 					if (expanded) R.string.chat_collapse_section else R.string.chat_expand_section,

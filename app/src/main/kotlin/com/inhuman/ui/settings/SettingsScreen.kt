@@ -1,5 +1,6 @@
 package com.inhuman.ui.settings
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
@@ -66,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inhuman.AppCapabilities
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.formatBytes
 import com.inhuman.ui.common.ToolGroupPolicyRow
 import com.inhuman.ui.common.groupPolicy
@@ -142,7 +143,6 @@ import java.text.DateFormat
 import java.util.Date
 import com.inhuman.ui.common.FlowRowCompat
 import com.inhuman.ui.common.toolBlurb
-import com.inhuman.ui.common.PaidBadge
 import com.inhuman.ui.common.PaidToolsNotice
 import com.inhuman.ui.common.RemoteBadge
 import com.inhuman.ui.common.RemoteToolsNotice
@@ -430,7 +430,7 @@ fun SettingsScreen(
 					navigationIcon = {
 						IconButton(onClick = onBack) {
 							Icon(
-								Icons.AutoMirrored.Filled.ArrowBack,
+								benchIcon(WorkbenchIcon.Back, Icons.AutoMirrored.Filled.ArrowBack),
 								contentDescription = stringResource(R.string.common_back),
 								modifier = Modifier.size(20.dp),
 							)
@@ -458,7 +458,7 @@ fun SettingsScreen(
 						placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
 						leadingIcon = {
 							Icon(
-								Icons.Outlined.Search,
+								benchIcon(WorkbenchIcon.Search, Icons.Outlined.Search),
 								contentDescription = null,
 								modifier = Modifier.size(18.dp),
 							)
@@ -467,7 +467,7 @@ fun SettingsScreen(
 							{
 								IconButton(onClick = { query = "" }) {
 									Icon(
-										Icons.Filled.Close,
+										benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 										contentDescription = stringResource(R.string.settings_search_clear),
 										modifier = Modifier.size(18.dp),
 									)
@@ -542,7 +542,7 @@ fun SettingsScreen(
 									modifier = Modifier.weight(1f),
 								)
 								Icon(
-									imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+									imageVector = benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight),
 									contentDescription = null,
 									tint = MaterialTheme.colorScheme.onSurfaceVariant,
 									modifier = Modifier.size(16.dp),
@@ -585,7 +585,7 @@ fun SettingsScreen(
 					Hairline()
 				}
 				TextButton(onClick = { showProviderPicker = true }) {
-					Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = null, modifier = Modifier.size(16.dp))
 					Spacer(Modifier.width(6.dp))
 					Text(stringResource(R.string.settings_add_provider), style = MaterialTheme.typography.labelLarge)
 				}
@@ -2608,7 +2608,7 @@ private fun MediaBackendRow(title: String, summary: String, onClick: () -> Unit)
 			)
 		}
 		Icon(
-			imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+			imageVector = benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight),
 			contentDescription = null,
 			tint = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
@@ -2920,7 +2920,7 @@ private fun ProviderRow(
 			}
 		}
 		Icon(
-			Icons.AutoMirrored.Filled.KeyboardArrowRight,
+			benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight),
 			contentDescription = null,
 			tint = MaterialTheme.colorScheme.onSurfaceVariant,
 			modifier = Modifier.size(18.dp),
@@ -3481,9 +3481,9 @@ internal fun SettingsFold(
 					]
 				} else {
 					if (expanded) {
-						Icons.Filled.KeyboardArrowUp
+						benchIcon(WorkbenchIcon.ChevronUp, Icons.Filled.KeyboardArrowUp)
 					} else {
-						Icons.Filled.KeyboardArrowDown
+						benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown)
 					}
 				},
 				contentDescription = stringResource(

@@ -56,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.formatBytes
 import com.inhuman.R
 import com.inhuman.core.data.db.AgentEntity
@@ -165,7 +167,7 @@ fun WorkspaceDetailScreen(
 				actions = {
 					Box {
 						IconButton(onClick = { menuOpen = true }) {
-							Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.workspace_menu))
+							Icon(benchIcon(WorkbenchIcon.More, Icons.Filled.MoreVert), contentDescription = stringResource(R.string.workspace_menu))
 						}
 						DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
 							DropdownMenuItem(
@@ -337,7 +339,7 @@ fun WorkspaceDetailScreen(
 							},
 						) {
 							Icon(
-								Icons.Outlined.ContentCopy,
+								benchIcon(WorkbenchIcon.Copy, Icons.Outlined.ContentCopy),
 								contentDescription = copyLabel,
 							)
 						}

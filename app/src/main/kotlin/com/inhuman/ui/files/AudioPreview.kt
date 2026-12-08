@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import com.inhuman.ui.common.WorkspaceAudioPlayer
 
 /**
@@ -92,7 +94,7 @@ internal fun AudioPreview(
 				},
 			) {
 				Icon(
-					imageVector = if (playing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+					imageVector = if (playing) benchIcon(WorkbenchIcon.Stop, Icons.Filled.Stop) else benchIcon(WorkbenchIcon.Play, Icons.Filled.PlayArrow),
 					contentDescription = null,
 					modifier = Modifier.size(18.dp),
 				)

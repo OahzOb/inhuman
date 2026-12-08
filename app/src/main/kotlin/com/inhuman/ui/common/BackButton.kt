@@ -1,5 +1,7 @@
 package com.inhuman.ui.common
 
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -17,7 +19,7 @@ import com.inhuman.R
 fun WorkbenchBackButton(onClick: () -> Unit) {
 	IconButton(onClick = onClick) {
 		Icon(
-			Icons.AutoMirrored.Filled.ArrowBack,
+			benchIcon(WorkbenchIcon.Back, Icons.AutoMirrored.Filled.ArrowBack),
 			contentDescription = stringResource(R.string.common_back),
 			tint = MaterialTheme.colorScheme.onBackground,
 			modifier = Modifier.size(20.dp),

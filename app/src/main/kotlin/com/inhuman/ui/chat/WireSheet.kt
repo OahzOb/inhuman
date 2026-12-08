@@ -1,5 +1,10 @@
 package com.inhuman.ui.chat
 
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.common.benchIcon
 import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -61,9 +66,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -481,7 +483,7 @@ private fun WireDialog(
 						}
 						IconButton(onClick = onDismiss) {
 							Icon(
-								Icons.Filled.Close,
+								benchIcon(WorkbenchIcon.Close, Icons.Filled.Close),
 								contentDescription = stringResource(R.string.wire_close_view),
 							)
 						}
