@@ -98,15 +98,18 @@ val LocalWorkbenchSkin = staticCompositionLocalOf { WorkbenchSkin.Workbench }
 fun workbenchSpacing(skin: WorkbenchSkin): WorkbenchSpacing = when (skin) {
 	WorkbenchSkin.Workbench -> WorkbenchSpacing()
 	WorkbenchSkin.Manuscript -> WorkbenchSpacing(
-		betweenMessages = 14.dp,
+		betweenMessages = 16.dp,
 		inMessage = 9.dp,
 		betweenCollapsed = 6.dp,
-		collapsedPadding = 7.dp,
+		collapsedPadding = 8.dp,
 	)
 	WorkbenchSkin.Instrument -> WorkbenchSpacing(
-		betweenMessages = 8.dp,
-		inMessage = 5.dp,
-		betweenCollapsed = 3.dp,
+		betweenMessages = 7.dp,
+		inMessage = 4.dp,
+		betweenCollapsed = 2.dp,
+		// Not lower than 4: docs/07 B42 records the collapsed-row tap target
+		// as an owner decision at ~30dp; a skin may tighten it but not
+		// silently re-litigate that floor.
 		collapsedPadding = 4.dp,
 	)
 }
@@ -114,31 +117,31 @@ fun workbenchSpacing(skin: WorkbenchSkin): WorkbenchSpacing = when (skin) {
 fun workbenchCorners(skin: WorkbenchSkin): WorkbenchCorners = when (skin) {
 	WorkbenchSkin.Workbench -> WorkbenchCorners()
 	WorkbenchSkin.Manuscript -> WorkbenchCorners(
-		badge = 6.dp,
-		chip = 8.dp,
-		control = 12.dp,
-		panel = 14.dp,
-		bubble = 16.dp,
-		pane = 24.dp,
-		sheet = 26.dp,
+		badge = 8.dp,
+		chip = 10.dp,
+		control = 16.dp,
+		panel = 18.dp,
+		bubble = 22.dp,
+		pane = 28.dp,
+		sheet = 30.dp,
 	)
 	WorkbenchSkin.Instrument -> WorkbenchCorners(
-		badge = 2.dp,
-		chip = 3.dp,
-		control = 4.dp,
-		panel = 5.dp,
-		bubble = 6.dp,
-		pane = 8.dp,
-		sheet = 8.dp,
+		badge = 0.dp,
+		chip = 1.dp,
+		control = 2.dp,
+		panel = 3.dp,
+		bubble = 4.dp,
+		pane = 6.dp,
+		sheet = 4.dp,
 	)
 }
 
 fun workbenchTexture(skin: WorkbenchSkin): WorkbenchTexture = when (skin) {
 	WorkbenchSkin.Workbench -> WorkbenchTexture()
 	// Softer rules on a softer page; the step grows so the grid stays quiet.
-	WorkbenchSkin.Manuscript -> WorkbenchTexture(hairlineAlpha = 0.45f, gridStep = 56.dp)
+	WorkbenchSkin.Manuscript -> WorkbenchTexture(hairlineAlpha = 0.40f, gridStep = 64.dp)
 	// Crisper rules and a finer grid: an instrument reads as calibrated.
-	WorkbenchSkin.Instrument -> WorkbenchTexture(hairlineAlpha = 0.7f, gridStep = 32.dp)
+	WorkbenchSkin.Instrument -> WorkbenchTexture(hairlineAlpha = 0.80f, gridStep = 24.dp)
 }
 
 /**
@@ -158,18 +161,18 @@ fun workbenchShapes(skin: WorkbenchSkin): Shapes = when (skin) {
 		extraLarge = RoundedCornerShape(22.dp),
 	)
 	WorkbenchSkin.Manuscript -> Shapes(
-		extraSmall = RoundedCornerShape(4.dp),
-		small = RoundedCornerShape(8.dp),
-		medium = RoundedCornerShape(14.dp),
-		large = RoundedCornerShape(20.dp),
-		extraLarge = RoundedCornerShape(26.dp),
+		extraSmall = RoundedCornerShape(6.dp),
+		small = RoundedCornerShape(10.dp),
+		medium = RoundedCornerShape(18.dp),
+		large = RoundedCornerShape(24.dp),
+		extraLarge = RoundedCornerShape(30.dp),
 	)
 	WorkbenchSkin.Instrument -> Shapes(
-		extraSmall = RoundedCornerShape(1.dp),
-		small = RoundedCornerShape(2.dp),
-		medium = RoundedCornerShape(4.dp),
-		large = RoundedCornerShape(6.dp),
-		extraLarge = RoundedCornerShape(8.dp),
+		extraSmall = RoundedCornerShape(0.dp),
+		small = RoundedCornerShape(1.dp),
+		medium = RoundedCornerShape(2.dp),
+		large = RoundedCornerShape(3.dp),
+		extraLarge = RoundedCornerShape(4.dp),
 	)
 }
 

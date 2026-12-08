@@ -139,17 +139,41 @@ if (FindTap '始终深色') {
 } else { Write-Host '  [WARN] dark-mode chip not found' }
 
 Write-Host '== phone and square windows =='
-Adb @('shell', 'wm', 'size', '1080x2400') | Out-Null
-Start-Sleep -Seconds 2
-foreach ($s in $skins) {
-	OpenSettingsAtSkins
-	[void](FindTap $s.chip)
-	Home
-	Shot "home-$($s.id)-phone"
+# HyperOS can refuse the wm override silently -- a "phone" shot at tablet size
+# is a false pass, so the override is verified before anything is trusted.
+function SetWindowSize([string]$size) {
+	Adb @('shell', 'wm', 'size', $size) | Out-Null
+	Start-Sleep -Seconds 2
+	$applied = ((& $adb -s $Serial shell wm size) -join ' ')
+	if ($applied -notlike "*Override size: $size*") {
+		Adb @('shell', 'wm', 'size', $size) | Out-Null
+		Start-Sleep -Seconds 2
+		$applied = ((& $adb -s $Serial shell wm size) -join ' ')
+	}
+	if ($applied -notlike "*Override size: $size*") {
+		Write-Host "  [FAIL] wm size $size did not apply: $applied"
+		return $false
+	}
+	return $true
 }
-Adb @('shell', 'wm', 'size', '1800x1800') | Out-Null
-Start-Sleep -Seconds 2
-Shot 'home-instrument-square'
+if (SetWindowSize '1080x2400') {
+	foreach ($s in $skins) {
+		OpenSettingsAtSkins
+		[void](FindTap $s.chip)
+		Home
+		Shot "home-$($s.id)-phone"
+	}
+	$p = [System.Drawing.Bitmap]::FromFile((Join-Path $OutDir 'home-instrument-phone.png'))
+	$phoneOk = ($p.Width -eq 1080 -and $p.Height -eq 2400)
+	$p.Dispose()
+	Write-Host ("  phone window actually resized: {0}" -f $phoneOk)
+	if (-not $phoneOk) { throw 'phone shots are not phone-sized: the wm override never reached the app' }
+} else {
+	Write-Host '  [SKIP] phone pass: this device refused the size override'
+}
+if (SetWindowSize '1800x1800') {
+	Shot 'home-instrument-square'
+} else { Write-Host '  [SKIP] square pass: this device refused the size override' }
 Adb @('shell', 'wm', 'size', 'reset') | Out-Null
 Start-Sleep -Seconds 2
 

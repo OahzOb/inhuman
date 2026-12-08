@@ -58,15 +58,19 @@
 
 | 轴 | 工作台（默认） | 手稿 | 仪器 |
 | --- | --- | --- | --- |
-| Material `Shapes`（extraSmall→extraLarge） | 3 / 6 / 10 / 16 / 22dp | 4 / 8 / 14 / 20 / 26dp | 1 / 2 / 4 / 6 / 8dp |
-| `WorkbenchCorners`（badge/chip/control/panel/bubble/pane/sheet） | 4 / 6 / 8 / 10 / 12 / 20 / 22dp | 6 / 8 / 12 / 14 / 16 / 24 / 26dp | 2 / 3 / 4 / 5 / 6 / 8 / 8dp |
-| `WorkbenchSpacing`（消息间/块内/折叠行间/折叠内衬） | 10 / 6 / 4 / 5dp | 14 / 9 / 6 / 7dp | 8 / 5 / 3 / 4dp |
-| 发丝线 alpha（`outline` 之上） | 0.55 | 0.45 | 0.70 |
-| 空页网格步长 | 48dp | 56dp | 32dp |
+| Material `Shapes`（extraSmall→extraLarge） | 3 / 6 / 10 / 16 / 22dp | 6 / 10 / 18 / 24 / 30dp | 0 / 1 / 2 / 3 / 4dp |
+| `WorkbenchCorners`（badge/chip/control/panel/bubble/pane/sheet） | 4 / 6 / 8 / 10 / 12 / 20 / 22dp | 8 / 10 / 16 / 18 / 22 / 28 / 30dp | 0 / 1 / 2 / 3 / 4 / 6 / 4dp |
+| `WorkbenchSpacing`（消息间/块内/折叠行间/折叠内衬） | 10 / 6 / 4 / 5dp | 16 / 9 / 6 / 8dp | 7 / 4 / 2 / 4dp |
+| 发丝线 alpha（`outline` 之上） | 0.55 | 0.40 | 0.80 |
+| 空页网格步长 | 48dp | 64dp | 24dp |
 | 阅读字声 | sans（原状） | **衬线**（内置 Noto Serif SC 子集，display/headline/title/body 全换 face，labels 保持 mono，字号/行高/字重一律不动） | sans（原状） |
 
 设计意图：**手稿**是"读"的皮肤——更圆、更疏、衬线正文，给长读场景；
 **仪器**是"用"的皮肤——更平、更紧、线更清晰、网格更细，像一台校准过的设备。
+（第一版数值曾在真机上被所有者判为"看不出任何改动"：±4dp 的间距与几 dp 的圆角
+在整屏截图里被大面积背景稀释。当日即调到当前幅度并记下教训：**皮肤必须在
+"扫一眼"层面可辨，否则它没有存在理由**；感知轴的步进要按"整屏可辨"设计，
+不是按"找不同可辨"。）
 三套在每一根感知轴上严格有序（仪器 < 工作台 < 手稿），这条有序性本身进了
 单测：**未来加第四套皮肤，若在全部轴上无法与现有皮肤区分（排序失败），
 就是 rp-visual-range.md §0 诊断过的「第 5 个 mood」——同一个世界换颜色，

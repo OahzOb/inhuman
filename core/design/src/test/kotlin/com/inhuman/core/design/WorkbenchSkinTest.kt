@@ -104,17 +104,17 @@ class WorkbenchSkinTest {
 		// against the literal is stronger than an ordering and pins the scale
 		// the Material components will draw.
 		val flatShapes = workbenchShapes(WorkbenchSkin.Instrument)
-		assertEquals(RoundedCornerShape(1.dp), flatShapes.extraSmall)
-		assertEquals(RoundedCornerShape(2.dp), flatShapes.small)
-		assertEquals(RoundedCornerShape(4.dp), flatShapes.medium)
-		assertEquals(RoundedCornerShape(6.dp), flatShapes.large)
-		assertEquals(RoundedCornerShape(8.dp), flatShapes.extraLarge)
+		assertEquals(RoundedCornerShape(0.dp), flatShapes.extraSmall)
+		assertEquals(RoundedCornerShape(1.dp), flatShapes.small)
+		assertEquals(RoundedCornerShape(2.dp), flatShapes.medium)
+		assertEquals(RoundedCornerShape(3.dp), flatShapes.large)
+		assertEquals(RoundedCornerShape(4.dp), flatShapes.extraLarge)
 		val softShapes = workbenchShapes(WorkbenchSkin.Manuscript)
-		assertEquals(RoundedCornerShape(4.dp), softShapes.extraSmall)
-		assertEquals(RoundedCornerShape(8.dp), softShapes.small)
-		assertEquals(RoundedCornerShape(14.dp), softShapes.medium)
-		assertEquals(RoundedCornerShape(20.dp), softShapes.large)
-		assertEquals(RoundedCornerShape(26.dp), softShapes.extraLarge)
+		assertEquals(RoundedCornerShape(6.dp), softShapes.extraSmall)
+		assertEquals(RoundedCornerShape(10.dp), softShapes.small)
+		assertEquals(RoundedCornerShape(18.dp), softShapes.medium)
+		assertEquals(RoundedCornerShape(24.dp), softShapes.large)
+		assertEquals(RoundedCornerShape(30.dp), softShapes.extraLarge)
 
 		// The vertical rhythm moves the same direction.
 		val tight = workbenchSpacing(WorkbenchSkin.Instrument)
