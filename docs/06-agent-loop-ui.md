@@ -1770,7 +1770,13 @@ feature instead of breaking the conversation.
 that opens `RoleplayCardEditor` (`app/.../ui/agents/RoleplayCardEditor.kt`): the
 seven prose fields plus optional temperature / top-p / reply-token limits. A card
 alone is enough to save an assistant — the card is the character, the system
-prompt is supplementary. The home screen's Create sheet has **New role-play
+prompt is supplementary. The editor's **Pictures** section imports a portrait
+and up to nine gallery images through the system picker; the app copies them
+into the workshop's `rp/cards/<slug>/` with the ordinary `WorkspaceTransfer`
+rules and the card stores only the relative paths. They are display data, never
+prompt content: `RoleplayPrompt` does not render `avatar`/`gallery`, and the
+scene's frozen card snapshot carries the paths without the request seeing them.
+The home screen's Create sheet has **New role-play
 scene**, and the home list's persistent **Scenes** row is the direct door: its
 trailing **New** opens the new-scene card wall (`NewSceneGallery` in
 `SceneGallery.kt`) in one tap, and tapping the row filters the conversation list
@@ -1781,8 +1787,8 @@ tiles, a **card stack** — one large card at a time, swiped
 left/right with a `HorizontalPager` and tapped for the detail, with two still
 hairline cards behind it as the stack's depth and a `3 / 5 · source` counter
 plus previous/next arrows below — and a **shelf**, where each card is a cover
-painted from its own stage (palette, texture, typeface and a first-character
-monogram) in two rows with a shelf line. The big card adds the story's premise
+painted from its own stage (palette, texture, typeface and either the card's
+portrait or a first-character monogram) in two rows with a shelf line. The big card adds the story's premise
 and the character's greeting so a character can be read before the detail opens;
 a cover with no stage is neutral rather than inventing a palette. All three
 share the same list, selection, loading/empty states and import door; the choice
@@ -1804,7 +1810,12 @@ a card opens the **detail**:
 - **Page preview** — a story with a `stage` renders the real header with
   `SceneTheme`/`SceneHeader` (kicker, name, premise); an assistant card gets a
   neutral page. Below it: the greeting, and a story's `SceneStateHud` when it
-  has a status document.
+  has a status document. A card with pictures gets the header too, with its
+  portrait; tapping the portrait opens the gallery viewer.
+- **Pictures** — a card whose JSON names an `avatar` or `gallery` images gets a
+  read-only section: the round portrait and up to nine square thumbnails, each
+  opening `ImageViewerDialog` at the picture tapped. A card with no pictures
+  has no empty shelf, and a missing file is a broken-image placeholder.
 - **Card** — description, personality and voice, default scenario, example
   dialogue, boundaries and author note. An unset field shows "(not set)"
   instead of being omitted, and the greeting is not repeated in the list.

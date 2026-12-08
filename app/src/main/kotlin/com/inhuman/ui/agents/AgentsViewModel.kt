@@ -1,5 +1,6 @@
 package com.inhuman.ui.agents
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inhuman.R
@@ -24,6 +25,9 @@ import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.files.SessionWorkspace
 import com.inhuman.core.files.WorkspaceTransfer
+import com.inhuman.ui.roleplay.CardImageImport
+import com.inhuman.ui.roleplay.CardImageSlot
+import com.inhuman.ui.roleplay.importCardImage as importCardImageFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +75,15 @@ data class AgentsUiState(
 	val error: String? = null,
 	/** Non-null while the "export card to workspace" dialog is open. */
 	val cardExport: CardExportDraft? = null,
+	/**
+	 * The workshop a card's pictures are copied into, or null until it is
+	 * resolved.
+	 *
+	 * The card editor loads thumbnails through it and the import needs its
+	 * [SessionWorkspace]; both are wanted before the user picks a picture, so the
+	 * screen resolves it when it opens rather than waiting for the first import.
+	 */
+	val cardWorkshopId: String? = null,
 	/** Non-null while the "import prompt from a workspace file" dialog is open. */
 	val promptImport: PromptImportDraft? = null,
 	/** A file the user picked in the workspace importer, consumed once by the screen. */
@@ -664,6 +677,58 @@ class AgentsViewModel(
 	fun closeCardExport() {
 		if (_state.value.cardExport?.busy == true) return
 		_state.update { it.copy(cardExport = null) }
+	}
+
+	// --- a card's pictures -------------------------------------------------
+
+	/**
+	 * Resolve the workshop the card editor copies pictures into.
+	 *
+	 * Reads, it does not create: browsing assistants must not bring a workshop
+	 * into existence. The first real import creates it ([importCardImage]) and
+	 * stores its id here, so thumbnails catch up then. Best-effort — the editor
+	 * draws a monogram until this lands and stays usable without it (a card may
+	 * point at a picture imported in an earlier session).
+	 */
+	fun ensureCardWorkshop(@Suppress("UNUSED_PARAMETER") workshopName: String) {
+		if (_state.value.cardWorkshopId != null) return
+		viewModelScope.launch {
+			val workshop = withContext(Dispatchers.IO) {
+				runCatching { conversations.workshop() }
+					.onFailure { Diag.w("agent", "card workshop read failed", it) }
+					.getOrNull()
+			} ?: return@launch
+			_state.update { it.copy(cardWorkshopId = workshop.id) }
+		}
+	}
+
+	/**
+	 * Copy one picked picture into the card's workshop folder.
+	 *
+	 * The copy is what makes the card's stored path mean something: a content URI
+	 * from the picker is a temporary permission, not a file. Blocking, so it runs
+	 * on [Dispatchers.IO]; the editor cannot store the returned path until the
+	 * bytes are on disk. A workshop that cannot be resolved is reported as
+	 * [CardImageImport.Reason.Unavailable] rather than silently drawing a
+	 * placeholder forever.
+	 */
+	internal suspend fun importCardImage(
+		workshopName: String,
+		characterName: String,
+		slot: CardImageSlot,
+		uri: Uri,
+	): CardImageImport {
+		val workshop = withContext(Dispatchers.IO) {
+			runCatching { conversations.ensureWorkshop(workshopName) }
+				.onFailure { Diag.w("agent", "card import workshop ensure failed", it) }
+				.getOrNull()
+		} ?: return CardImageImport.Failed(CardImageImport.Reason.Unavailable)
+		// The editor may open before the screen's own ensure finishes; storing the
+		// row here means its thumbnails start loading as soon as the copy lands.
+		_state.update { it.copy(cardWorkshopId = workshop.id) }
+		return withContext(Dispatchers.IO) {
+			importCardImageFile(context, conversations.workspace(workshop.id), characterName, slot, uri)
+		}
 	}
 
 	// --- importing a prompt from a workspace file --------------------------

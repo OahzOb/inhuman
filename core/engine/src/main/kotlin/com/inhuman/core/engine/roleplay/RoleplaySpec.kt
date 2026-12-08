@@ -79,6 +79,18 @@ object RoleplaySpec {
 			limit = RoleplayLimits.AUTHOR_NOTE_MAX,
 		),
 		Field(
+			"avatar",
+			"optional portrait: one workspace-relative image path (png/jpg/jpeg/webp/gif), " +
+				"set by the app's card editor; display-only and never sent to the model",
+			shape = "string, optional",
+		),
+		Field(
+			"gallery",
+			"optional gallery: up to ${RoleplayLimits.MAX_GALLERY} workspace-relative image " +
+				"paths, set by the app's card editor; display-only and never sent to the model",
+			shape = "array, optional",
+		),
+		Field(
 			"temperature",
 			"optional sampling temperature for this character",
 			range = "0.0 – ${RoleplayLimits.TEMPERATURE_MAX}",

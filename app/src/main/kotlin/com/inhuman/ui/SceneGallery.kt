@@ -1,5 +1,6 @@
 package com.inhuman.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,10 +77,12 @@ import com.inhuman.core.design.currentWindowFrame
 import com.inhuman.core.engine.roleplay.RoleplayCard
 import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimitError
+import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.core.engine.roleplay.RoleplayState
 import com.inhuman.core.engine.roleplay.RoleplayValidator
 import com.inhuman.core.engine.roleplay.StageFooter
+import com.inhuman.ui.chat.ImageViewerDialog
 import com.inhuman.ui.chat.SceneFooter
 import com.inhuman.ui.chat.SceneHeader
 import com.inhuman.ui.chat.ScenePageFrame
@@ -85,6 +90,9 @@ import com.inhuman.ui.chat.SceneStateHud
 import com.inhuman.ui.chat.SceneTheme
 import com.inhuman.ui.chat.rememberSceneSkin
 import com.inhuman.ui.chat.scenePageBackground
+import com.inhuman.ui.roleplay.CardPortrait
+import com.inhuman.ui.roleplay.rememberCardImage
+import com.inhuman.ui.roleplay.roleplayCardImages
 import kotlinx.coroutines.launch
 
 /**
@@ -502,7 +510,13 @@ private fun SceneCardWall(
 			}
 			assistantCards.chunked(columns).forEach { row ->
 				item(key = "assistants:" + row.joinToString { it.key }) {
-					CardRow(row = row, columns = columns, selectedKey = state.selectedKey, onSelect = onSelect)
+					CardRow(
+						row = row,
+						columns = columns,
+						selectedKey = state.selectedKey,
+						workshopId = state.workshopId,
+						onSelect = onSelect,
+					)
 				}
 			}
 		}
@@ -514,7 +528,13 @@ private fun SceneCardWall(
 			}
 			state.storyCards.chunked(columns).forEachIndexed { index, row ->
 				item(key = "stories:$index") {
-					CardRow(row = row, columns = columns, selectedKey = state.selectedKey, onSelect = onSelect)
+					CardRow(
+						row = row,
+						columns = columns,
+						selectedKey = state.selectedKey,
+						workshopId = state.workshopId,
+						onSelect = onSelect,
+					)
 				}
 			}
 		}
@@ -526,7 +546,13 @@ private fun SceneCardWall(
 			}
 			state.builtinCards.chunked(columns).forEachIndexed { index, row ->
 				item(key = "builtins:$index") {
-					CardRow(row = row, columns = columns, selectedKey = state.selectedKey, onSelect = onSelect)
+					CardRow(
+						row = row,
+						columns = columns,
+						selectedKey = state.selectedKey,
+						workshopId = state.workshopId,
+						onSelect = onSelect,
+					)
 				}
 			}
 		}
@@ -576,6 +602,7 @@ private fun SceneCardShelf(
 				ShelfRow(
 					cards = state.assistantCards,
 					selectedKey = state.selectedKey,
+					workshopId = state.workshopId,
 					onSelect = onSelect,
 				)
 			}
@@ -590,6 +617,7 @@ private fun SceneCardShelf(
 				ShelfRow(
 					cards = state.storyCards,
 					selectedKey = state.selectedKey,
+					workshopId = state.workshopId,
 					onSelect = onSelect,
 				)
 			}
@@ -604,6 +632,7 @@ private fun SceneCardShelf(
 				ShelfRow(
 					cards = state.builtinCards,
 					selectedKey = state.selectedKey,
+					workshopId = state.workshopId,
 					onSelect = onSelect,
 				)
 			}
@@ -615,6 +644,7 @@ private fun SceneCardShelf(
 private fun ShelfRow(
 	cards: List<SceneCard>,
 	selectedKey: String?,
+	workshopId: String?,
 	onSelect: (String) -> Unit,
 ) {
 	Column {
@@ -626,6 +656,7 @@ private fun ShelfRow(
 				SceneCoverBook(
 					card = card,
 					selected = card.key == selectedKey,
+					workshopId = workshopId,
 					onClick = { onSelect(card.key) },
 				)
 			}
@@ -636,13 +667,27 @@ private fun ShelfRow(
 }
 
 /**
- * One book on the shelf: the scene's palette as a cover, its first letter as a
- * monogram, its name at the foot and its source at the head.
+ * One book on the shelf: the scene's palette as a cover, its face (or first
+ * letter) in the middle, its name at the foot and its source at the head.
  */
 @Composable
-private fun SceneCoverBook(card: SceneCard, selected: Boolean, onClick: () -> Unit) {
+private fun SceneCoverBook(
+	card: SceneCard,
+	selected: Boolean,
+	workshopId: String?,
+	onClick: () -> Unit,
+) {
 	val skin = rememberSceneSkin(card.stage)
 	val name = card.name.ifBlank { stringResource(R.string.home_unnamed) }
+	// A card with a picture puts its face where the letter was; a text-only
+	// card keeps the cover it has always had.
+	val pictures = roleplayCardImages(card.roleplayCard())
+	val portraitPath = pictures.firstOrNull()
+	val portrait = if (portraitPath != null) {
+		rememberCardImage(workshopId, portraitPath, maxDimension = 192)
+	} else {
+		null
+	}
 	val cover: @Composable () -> Unit = {
 		val shape = RoundedCornerShape(6.dp)
 		Box(
@@ -682,17 +727,26 @@ private fun SceneCoverBook(card: SceneCard, selected: Boolean, onClick: () -> Un
 					overflow = TextOverflow.Ellipsis,
 				)
 				Spacer(Modifier.weight(1f))
-				Text(
-					text = if (card.problem) "!" else monogramOf(name),
-					style = MaterialTheme.typography.displayMedium,
-					color = if (card.problem) {
-						MaterialTheme.colorScheme.error
-					} else {
-						MaterialTheme.colorScheme.primary
-					},
-					maxLines = 1,
-					overflow = TextOverflow.Clip,
-				)
+				if (!card.problem && pictures.isNotEmpty()) {
+					CardPortrait(
+						image = portrait,
+						name = name,
+						modifier = Modifier.align(Alignment.CenterHorizontally),
+						size = 56.dp,
+					)
+				} else {
+					Text(
+						text = if (card.problem) "!" else monogramOf(name),
+						style = MaterialTheme.typography.displayMedium,
+						color = if (card.problem) {
+							MaterialTheme.colorScheme.error
+						} else {
+							MaterialTheme.colorScheme.primary
+						},
+						maxLines = 1,
+						overflow = TextOverflow.Clip,
+					)
+				}
 				Spacer(Modifier.weight(1f))
 				Box(
 					modifier = Modifier
@@ -829,6 +883,7 @@ private fun SceneCardDeck(
 					val card = cards[page]
 					DeckCard(
 						card = card,
+						workshopId = state.workshopId,
 						onClick = { onSelect(card.key) },
 						modifier = Modifier
 							.width(cardWidth)
@@ -886,10 +941,19 @@ private fun DeckUnderCard(offsetY: Dp, scale: Float, width: Dp, height: Dp) {
 @Composable
 private fun DeckCard(
 	card: SceneCard,
+	workshopId: String?,
 	onClick: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val skin = rememberSceneSkin(card.stage)
+	val name = card.name.ifBlank { stringResource(R.string.home_unnamed) }
+	val pictures = roleplayCardImages(card.roleplayCard())
+	val portraitPath = pictures.firstOrNull()
+	val portrait = if (portraitPath != null) {
+		rememberCardImage(workshopId, portraitPath, maxDimension = 192)
+	} else {
+		null
+	}
 	Column(
 		modifier = modifier
 			.clip(RoundedCornerShape(14.dp))
@@ -936,13 +1000,31 @@ private fun DeckCard(
 					},
 				)
 			}
-			Text(
-				text = card.name.ifBlank { stringResource(R.string.home_unnamed) },
-				style = MaterialTheme.typography.headlineSmall,
-				color = MaterialTheme.colorScheme.onSurface,
-				maxLines = 2,
-				overflow = TextOverflow.Ellipsis,
-			)
+			if (pictures.isNotEmpty()) {
+				Row(
+					modifier = Modifier.fillMaxWidth(),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(12.dp),
+				) {
+					CardPortrait(image = portrait, name = name, size = 48.dp)
+					Text(
+						text = name,
+						style = MaterialTheme.typography.headlineSmall,
+						color = MaterialTheme.colorScheme.onSurface,
+						maxLines = 2,
+						overflow = TextOverflow.Ellipsis,
+						modifier = Modifier.weight(1f),
+					)
+				}
+			} else {
+				Text(
+					text = name,
+					style = MaterialTheme.typography.headlineSmall,
+					color = MaterialTheme.colorScheme.onSurface,
+					maxLines = 2,
+					overflow = TextOverflow.Ellipsis,
+				)
+			}
 			if (card.description.isNotEmpty()) {
 				Text(
 					text = card.description,
@@ -1143,6 +1225,7 @@ private fun CardRow(
 	row: List<SceneCard>,
 	columns: Int,
 	selectedKey: String?,
+	workshopId: String?,
 	onSelect: (String) -> Unit,
 ) {
 	Row(
@@ -1155,6 +1238,7 @@ private fun CardRow(
 			SceneCardTile(
 				card = card,
 				selected = card.key == selectedKey,
+				workshopId = workshopId,
 				onClick = { onSelect(card.key) },
 				modifier = Modifier
 					.weight(1f)
@@ -1181,10 +1265,21 @@ private fun CardRow(
 private fun SceneCardTile(
 	card: SceneCard,
 	selected: Boolean,
+	workshopId: String?,
 	onClick: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val skin = rememberSceneSkin(card.stage)
+	val name = card.name.ifBlank { stringResource(R.string.home_unnamed) }
+	// The tile has no monogram to replace: a picture-less card keeps the text
+	// tile it has always been, and only a card with pictures gains a face.
+	val pictures = roleplayCardImages(card.roleplayCard())
+	val portraitPath = pictures.firstOrNull()
+	val portrait = if (portraitPath != null) {
+		rememberCardImage(workshopId, portraitPath, maxDimension = 128)
+	} else {
+		null
+	}
 	Column(
 		modifier = modifier
 			.clip(RoundedCornerShape(10.dp))
@@ -1229,9 +1324,16 @@ private fun SceneCardTile(
 					MaterialTheme.colorScheme.onSurfaceVariant
 				},
 			)
+			// The face sits in the corner, not beside the name: on a two-column
+			// phone wall the words only have ~120dp and a portrait in that row
+			// would ellipsize every character with a long name.
+			if (pictures.isNotEmpty()) {
+				Spacer(Modifier.weight(1f))
+				CardPortrait(image = portrait, name = name, size = 40.dp)
+			}
 		}
 		Text(
-			text = card.name.ifBlank { stringResource(R.string.home_unnamed) },
+			text = name,
 			style = MaterialTheme.typography.titleMedium,
 			color = MaterialTheme.colorScheme.onSurface,
 			maxLines = 2,
@@ -1311,6 +1413,11 @@ private fun SceneCardDetail(
 					color = MaterialTheme.colorScheme.primary,
 				)
 			}
+
+			// The card's pictures, above its text: a face is what makes two
+			// cards with similar names different, and looking is a reading move
+			// that writes nothing.
+			CardPicturesSection(card = card, workshopId = state.workshopId)
 
 			when (card) {
 				is SceneCard.Assistant -> CharacterCardSection(card.card)
@@ -1427,6 +1534,17 @@ private fun ScenePagePreview(
 ) {
 	val skin = rememberSceneSkin(card.stage)
 	val name = card.name.ifBlank { stringResource(R.string.home_unnamed) }
+	// The portrait is display data, like the stage: drawn from the workshop and
+	// never rendered into a request. A card with pictures names itself even
+	// when the scene has no stage, exactly as the conversation's page does.
+	val pictures = roleplayCardImages(card.roleplayCard())
+	val portraitPath = pictures.firstOrNull()
+	val portrait = if (portraitPath != null) {
+		rememberCardImage(sceneText.workshopId, portraitPath, maxDimension = 256)
+	} else {
+		null
+	}
+	var viewing by rememberSaveable(card.key) { mutableStateOf<String?>(null) }
 	val greeting = when (card) {
 		is SceneCard.Assistant -> card.card.greeting
 		is SceneCard.Story -> card.story.card.greeting
@@ -1453,8 +1571,19 @@ private fun ScenePagePreview(
 						.padding(horizontal = 16.dp, vertical = 14.dp),
 					verticalArrangement = Arrangement.spacedBy(6.dp),
 				) {
-					if (skin != null) {
-						SceneHeader(name = name, premise = premise, skin = skin)
+					if (skin != null || pictures.isNotEmpty()) {
+						SceneHeader(
+							name = name,
+							premise = premise,
+							skin = skin,
+							avatar = portrait,
+							avatarPresent = pictures.isNotEmpty(),
+							onAvatarClick = if (portraitPath != null && sceneText.workshopId != null) {
+								{ viewing = portraitPath }
+							} else {
+								null
+							},
+						)
 					} else {
 						Text(
 							text = name,
@@ -1495,6 +1624,109 @@ private fun ScenePagePreview(
 		}
 	}
 	if (skin != null) SceneTheme(skin) { page() } else page()
+	viewing?.let { start ->
+		ImageViewerDialog(
+			paths = pictures,
+			startAt = start,
+			workspaceId = sceneText.workshopId,
+			onDismiss = { viewing = null },
+		)
+	}
+}
+
+/**
+ * The card's portrait and gallery, read-only.
+ *
+ * The paths are workspace-relative display data ([roleplayCardImages]), so the
+ * section exists only when the card names at least one: a text-only card has no
+ * empty shelf. Tapping a picture opens the same full-screen viewer the
+ * transcript uses, starting at the picture tapped; closing it writes nothing.
+ */
+@Composable
+private fun CardPicturesSection(card: SceneCard, workshopId: String?) {
+	val roleplayCard = card.roleplayCard() ?: return
+	val paths = roleplayCardImages(roleplayCard)
+	if (paths.isEmpty()) return
+	val name = card.name.ifBlank { stringResource(R.string.home_unnamed) }
+	var viewing by rememberSaveable(card.key) { mutableStateOf<String?>(null) }
+	val portraitPath = roleplayCard.avatar.takeIf { it.isNotBlank() }
+	val gallery = paths.filter { it != portraitPath }.take(RoleplayLimits.MAX_GALLERY)
+	Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+		DetailHeading(stringResource(R.string.roleplay_gallery_title))
+		if (portraitPath != null) {
+			CardPortrait(
+				image = rememberCardImage(workshopId, portraitPath, maxDimension = 384),
+				name = name,
+				size = 84.dp,
+				onClick = if (workshopId != null) {
+					{ viewing = portraitPath }
+				} else {
+					null
+				},
+			)
+		}
+		gallery.chunked(3).forEach { row ->
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				row.forEach { path ->
+					CardGalleryThumb(
+						path = path,
+						name = name,
+						workshopId = workshopId,
+						onClick = if (workshopId != null) {
+							{ viewing = path }
+						} else {
+							null
+						},
+					)
+				}
+				// A short last row must not stretch its tiles: the grid stays a grid.
+				repeat(3 - row.size) { Spacer(Modifier.size(84.dp)) }
+			}
+		}
+	}
+	viewing?.let { start ->
+		ImageViewerDialog(
+			paths = paths,
+			startAt = start,
+			workspaceId = workshopId,
+			onDismiss = { viewing = null },
+		)
+	}
+}
+
+/** One gallery picture at a fixed square size; a missing file is a placeholder. */
+@Composable
+private fun CardGalleryThumb(
+	path: String,
+	name: String,
+	workshopId: String?,
+	onClick: (() -> Unit)?,
+) {
+	val image = rememberCardImage(workshopId, path, maxDimension = 384)
+	val shape = RoundedCornerShape(6.dp)
+	Box(
+		modifier = Modifier
+			.size(84.dp)
+			.clip(shape)
+			.background(MaterialTheme.colorScheme.surfaceVariant)
+			.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+		contentAlignment = Alignment.Center,
+	) {
+		if (image != null) {
+			Image(
+				bitmap = image,
+				contentDescription = name,
+				contentScale = ContentScale.Crop,
+				modifier = Modifier.matchParentSize(),
+			)
+		} else {
+			Icon(
+				imageVector = Icons.Outlined.BrokenImage,
+				contentDescription = stringResource(R.string.roleplay_gallery_missing),
+				tint = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
+	}
 }
 
 /**
@@ -1996,6 +2228,20 @@ private fun SceneImportDialog(
 			}
 		}
 	}
+}
+
+/**
+ * The card behind a picker entry, or null for a folder that cannot start a scene.
+ *
+ * The list presentations and the detail all read a card's pictures through
+ * here, so an assistant card, a workshop story and a shipped example cannot
+ * show different halves of the same card.
+ */
+private fun SceneCard.roleplayCard(): RoleplayCard? = when (this) {
+	is SceneCard.Assistant -> card
+	is SceneCard.Story -> story.card
+	is SceneCard.Builtin -> builtin.card
+	is SceneCard.Broken -> null
 }
 
 /**

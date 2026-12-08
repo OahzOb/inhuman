@@ -57,6 +57,25 @@ data class RoleplayCard(
 	val boundaries: String = "",
 	/** The user's own note on how to play this character. */
 	val authorNote: String = "",
+	/**
+	 * Optional portrait: a workspace-relative image path.
+	 *
+	 * Display data, never prompt content -- [RoleplayPrompt] does not render it,
+	 * so it cannot change a request or a cache prefix. The card editor copies
+	 * the user's picture into the workshop and stores the relative path, which
+	 * is why a scene can still draw it after the editing dialog is gone. See
+	 * [RoleplayCardImages] for the path rules and [RoleplayLimits.MAX_GALLERY]
+	 * for the gallery.
+	 */
+	val avatar: String = "",
+	/**
+	 * Optional gallery: workspace-relative image paths, in display order.
+	 *
+	 * Same rules as [avatar]. A scene's page shows the portrait, and the
+	 * portrait plus the gallery open as a full-screen viewer; both are reading
+	 * moves, not interaction. Empty means no gallery.
+	 */
+	val gallery: List<String> = emptyList(),
 	/** Sampling for this character; null means the provider/conversation default. */
 	val temperature: Double? = null,
 	val topP: Double? = null,
@@ -66,8 +85,8 @@ data class RoleplayCard(
 	val isBlank: Boolean
 		get() = name.isBlank() && description.isBlank() && personality.isBlank() &&
 			scenario.isBlank() && greeting.isBlank() && exampleDialogue.isBlank() &&
-			boundaries.isBlank() && authorNote.isBlank() &&
-			temperature == null && topP == null && maxTokens == null
+			boundaries.isBlank() && authorNote.isBlank() && avatar.isBlank() &&
+			gallery.isEmpty() && temperature == null && topP == null && maxTokens == null
 }
 
 /**
@@ -281,12 +300,14 @@ object RoleplayCodec {
 		if (text.isEmpty()) return null
 		val card = runCatching { json.decodeFromString(RoleplayCard.serializer(), text) }
 			.getOrNull() ?: return null
-		return card.takeUnless { it.isBlank }
+		return RoleplayCardImages.normalize(card).takeUnless { it.isBlank }
 	}
 
 	/** Encodes a card, or `""` when there is nothing to store (turns the feature off). */
-	fun encodeCard(card: RoleplayCard): String =
-		if (card.isBlank) "" else json.encodeToString(RoleplayCard.serializer(), card)
+	fun encodeCard(card: RoleplayCard): String {
+		val canonical = RoleplayCardImages.normalize(card)
+		return if (canonical.isBlank) "" else json.encodeToString(RoleplayCard.serializer(), canonical)
+	}
 
 	fun decodeScene(raw: String?): RoleplayScene? {
 		val text = raw?.trim().orEmpty()
@@ -442,6 +463,23 @@ object RoleplayLimits {
 
 	/** All personas together, so a cast cannot crowd the scene out of the window. */
 	const val MAX_CAST_CHARS = 4 * 1024
+
+	/**
+	 * How many gallery images a card may carry.
+	 *
+	 * A gallery is looked at, not scrolled forever; the page shows the portrait
+	 * and opens the portrait plus these images in one viewer. Nine is the same
+	 * grid a post uses, so the two reading surfaces feel the same.
+	 */
+	const val MAX_GALLERY = 9
+
+	/**
+	 * A workspace-relative image path is a name, not a paragraph.
+	 *
+	 * The ceiling exists to keep a malformed card from carrying a kilobyte of
+	 * "path"; the workspace's own name rules are the real fence.
+	 */
+	const val IMAGE_PATH_MAX = 240
 
 	/** Sampling ranges the editor offers and the importer clamps to. */
 	const val TEMPERATURE_MAX = 2.0

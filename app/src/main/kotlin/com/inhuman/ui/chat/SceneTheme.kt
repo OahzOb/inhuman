@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
@@ -74,6 +75,7 @@ import com.inhuman.core.engine.roleplay.StageOrnament
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.core.engine.roleplay.StagePanelField
 import com.inhuman.core.engine.roleplay.StagePanelPlacement
+import com.inhuman.ui.roleplay.CardPortrait
 import com.inhuman.core.engine.roleplay.StageParagraph
 import com.inhuman.core.engine.roleplay.StageSheet
 import com.inhuman.core.engine.roleplay.StageSpeech
@@ -507,6 +509,18 @@ internal fun SceneHeader(
     skin: SceneSkin?,
     style: StageHeaderStyle = StageHeaderStyle.Editorial,
     modifier: Modifier = Modifier,
+    /**
+     * The character's portrait, when the card names one.
+     *
+     * Display data: the card's images never reach the prompt. This is the same
+     * `CardPortrait` the picker and the card editor draw, so the character has
+     * one face everywhere; [avatarPresent] is true even while the picture is
+     * still decoding, so the name and its portrait do not jump when it arrives.
+     */
+    avatar: ImageBitmap? = null,
+    avatarPresent: Boolean = false,
+    /** Tapping the portrait opens the gallery; null when it is decorative. */
+    onAvatarClick: (() -> Unit)? = null,
 ) {
     val kicker = skin?.kicker.orEmpty()
     val accent = MaterialTheme.colorScheme.primary
@@ -581,15 +595,43 @@ internal fun SceneHeader(
     ) {
         when (style) {
             StageHeaderStyle.Editorial -> {
-                if (skin != null && kicker.isNotBlank()) {
-                    Eyebrow(text = kicker, color = accent)
+                val words: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (skin != null && kicker.isNotBlank()) {
+                            Eyebrow(text = kicker, color = accent)
+                        }
+                        title()
+                        premiseLine()
+                    }
                 }
-                title()
-                premiseLine()
+                if (avatarPresent) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CardPortrait(
+                            image = avatar,
+                            name = name,
+                            size = 56.dp,
+                            onClick = onAvatarClick,
+                        )
+                        Box(modifier = Modifier.weight(1f)) { words() }
+                    }
+                } else {
+                    words()
+                }
                 Spacer(Modifier.height(2.dp))
                 Hairline(color = MaterialTheme.colorScheme.outlineVariant)
             }
             StageHeaderStyle.Plate -> {
+                if (avatarPresent) {
+                    CardPortrait(
+                        image = avatar,
+                        name = name,
+                        size = 64.dp,
+                        onClick = onAvatarClick,
+                    )
+                }
                 if (skin != null && kicker.isNotBlank()) {
                     Text(
                         text = kicker.uppercase(),

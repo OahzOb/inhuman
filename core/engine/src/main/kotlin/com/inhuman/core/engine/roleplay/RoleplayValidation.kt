@@ -98,6 +98,12 @@ object RoleplayValidator {
 		RoleplayLimits.cardErrors(card).forEach { error ->
 			issues += Issue(fieldName(error.field), lengthProblem(error))
 		}
+		// The images are display data, but a bad reference is still a file the
+		// model cannot see and the page cannot draw: report it like any other
+		// malformed field instead of letting the editor save a silent placeholder.
+		RoleplayCardImages.findings(card).forEach { finding ->
+			issues += Issue(finding.field, finding.problem.describe())
+		}
 		samplingIssues(card, issues)
 		return Result(Kind.Card, issues, cardSummary(card))
 	}
@@ -286,6 +292,8 @@ object RoleplayValidator {
 		append(if (set.isEmpty()) "no fields set" else "fields set: ${set.size} (${set.joinToString(", ")})")
 		append("; greeting: ")
 		append(if (card.greeting.isNotBlank()) "yes" else "no")
+		val images = RoleplayCardImages.all(card)
+		if (images.isNotEmpty()) append("; images: ${images.size}")
 	}
 
 	private fun sceneSummary(scene: RoleplayScene): String = buildString {

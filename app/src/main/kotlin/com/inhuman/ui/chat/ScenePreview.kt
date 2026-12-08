@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import com.inhuman.core.design.Layout
 import com.inhuman.core.engine.roleplay.RoleplayCastMember
@@ -59,6 +60,19 @@ internal fun ScenePageSurface(
      * for a preview card, which is sized by its content.
      */
     fillHeight: Boolean = true,
+    /**
+     * The character's portrait, when the card names one.
+     *
+     * Display data like the stage's palette: it is drawn from a workspace file
+     * and never reaches the prompt. [avatarPresent] is true even while the
+     * bitmap is still decoding or when the file is gone, because a card with
+     * pictures must still name itself -- [SceneHeader] falls back to the
+     * monogram. Tapping the portrait is a reading move (the gallery viewer);
+     * null when there is nothing to open.
+     */
+    avatar: ImageBitmap? = null,
+    avatarPresent: Boolean = false,
+    onAvatarClick: (() -> Unit)? = null,
 ) {
     val skin = rememberSceneSkin(stage, darkOverride)
     val style = StageHeaderStyle.from(stage?.header ?: "")
@@ -83,8 +97,19 @@ internal fun ScenePageSurface(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (skin != null || front != null) {
-                        SceneHeader(name = name, premise = premise, skin = skin, style = style)
+                    // A card with pictures always names itself, even with no
+                    // stage and no front matter: the portrait is part of the
+                    // page's opening block.
+                    if (skin != null || front != null || avatarPresent) {
+                        SceneHeader(
+                            name = name,
+                            premise = premise,
+                            skin = skin,
+                            style = style,
+                            avatar = avatar,
+                            avatarPresent = avatarPresent,
+                            onAvatarClick = onAvatarClick,
+                        )
                     }
                     if (front != null) {
                         SceneFrontMatter(
@@ -124,6 +149,8 @@ internal fun ScenePageSurface(
  *
  * A scene with no stage still previews the neutral page; with front matter it
  * also gets the (neutral) header, because a furnished page still names itself.
+ * A card with a portrait gets that header too, so its face is on the page even
+ * when the scene has no stage.
  *
  * The card is content-sized on purpose: a fixed height clips a line at 1.5x
  * font scale, which reads as a broken page rather than as "more below". The
@@ -139,6 +166,10 @@ internal fun ScenePreviewCard(
     panelEntries: List<Pair<StagePanelField, String>>,
     cast: List<RoleplayCastMember> = emptyList(),
     modifier: Modifier = Modifier,
+    /** The card's portrait, passed through to the header; see [ScenePageSurface]. */
+    avatar: ImageBitmap? = null,
+    avatarPresent: Boolean = false,
+    onAvatarClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(8.dp)
     Box(
@@ -156,6 +187,9 @@ internal fun ScenePreviewCard(
             panelEntries = panelEntries,
             cast = cast,
             fillHeight = false,
+            avatar = avatar,
+            avatarPresent = avatarPresent,
+            onAvatarClick = onAvatarClick,
         )
     }
 }

@@ -106,6 +106,10 @@ import com.inhuman.ui.common.groupSelection
 import com.inhuman.ui.common.groupToggle
 import com.inhuman.ui.common.toolBlurb
 import com.inhuman.ui.common.toolGroups
+import com.inhuman.ui.roleplay.CardImageImport
+import com.inhuman.ui.roleplay.CardImageSlot
+import com.inhuman.ui.roleplay.CardPortrait
+import com.inhuman.ui.roleplay.rememberCardImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -149,8 +153,13 @@ fun AgentsScreen(
 	// Read here rather than in the view model, whose context follows the system
 	// locale instead of the UI's.
 	val workshopName = stringResource(R.string.workshop_name)
+	val context = LocalContext.current
 	var pendingDelete by remember { mutableStateOf<AgentEntity?>(null) }
 	LaunchedEffect(Unit) { viewModel.refreshGlobalSwitches() }
+	// The card editor's pictures are workshop files; resolving the workshop when
+	// the screen opens means the editor draws thumbnails immediately instead of
+	// waiting for its first import.
+	LaunchedEffect(Unit) { viewModel.ensureCardWorkshop(workshopName) }
 	LaunchedEffect(pendingDraft) {
 		val draft = pendingDraft ?: return@LaunchedEffect
 		viewModel.openProposal(draft)
@@ -252,6 +261,7 @@ fun AgentsScreen(
 				items(state.agents, key = { it.id }) { agent ->
 					AgentRow(
 						agent = agent,
+						workspaceId = state.cardWorkshopId,
 						providerName = state.providers
 							.firstOrNull { it.id == agent.providerId }?.name
 							?: stringResource(R.string.agents_provider_fallback),
@@ -302,6 +312,21 @@ fun AgentsScreen(
 			onSave = viewModel::save,
 			onDismiss = viewModel::closeEditor,
 			onExportCard = { card -> viewModel.openCardExport(card, workshopName) },
+			cardWorkshopId = state.cardWorkshopId,
+			onImportCardImage = { slot, uri ->
+				// The copy lands in the workshop regardless of whether the card
+				// editor is still open; the view model owns the IO thread and
+				// returns the path the dialog stores.
+				viewModel.ensureCardWorkshop(workshopName)
+				viewModel.importCardImage(
+					workshopName = workshopName,
+					characterName = draft.name.ifBlank {
+						context.getString(R.string.roleplay_character_fallback)
+					},
+					slot = slot,
+					uri = uri,
+				)
+			},
 			onOpenSettings = onOpenSettings,
 			error = state.error,
 			onClearError = viewModel::clearError,
@@ -337,12 +362,17 @@ fun AgentsScreen(
 @Composable
 private fun AgentRow(
 	agent: AgentEntity,
+	/** The workshop holding card pictures, for the row's portrait. */
+	workspaceId: String?,
 	providerName: String,
 	modelLabel: String,
 	onEdit: () -> Unit,
 	onMakeDefault: () -> Unit,
 	onDelete: (() -> Unit)?,
 ) {
+	val card = RoleplayCodec.decodeCard(agent.rpJson)
+	val avatar = card?.avatar?.takeIf { it.isNotBlank() }
+	val avatarImage = if (avatar != null) rememberCardImage(workspaceId, avatar) else null
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
@@ -351,6 +381,12 @@ private fun AgentRow(
 		verticalArrangement = Arrangement.spacedBy(5.dp),
 	) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
+			// The picture is how a scene picker recognises a character, so the
+			// list it is picked from shows the same face.
+			if (avatar != null) {
+				CardPortrait(image = avatarImage, name = agent.name, size = 40.dp)
+				Spacer(Modifier.size(Layout.Space.InMessage))
+			}
 			Text(
 				text = agent.name.ifBlank { stringResource(R.string.home_unnamed) },
 				style = MaterialTheme.typography.titleMedium,
@@ -455,7 +491,6 @@ private fun AgentRow(
 		// assistant, with the whole text one tap away in the editor. A card-only
 		// character has no instructions, so its card's description is what makes
 		// it recognisable -- an empty line under a name is not.
-		val card = RoleplayCodec.decodeCard(agent.rpJson)
 		val cardSummary = stringResource(R.string.roleplay_card_set)
 		val summary = agent.systemPrompt
 			.ifBlank { card?.description.orEmpty() }
@@ -511,6 +546,10 @@ private fun AgentEditor(
 	onSave: () -> Unit,
 	onDismiss: () -> Unit,
 	onExportCard: (RoleplayCard) -> Unit,
+	/** The workshop a card's pictures are stored in; null until it resolves. */
+	cardWorkshopId: String?,
+	/** Copy one picked card picture into that workshop; null hides the controls. */
+	onImportCardImage: (suspend (CardImageSlot, Uri) -> CardImageImport)?,
 	onOpenSettings: () -> Unit,
 	error: String? = null,
 	onClearError: () -> Unit = {},
@@ -1364,6 +1403,8 @@ includePdfVision = true,
 			// Imported cards may use the `{{char}}` placeholder; the assistant's
 			// own name is the value this card's scenes will use.
 			characterName = draft.name,
+			workspaceId = cardWorkshopId,
+			onImportCardImage = onImportCardImage,
 		)
 	}
 

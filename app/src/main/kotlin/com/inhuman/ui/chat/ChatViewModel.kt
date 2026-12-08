@@ -68,6 +68,7 @@ import com.inhuman.core.engine.projection.estimateTokens
 import com.inhuman.core.engine.projection.planProjection
 import com.inhuman.core.engine.projection.weightedChars
 import com.inhuman.core.engine.roleplay.RoleplayCard
+import com.inhuman.core.engine.roleplay.RoleplayCardImages
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayFormatTool
 import com.inhuman.core.engine.roleplay.RoleplayOpening
@@ -828,6 +829,7 @@ class ChatViewModel(
 				it.copy(
 					roleplayCharacter = roleplayCard() != null,
 					roleplayName = rpSnapshot?.characterName.orEmpty(),
+					roleplayImages = frozenCardImages(),
 					roleplayScene = roleplayScene(),
 					roleplayReloadable = liveAssistantCard() != null,
 				)
@@ -2092,6 +2094,7 @@ class ChatViewModel(
 							error = null,
 							roleplayCharacter = roleplayCard() != null,
 							roleplayName = rpSnapshot?.characterName.orEmpty(),
+							roleplayImages = frozenCardImages(),
 							roleplayScene = roleplayScene(),
 							roleplayReloadable = liveAssistantCard() != null,
 						)
@@ -2125,6 +2128,16 @@ class ChatViewModel(
 	 */
 	private fun liveAssistantCard(): RoleplayCard? =
 		agent?.rpJson?.takeIf { it.isNotBlank() }?.let { RoleplayCodec.decodeCard(it) }
+
+	/**
+	 * The frozen card's display images, portrait first.
+	 *
+	 * The scene page's header reads the snapshot, not the live assistant, for
+	 * the same reason [roleplayName] does: a card edit must not change a story's
+	 * face mid-story. Empty when the card has no pictures.
+	 */
+	private fun frozenCardImages(): List<String> =
+		RoleplayCodec.decodeCard(rpSnapshot?.card)?.let(RoleplayCardImages::all).orEmpty()
 
 	/**
 	 * Create the scene a proposal card prepared, then open it.

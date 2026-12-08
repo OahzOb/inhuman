@@ -722,7 +722,15 @@ class ConversationsViewModel(
 						format = scene?.format.orEmpty(),
 						notes = scene?.notes.orEmpty(),
 						modelAssistantId = pickerNow.defaultAssistantId,
-						notice = context.getString(R.string.scene_import_done, story.folder),
+						notice = if (done.imported.imagesSkipped.isNotEmpty()) {
+							context.getString(
+								R.string.scene_import_images_skipped,
+								story.folder,
+								done.imported.imagesSkipped.size,
+							)
+						} else {
+							context.getString(R.string.scene_import_done, story.folder)
+						},
 					),
 				)
 			}

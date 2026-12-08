@@ -845,6 +845,24 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `docs/proposals/rp-formatting.md` §9 (P0a is text-only; P1/P2 were not taken).
   `RoleplayCardImportTest` pins the formats, the cleanup, the truncation and the
   failure reasons.
+- **A card's pictures are display data stored in the workshop.** A card may carry
+  `avatar` (one image) and `gallery` (up to 9), both workspace-relative paths
+  chosen by the user in the card editor; the bytes are copied into
+  `rp/cards/<slug>/` through the ordinary `WorkspaceTransfer` rules. They are
+  **not prompt content** -- `RoleplayPrompt` never renders them, so they cannot
+  change a request or a cache prefix -- and removing a reference never deletes
+  the file, because an exported story may share it. The picker covers/detail and
+  the scene page header draw the portrait and open the portrait + gallery in the
+  existing full-screen viewer (reading moves only). Path shape is validated in
+  `core/engine/.../roleplay/RoleplayCardImages.kt` and reported by `rp_validate`;
+  a missing file is a monogram, never a fetch. The workshop agent may see the
+  fields in `rp_format` but has no import path; do not add one, and do not store
+  a URI, URL or base64 in the card. A story copied from another workspace carries
+  its card's pictures into the copy's `assets/` and rewrites the paths
+  (`RoleplayStoryLoader.importStory`); a picture that cannot be copied is dropped
+  from the copied card and reported, never kept as a broken path.
+  `RoleplayCardImagesTest` and `CardImageFilesTest` pin it;
+  `docs/proposals/rp-card-images.md`, `docs/07-gotchas.md` A64.
 - **A new scene starts from the picker, and its sources share the tool's
   validator.** The picker (`SceneGallery.kt`; state and pure rules in
   `ScenePicker.kt`: `SceneCard` Assistant/Story/Broken, `ScenePickerState`,
@@ -855,8 +873,9 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   cannot disagree. The scan is bounded (root `rp`, depth 3, 200 folders, 60
   stories, a truncated list says so; an absent root is empty, not an error).
   A story imported from another permanent workspace is **copied**
-  (`RoleplayStoryLoader.importStory` → `WorkspaceCopy`/`WorkspaceTransfer`; only
-  the two files; source untouched) -- never a reference. The card JSON is copied
+  (`RoleplayStoryLoader.importStory` → `WorkspaceCopy`/`WorkspaceTransfer`; the
+  two story files plus the card's pictures into the copy's `assets/`; source
+  untouched) -- never a reference. The card JSON is copied
   into `rpSnapshotJson` verbatim; a card file's optional `name` is the scene
   title and `{{char}}` (then the chosen assistant name, then the folder name).
   Every new scene binds the workshop while its tools remain the explicit empty

@@ -66,11 +66,18 @@ sealed interface StoryImport {
 	 * @param files the file names copied, in order.
 	 * @param sceneSkipped non-null when `scene.json` exists but could not be
 	 *   copied; the folder still starts a scene without it.
+	 * @param imagesCopied how many of the card's pictures were copied into the
+	 *   copy's `assets/` folder and rewritten into its card JSON.
+	 * @param imagesSkipped the card's picture paths that could not be copied; the
+	 *   rewritten card drops them, because a path into the source workspace is
+	 *   not a path this one has.
 	 */
 	data class Ok(
 		val folder: String,
 		val files: List<String>,
 		val sceneSkipped: String? = null,
+		val imagesCopied: Int = 0,
+		val imagesSkipped: List<String> = emptyList(),
 	) : StoryImport
 
 	data class Failed(val reason: String) : StoryImport
@@ -275,8 +282,99 @@ object RoleplayStoryLoader {
 				is WorkspaceTransfer.Outcome.Failed -> sceneSkipped = outcome.reason
 			}
 		}
-		return StoryImport.Ok(targetFolder, copied, sceneSkipped)
+		// The card's pictures are workspace files too, but they live wherever
+		// the source card put them (usually `rp/cards/<slug>/`), and a path from
+		// one workspace means nothing in another. Copy them beside the story and
+		// rewrite the card, so the copy does not arrive with a gallery of broken
+		// references. A picture that cannot be copied is dropped from the
+		// rewritten card and reported, never kept as a path that cannot resolve.
+		val images = copyCardImages(source, target, targetFolder, cardPath)
+		if (images is ImageCopy.Failed) return StoryImport.Failed(images.reason)
+		val imageCopy = images as ImageCopy.Done
+		return StoryImport.Ok(
+			targetFolder,
+			copied,
+			sceneSkipped,
+			imagesCopied = imageCopy.copied,
+			imagesSkipped = imageCopy.skipped,
+		)
 	}
+
+	/** What carrying a card's pictures into the copied story produced. */
+	private sealed interface ImageCopy {
+		data class Done(
+			val copied: Int = 0,
+			val skipped: List<String> = emptyList(),
+		) : ImageCopy
+
+		data class Failed(val reason: String) : ImageCopy
+	}
+
+	/**
+	 * Copy a card's pictures into `<targetFolder>/assets/` and rewrite its paths.
+	 *
+	 * The card was already copied verbatim by [importStory]; this overwrites it
+	 * with the same card whose `avatar`/`gallery` now point at the copies. The
+	 * source card is read through the same ceiling as [load]. A card that cannot
+	 * be decoded or has no pictures is left exactly as copied -- importing a
+	 * broken story is still allowed, and a story without pictures needs no
+	 * rewrite.
+	 */
+	private fun copyCardImages(
+		source: SessionWorkspace,
+		target: SessionWorkspace,
+		targetFolder: String,
+		cardPath: String,
+	): ImageCopy {
+		val cardFile = when (val resolved = source.resolve(cardPath)) {
+			is SessionWorkspace.Resolution.Ok -> resolved.file
+			is SessionWorkspace.Resolution.Rejected -> return ImageCopy.Done()
+		}
+		val raw = when (val read = read(source, cardFile)) {
+			is ReadResult.Ok -> read.text
+			is ReadResult.Failed -> return ImageCopy.Done()
+		}
+		val card = RoleplayCodec.decodeCard(raw) ?: return ImageCopy.Done()
+		val images = RoleplayCardImages.all(card)
+		if (images.isEmpty()) return ImageCopy.Done()
+
+		val assets = join(targetFolder, ASSETS)
+		val rewritten = mutableMapOf<String, String>()
+		val skipped = mutableListOf<String>()
+		for (path in images) {
+			when (val outcome = WorkspaceCopy.file(source, path, target, assets)) {
+				is WorkspaceTransfer.Outcome.Ok -> rewritten[path] = outcome.relativePath
+				is WorkspaceTransfer.Outcome.Failed -> skipped += path
+			}
+		}
+		// Rewritten even when nothing could be copied: a path into the source
+		// workspace is not usable here, so the copy must not keep it. The skipped
+		// list is what tells the user a picture was lost.
+		val updated = card.copy(
+			avatar = rewritten[card.avatar].orEmpty(),
+			gallery = card.gallery.mapNotNull { rewritten[it] },
+		)
+		val json = RoleplayCodec.encodeCard(updated)
+		if (json.isEmpty()) return ImageCopy.Done(copied = rewritten.size, skipped = skipped)
+		val destination = join(targetFolder, RoleplayStoryFiles.CARD)
+		return when (
+			val outcome = WorkspaceTransfer(target).import(
+				destinationPath = destination,
+				maxBytes = null,
+			) { java.io.ByteArrayInputStream(json.toByteArray(Charsets.UTF_8)) }
+		) {
+			is WorkspaceTransfer.Outcome.Ok ->
+				ImageCopy.Done(copied = rewritten.size, skipped = skipped)
+
+			is WorkspaceTransfer.Outcome.Failed -> ImageCopy.Failed(
+				"the story was copied but its card could not be rewritten for the " +
+					"pictures: ${outcome.reason}",
+			)
+		}
+	}
+
+	/** The folder inside a copied story that holds its pictures. */
+	private const val ASSETS = "assets"
 
 	/**
 	 * Load [folder] as a story.

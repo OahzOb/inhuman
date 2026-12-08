@@ -404,6 +404,15 @@ data class ChatUiState(
 	 */
 	val roleplayName: String = "",
 	/**
+	 * The frozen card's pictures, portrait first, for the page's header.
+	 *
+	 * Read from the same `rpSnapshotJson` as [roleplayName]: editing the live
+	 * assistant cannot change a story's face any more than it can rename the
+	 * character. Display data only -- the paths never reach the request. Empty
+	 * when the character has no pictures.
+	 */
+	val roleplayImages: List<String> = emptyList(),
+	/**
 	 * The conversation's scene, or null when it has none.
 	 *
 	 * Parsed for the scene dialog. The request builder reads the row through

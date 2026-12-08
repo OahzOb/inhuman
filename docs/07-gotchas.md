@@ -3435,3 +3435,33 @@ Two rules from that:
 The guard `if (isStreaming || deltas != null)` was the second half of the bug:
 `deltas` can stay non-null on a stored message, so a finished reply kept the
 library renderer even after the wiring existed.
+
+### A64. A card picture is a workspace path, display-only, and the card is not a file browser
+
+A role-play card's `avatar` / `gallery` are **workspace-relative image paths**,
+never device content URIs, URLs, app-private files or base64 in the card JSON.
+The editor copies the picked picture into the workshop through
+`WorkspaceTransfer` (so the quota, per-file ceiling and atomic replace are the
+ordinary import's), and the app draws it through the same provider URI as every
+other workspace image. Three consequences are load-bearing:
+
+- **`RoleplayPrompt` never renders the fields.** They are display data, so they
+  cannot change a request or a cache prefix, and a scene's frozen
+  `rpSnapshotJson.card` carries the paths without the prompt ever seeing one.
+  A test pins that the rendered card contains neither the path nor the word.
+- **Removing a reference does not delete the file.** An exported story folder
+  may reference the same picture; deleting on "remove from card" would silently
+  break that story. The workshop is user-visible, so cleanup is a user action.
+- **A bad reference is reported, not fetched.** `RoleplayCardImages.findings`
+  refuses URLs, absolute paths, `..`, backslashes and non-image suffixes, and
+  `rp_validate` prints them; a path that is well-formed but missing is a
+  monogram placeholder at paint time, never a network read and never a crash.
+  The type is decided by the bytes (signature), not by the picker's MIME or the
+  file name.
+
+Cross-workspace story import is part of the same rule: `importStory` copies the
+card's pictures into the copy's `assets/` and rewrites the paths in the copied
+card, so a copied story does not arrive with a gallery of references into the
+source workspace. A picture that cannot be copied is dropped from the copied card
+and reported (`imagesSkipped`); keeping the old path would be the broken-page
+bug this invariant exists to prevent. Design: `docs/proposals/rp-card-images.md`.

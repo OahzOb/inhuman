@@ -258,4 +258,59 @@ class RoleplayStoryLoaderTest {
 		assertTrue(result is StoryImport.Failed)
 		assertTrue((result as StoryImport.Failed).reason.contains("card.json"))
 	}
+
+	@Test
+	fun `import carries the card's pictures and rewrites their paths`() {
+		val (source, sourceRoot) = workspace("source")
+		val (target, targetRoot) = workspace("target")
+		File(sourceRoot, "rp/cards/archivist").mkdirs()
+		File(sourceRoot, "rp/cards/archivist/avatar.png").writeBytes(png())
+		File(sourceRoot, "rp/cards/archivist/one.jpg").writeBytes(jpeg())
+		story(
+			sourceRoot,
+			"rp/archivist",
+			"""{"name":"Archivist","avatar":"rp/cards/archivist/avatar.png",""" +
+				""""gallery":["rp/cards/archivist/one.jpg"]}""",
+		)
+
+		val ok = RoleplayStoryLoader.importStory(source, "rp/archivist", target) as StoryImport.Ok
+
+		assertEquals(2, ok.imagesCopied)
+		assertTrue(ok.imagesSkipped.isEmpty())
+		assertTrue(File(targetRoot, "rp/archivist/assets/avatar.png").isFile)
+		assertTrue(File(targetRoot, "rp/archivist/assets/one.jpg").isFile)
+		val loaded = RoleplayStoryLoader.load(target, "rp/archivist") as StoryOutcome.Ok
+		assertEquals("rp/archivist/assets/avatar.png", loaded.story.card.avatar)
+		assertEquals(
+			listOf("rp/archivist/assets/one.jpg"),
+			loaded.story.card.gallery,
+		)
+		// The source is a copy source, not a move: its files are still there.
+		assertTrue(File(sourceRoot, "rp/cards/archivist/avatar.png").isFile)
+	}
+
+	@Test
+	fun `a missing picture is dropped from the copied card and reported`() {
+		val (source, sourceRoot) = workspace("source")
+		val (target, targetRoot) = workspace("target")
+		story(
+			sourceRoot,
+			"rp/archivist",
+			"""{"name":"Archivist","gallery":["rp/cards/archivist/gone.png"]}""",
+		)
+
+		val ok = RoleplayStoryLoader.importStory(source, "rp/archivist", target) as StoryImport.Ok
+
+		assertEquals(0, ok.imagesCopied)
+		assertEquals(listOf("rp/cards/archivist/gone.png"), ok.imagesSkipped)
+		assertTrue(File(targetRoot, "rp/archivist/card.json").isFile)
+		val loaded = RoleplayStoryLoader.load(target, "rp/archivist") as StoryOutcome.Ok
+		assertTrue(loaded.story.card.gallery.isEmpty())
+	}
+
+	private fun png(): ByteArray = byteArrayOf(
+		0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+	) + ByteArray(8)
+
+	private fun jpeg(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) + ByteArray(8)
 }

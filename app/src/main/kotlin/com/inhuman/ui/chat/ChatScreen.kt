@@ -224,6 +224,7 @@ import com.inhuman.ui.common.groupToggle
 import com.inhuman.ui.common.toolBlurb
 import com.inhuman.ui.common.toolGroups
 import com.inhuman.ui.common.openWorkspaceFile
+import com.inhuman.ui.roleplay.rememberCardImage
 import com.inhuman.ui.common.WorkspaceAudioPlayer
 import com.inhuman.ui.common.exportFileName
 import com.inhuman.ui.settings.SettingsSectionId
@@ -355,6 +356,9 @@ fun ChatScreen(
 	val roleplayScene by fieldOf(viewModel.state, null) { it.roleplayScene }
 	// The page's identity is the frozen character name, not the scene title.
 	val roleplayName by fieldOf(viewModel.state, "") { it.roleplayName }
+	// The frozen card's pictures, portrait first. Display data: opening one is
+	// a reading move, and the paths never reach the request.
+	val roleplayImages by fieldOf(viewModel.state, emptyList<String>()) { it.roleplayImages }
 	// The reload button copies the live assistant's card into the frozen
 	// persona. A scene built from a workspace folder or an inline card has no
 	// live card to copy, so the button is hidden rather than allowed to empty it.
@@ -802,6 +806,9 @@ fun ChatScreen(
 	var showChatMenu by remember { mutableStateOf(false) }
 	var showScheduleDialog by remember { mutableStateOf(false) }
 	var showStatusPage by remember { mutableStateOf(false) }
+	// The character page's pictures open as one full-screen reader. Null means
+	// closed; a non-null value is the path the viewer starts on (the portrait).
+	var cardGalleryStart by remember { mutableStateOf<String?>(null) }
 	var showGenerateImage by remember { mutableStateOf(false) }
 	var showComfyRender by remember { mutableStateOf(false) }
 	var showDecision by remember { mutableStateOf(false) }
@@ -2015,14 +2022,24 @@ fun ChatScreen(
 					// and the name cannot be spoofed by a message. Front matter
 					// is page furniture, so it brings the header even when the
 					// scene has no stage: a furnished page still names itself.
+					// A character with pictures gets the header too, so its
+					// portrait is on the page even when the scene has no stage.
 					val sceneFront = roleplayScene?.front
-					if (sceneSkin != null || sceneFront != null) {
+					if (sceneSkin != null || sceneFront != null || roleplayImages.isNotEmpty()) {
 						item(key = "scene-header") {
+							val avatarPath = roleplayImages.firstOrNull().orEmpty()
 							SceneHeader(
 								name = roleplayName.ifBlank { displayTitle },
 								premise = roleplayScene?.premise.orEmpty(),
 								skin = sceneSkin,
 								style = StageHeaderStyle.from(sceneSkin?.stage?.header ?: ""),
+								avatar = rememberCardImage(workspaceId, avatarPath),
+								avatarPresent = roleplayImages.isNotEmpty(),
+								onAvatarClick = if (roleplayImages.isNotEmpty() && workspaceId != null) {
+									{ cardGalleryStart = roleplayImages.first() }
+								} else {
+									null
+								},
 							)
 						}
 					}
@@ -2756,6 +2773,18 @@ fun ChatScreen(
 				onJumpToMessage = { messageId -> jumpToMessageId = messageId },
 			)
 		}
+	}
+
+	// The character's pictures: the portrait first, then the gallery, in the
+	// same full-screen reader a reply's photos use. Opening one is a reading
+	// move; closing it writes nothing.
+	cardGalleryStart?.let { start ->
+		ImageViewerDialog(
+			paths = roleplayImages,
+			startAt = start,
+			workspaceId = workspaceId,
+			onDismiss = { cardGalleryStart = null },
+		)
 	}
 
 	// The Moments page is the posts half of the two-page layout: the chat keeps
@@ -3616,6 +3645,8 @@ fun ChatScreen(
 		SceneSettingsDialog(
 			initial = roleplayScene,
 			name = roleplayName.ifBlank { displayTitle },
+			avatarPath = roleplayImages.firstOrNull(),
+			avatarWorkspaceId = workspaceId,
 			streaming = isStreaming,
 			reloadEnabled = roleplayReloadable,
 			onSave = { scene ->
@@ -9047,6 +9078,10 @@ private fun SceneSettingsDialog(
 	initial: RoleplayScene?,
 	/** The page's identity in the header preview: the frozen character name. */
 	name: String,
+	/** The frozen card's portrait path, when it has one; display only. */
+	avatarPath: String? = null,
+	/** The workspace the portrait lives in; null hides the picture. */
+	avatarWorkspaceId: String? = null,
 	streaming: Boolean,
 	/** False when the live assistant has no card this scene could reload from. */
 	reloadEnabled: Boolean,
@@ -9291,6 +9326,14 @@ private fun SceneSettingsDialog(
 			style = MaterialTheme.typography.labelMedium,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
+		// The preview is the page the user will get, so the card's portrait is
+		// part of it: opening a scene must not change the page's opening block
+		// from what this dialog showed.
+		val avatarImage = if (avatarPath != null && avatarWorkspaceId != null) {
+			rememberCardImage(avatarWorkspaceId, avatarPath)
+		} else {
+			null
+		}
 		ScenePreviewCard(
 			stage = draftStage,
 			front = draftFront,
@@ -9299,6 +9342,8 @@ private fun SceneSettingsDialog(
 			body = scenePreviewBody(draftStage, RoleplayCast.roster(cast, name)),
 			panelEntries = panel,
 			cast = RoleplayCast.roster(cast, name),
+			avatar = avatarImage,
+			avatarPresent = avatarPath != null,
 		)
 		// The palette row is the first choice, so it is labelled and each chip
 		// carries the page's three tones: a name alone asked the reader to try

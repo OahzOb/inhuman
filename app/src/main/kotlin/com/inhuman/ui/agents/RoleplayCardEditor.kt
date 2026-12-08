@@ -5,17 +5,29 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,6 +40,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,6 +61,11 @@ import com.inhuman.core.engine.roleplay.RoleplayCardImport.UnsupportedPart
 import com.inhuman.core.engine.roleplay.RoleplayField
 import com.inhuman.core.engine.roleplay.RoleplayLimitError
 import com.inhuman.core.engine.roleplay.RoleplayLimits
+import com.inhuman.ui.roleplay.CardImageImport
+import com.inhuman.ui.roleplay.CardImageSlot
+import com.inhuman.ui.roleplay.CardPortrait
+import com.inhuman.ui.roleplay.message
+import com.inhuman.ui.roleplay.rememberCardImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +113,23 @@ internal fun RoleplayCardEditor(
 	onExport: ((RoleplayCard) -> Unit)? = null,
 	/** The assistant's name; imported `{{char}}` placeholders become this. */
 	characterName: String = "",
+	/**
+	 * The workshop the card's pictures live in, for loading thumbnails.
+	 *
+	 * Null until the screen resolves it. A thumbnail waits rather than failing,
+	 * and the portrait's monogram stands in meanwhile, so opening the editor
+	 * before the workshop is ready is a delay and not a dead end.
+	 */
+	workspaceId: String? = null,
+	/**
+	 * Copy one picked picture into the workshop and return the path the card
+	 * should store; null hides the picture section.
+	 *
+	 * Without a way to copy, the picture controls could only store a path that
+	 * names nothing -- or, worse, a content URI that stops resolving when the
+	 * picker's permission does.
+	 */
+	onImportCardImage: (suspend (CardImageSlot, Uri) -> CardImageImport)? = null,
 ) {
 	var edited by remember { mutableStateOf(card) }
 	var temperatureText by remember { mutableStateOf(card.temperature?.toString().orEmpty()) }
@@ -103,6 +139,10 @@ internal fun RoleplayCardEditor(
 	var importingCard by remember { mutableStateOf(false) }
 	var importError by remember { mutableStateOf<Int?>(null) }
 	var importWarnings by remember { mutableStateOf<CardImportWarnings?>(null) }
+	// Which slot the image picker is open for; the result arrives without it.
+	var pickingSlot by remember { mutableStateOf<CardImageSlot?>(null) }
+	var importingImage by remember { mutableStateOf(false) }
+	var imageError by remember { mutableStateOf<String?>(null) }
 	val context = LocalContext.current
 	val coroutineScope = rememberCoroutineScope()
 
@@ -159,6 +199,40 @@ internal fun RoleplayCardEditor(
 		}
 	}
 
+	// Pictures use their own launcher: the card file picker accepts any file,
+	// while this one must be limited to what the app can draw. The picker has no
+	// memory of why it was opened, so the slot travels beside it and the result
+	// is applied to that slot when the pick returns.
+	val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+		val slot = pickingSlot
+		pickingSlot = null
+		val importImage = onImportCardImage
+		if (uri == null || slot == null || importImage == null) {
+			return@rememberLauncherForActivityResult
+		}
+		coroutineScope.launch {
+			importingImage = true
+			imageError = null
+			val outcome = try {
+				importImage(slot, uri)
+			} catch (failure: Exception) {
+				// The callback owns the blocking work and returns its own failures;
+				// a throw must still clear the busy state rather than leave Save
+				// disabled for the rest of the dialog's life.
+				CardImageImport.Failed(CardImageImport.Reason.Unreadable)
+			}
+			importingImage = false
+			when (outcome) {
+				is CardImageImport.Ok -> edited = when (slot) {
+					CardImageSlot.Avatar -> edited.copy(avatar = outcome.path)
+					CardImageSlot.Gallery ->
+						edited.copy(gallery = edited.gallery + outcome.path)
+				}
+				is CardImageImport.Failed -> imageError = outcome.message(context)
+			}
+		}
+	}
+
 	val temperature = parseDoubleInput(temperatureText, 0.0..RoleplayLimits.TEMPERATURE_MAX)
 	val topP = parseDoubleInput(topPText, 0.0..RoleplayLimits.TOP_P_MAX)
 	val maxTokens = parseIntInput(
@@ -176,7 +250,10 @@ internal fun RoleplayCardEditor(
 	val errors = RoleplayLimits.cardErrors(proposed)
 	val cardChars = RoleplayLimits.cardChars(proposed)
 	val totalOver = errors.any { it.field == RoleplayField.CardTotal }
-	val canSave = !temperature.invalid && !topP.invalid && !maxTokens.invalid && errors.isEmpty()
+	// Saving mid-import would store a path whose bytes are not on disk yet, so
+	// the dialog stays open with the picture work until it lands.
+	val canSave = !temperature.invalid && !topP.invalid && !maxTokens.invalid &&
+		errors.isEmpty() && !importingImage
 
 	// The card's words, taken from the same labels the errors use, so a field
 	// that is too long names itself the way the user sees it.
@@ -317,6 +394,32 @@ internal fun RoleplayCardEditor(
 			},
 		)
 
+		// --- pictures -------------------------------------------------------
+		//
+		// Display data, not prompt content: a card is also what the scene page
+		// draws, and the pictures are files in the workshop rather than a second
+		// store. Hidden when this screen has no import path, so the section can
+		// never offer a control that stores a path naming nothing.
+		if (onImportCardImage != null) {
+			HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+			CardPicturesSection(
+				card = edited,
+				characterName = characterName,
+				workspaceId = workspaceId,
+				importing = importingImage,
+				error = imageError,
+				onPick = { slot ->
+					pickingSlot = slot
+					imagePicker.launch("image/*")
+				},
+				// Only the reference goes: an exported story folder may point at
+				// the same file, so deleting the bytes here could break a card
+				// this dialog cannot see.
+				onRemoveAvatar = { edited = edited.copy(avatar = "") },
+				onRemoveGallery = { path -> edited = edited.copy(gallery = edited.gallery - path) },
+			)
+		}
+
 		HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
 		Text(
@@ -416,6 +519,207 @@ internal fun RoleplayCardEditor(
 
 	importWarnings?.let { warnings ->
 		CardImportWarningsDialog(warnings = warnings, onDismiss = { importWarnings = null })
+	}
+}
+
+/** The portrait's size: big enough to judge a picture by before saving it. */
+private val PORTRAIT_SIZE = 96.dp
+
+/** Gallery cells per row, the cell's square, and the gap between cells. */
+private const val GALLERY_ROW = 3
+private val GALLERY_CELL = 72.dp
+private val GALLERY_GAP = 6.dp
+
+/** The remove control drawn over a thumbnail's corner. */
+private val REMOVE_BADGE = 22.dp
+
+/**
+ * The card's portrait and gallery.
+ *
+ * The pictures are files in the workshop, so a thumbnail is loaded through the
+ * workspace fence like every other image ([rememberCardImage]); a missing file
+ * is a placeholder, never a broken dialog. Removing a picture removes the
+ * reference only -- an exported story folder may point at the same file, so the
+ * editor cannot know whether the bytes are still in use -- and a new picture is
+ * copied into the workshop before its path is stored.
+ */
+@Composable
+private fun CardPicturesSection(
+	card: RoleplayCard,
+	characterName: String,
+	workspaceId: String?,
+	importing: Boolean,
+	error: String?,
+	onPick: (CardImageSlot) -> Unit,
+	onRemoveAvatar: () -> Unit,
+	onRemoveGallery: (String) -> Unit,
+) {
+	val avatar = card.avatar.takeIf { it.isNotBlank() }
+	val avatarImage = if (avatar != null) rememberCardImage(workspaceId, avatar) else null
+	val canAddGallery = card.gallery.size < RoleplayLimits.MAX_GALLERY
+
+	Text(
+		text = stringResource(R.string.roleplay_card_images),
+		style = MaterialTheme.typography.labelLarge,
+		color = MaterialTheme.colorScheme.onSurfaceVariant,
+	)
+	Text(
+		text = stringResource(R.string.roleplay_card_images_note),
+		style = MaterialTheme.typography.bodySmall,
+		color = MaterialTheme.colorScheme.onSurfaceVariant,
+	)
+
+	Text(
+		text = stringResource(R.string.roleplay_card_avatar),
+		style = MaterialTheme.typography.labelLarge,
+		color = MaterialTheme.colorScheme.onSurfaceVariant,
+	)
+	Row(
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
+	) {
+		CardPortrait(image = avatarImage, name = characterName, size = PORTRAIT_SIZE)
+		Column(verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed)) {
+			TextButton(onClick = { onPick(CardImageSlot.Avatar) }, enabled = !importing) {
+				Text(
+					stringResource(
+						if (avatar == null) {
+							R.string.roleplay_card_add_avatar
+						} else {
+							R.string.roleplay_card_change_avatar
+						},
+					),
+				)
+			}
+			if (avatar != null) {
+				TextButton(onClick = onRemoveAvatar, enabled = !importing) {
+					Text(
+						text = stringResource(R.string.roleplay_card_remove_image),
+						color = MaterialTheme.colorScheme.error,
+					)
+				}
+			}
+		}
+	}
+
+	Row(
+		modifier = Modifier.fillMaxWidth(),
+		horizontalArrangement = Arrangement.SpaceBetween,
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Text(
+			text = stringResource(R.string.roleplay_card_gallery),
+			style = MaterialTheme.typography.labelLarge,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Text(
+			text = stringResource(
+				R.string.roleplay_card_image_count,
+				card.gallery.size,
+				RoleplayLimits.MAX_GALLERY,
+			),
+			style = MaterialTheme.typography.labelLarge,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+	// The add cell is laid out as one more picture so the grid keeps a single
+	// shape; it disappears at the limit, and the count above is what says why.
+	val cells = card.gallery.size + if (canAddGallery) 1 else 0
+	for (start in 0 until cells step GALLERY_ROW) {
+		Row(horizontalArrangement = Arrangement.spacedBy(GALLERY_GAP)) {
+			for (index in start until minOf(start + GALLERY_ROW, cells)) {
+				if (index < card.gallery.size) {
+					GalleryThumbnail(
+						path = card.gallery[index],
+						workspaceId = workspaceId,
+						enabled = !importing,
+						onRemove = { onRemoveGallery(card.gallery[index]) },
+					)
+				} else {
+					AddGalleryCell(enabled = !importing, onClick = { onPick(CardImageSlot.Gallery) })
+				}
+			}
+		}
+	}
+	if (importing) {
+		Text(
+			text = stringResource(R.string.roleplay_card_adding_image),
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+	error?.let { message ->
+		Text(
+			text = message,
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.error,
+		)
+	}
+}
+
+/** One gallery picture, with its remove control over the corner. */
+@Composable
+private fun GalleryThumbnail(
+	path: String,
+	workspaceId: String?,
+	enabled: Boolean,
+	onRemove: () -> Unit,
+) {
+	val image = rememberCardImage(workspaceId, path)
+	Box(modifier = Modifier.size(GALLERY_CELL)) {
+		Box(
+			modifier = Modifier
+				.fillMaxSize()
+				.clip(RoundedCornerShape(8.dp))
+				.background(MaterialTheme.colorScheme.surfaceVariant),
+			contentAlignment = Alignment.Center,
+		) {
+			if (image != null) {
+				Image(
+					bitmap = image,
+					contentDescription = null,
+					contentScale = ContentScale.Crop,
+					modifier = Modifier.matchParentSize(),
+				)
+			}
+		}
+		// On the picture rather than under it: a gallery is small, and a second
+		// row of buttons per cell would make the grid read as two lists.
+		Box(
+			modifier = Modifier
+				.align(Alignment.TopEnd)
+				.size(REMOVE_BADGE)
+				.clip(CircleShape)
+				.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+				.clickable(enabled = enabled, onClick = onRemove),
+			contentAlignment = Alignment.Center,
+		) {
+			Icon(
+				imageVector = Icons.Filled.Close,
+				contentDescription = stringResource(R.string.roleplay_card_remove_image),
+				tint = MaterialTheme.colorScheme.onSurface,
+				modifier = Modifier.size(12.dp),
+			)
+		}
+	}
+}
+
+/** The empty cell that opens the picker for a gallery picture. */
+@Composable
+private fun AddGalleryCell(enabled: Boolean, onClick: () -> Unit) {
+	Box(
+		modifier = Modifier
+			.size(GALLERY_CELL)
+			.clip(RoundedCornerShape(8.dp))
+			.background(MaterialTheme.colorScheme.surfaceVariant)
+			.clickable(enabled = enabled, onClick = onClick),
+		contentAlignment = Alignment.Center,
+	) {
+		Icon(
+			imageVector = Icons.Filled.Add,
+			contentDescription = stringResource(R.string.roleplay_card_add_gallery),
+			tint = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
 	}
 }
 
