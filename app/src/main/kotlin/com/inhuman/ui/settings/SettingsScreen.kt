@@ -1687,11 +1687,7 @@ fun SettingsScreen(
 						stringResource(R.string.settings_layout_comfortable)
 				},
 			) {
-				Text(
-					text = stringResource(R.string.settings_layout_body),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
+				DisplayGroupTitle(stringResource(R.string.settings_layout_title))
 				FlowRowCompat {
 					com.inhuman.core.design.LayoutPreference.entries.forEach { preference ->
 						FilterChip(
@@ -1719,20 +1715,12 @@ fun SettingsScreen(
 						)
 					}
 				}
+				DisplayNote(stringResource(R.string.settings_layout_body))
 				HorizontalDivider(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,
 				)
-				Text(
-					text = stringResource(R.string.settings_skin_title),
-					style = MaterialTheme.typography.titleSmall,
-					color = MaterialTheme.colorScheme.onSurface,
-				)
-				Text(
-					text = stringResource(R.string.settings_skin_body),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
+				DisplayGroupTitle(stringResource(R.string.settings_skin_title))
 				FlowRowCompat {
 					WorkbenchSkin.entries.forEach { skin ->
 						FilterChip(
@@ -1764,20 +1752,12 @@ fun SettingsScreen(
 						)
 					}
 				}
+				DisplayNote(stringResource(R.string.settings_skin_body))
 				HorizontalDivider(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,
 				)
-				Text(
-					text = stringResource(R.string.settings_theme_title),
-					style = MaterialTheme.typography.titleSmall,
-					color = MaterialTheme.colorScheme.onSurface,
-				)
-				Text(
-					text = stringResource(R.string.settings_theme_body),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
+				DisplayGroupTitle(stringResource(R.string.settings_theme_title))
 				FlowRowCompat {
 					com.inhuman.core.design.ThemePalette.entries.forEach { preference ->
 						FilterChip(
@@ -1819,6 +1799,12 @@ fun SettingsScreen(
 						)
 					}
 				}
+				DisplayNote(stringResource(R.string.settings_theme_body))
+				HorizontalDivider(
+					modifier = Modifier.padding(vertical = 8.dp),
+					color = MaterialTheme.colorScheme.outlineVariant,
+				)
+				DisplayGroupTitle(stringResource(R.string.settings_theme_mode_title))
 				FlowRowCompat {
 					com.inhuman.core.design.ThemeMode.entries.forEach { mode ->
 						FilterChip(
@@ -1848,16 +1834,7 @@ fun SettingsScreen(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,
 				)
-				Text(
-					text = stringResource(R.string.settings_surface_title),
-					style = MaterialTheme.typography.titleSmall,
-					color = MaterialTheme.colorScheme.onSurface,
-				)
-				Text(
-					text = stringResource(R.string.settings_surface_body),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
+				DisplayGroupTitle(stringResource(R.string.settings_surface_title))
 				FlowRowCompat {
 					com.inhuman.core.design.SurfaceFamily.entries.forEach { family ->
 						val swatch = com.inhuman.core.design.surfaceColors(family)
@@ -1899,6 +1876,8 @@ fun SettingsScreen(
 						)
 					}
 				}
+				DisplayNote(stringResource(R.string.settings_surface_body))
+				DisplayNote(stringResource(R.string.settings_display_footnote))
 				HorizontalDivider(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,
@@ -4188,4 +4167,31 @@ private fun SkinSwatch(skin: WorkbenchSkin) {
 				.background(accent.lightPrimary, CircleShape)
 		)
 	}
+}
+
+@Composable
+private fun DisplayGroupTitle(text: String) {
+	val page = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	Text(
+		text = text,
+		style = if (page) {
+			MaterialTheme.typography.labelMedium
+		} else {
+			MaterialTheme.typography.titleSmall
+		},
+		color = if (page) {
+			MaterialTheme.colorScheme.onSurfaceVariant
+		} else {
+			MaterialTheme.colorScheme.onSurface
+		},
+	)
+}
+
+@Composable
+private fun DisplayNote(text: String) {
+	Text(
+		text = text,
+		style = MaterialTheme.typography.bodySmall,
+		color = MaterialTheme.colorScheme.onSurfaceVariant,
+	)
 }

@@ -463,17 +463,17 @@
 	<string name="settings_layout_auto">自动：跟随当前窗口</string>
 	<string name="settings_layout_compact">紧凑：单列布局，间距更小</string>
 	<string name="settings_layout_comfortable">舒适：宽布局，边距更大</string>
-	<string name="settings_layout_body">自动会跟随当前窗口，包括旋转、分屏和折叠屏。紧凑会在平板上强制单列；舒适会保留宽布局。这是阅读偏好，不是屏幕比例选择器。</string>
+	<string name="settings_layout_body">自动跟随窗口；紧凑在平板上强制单列，舒适保留宽布局。</string>
 	<string name="settings_skin_title">皮肤</string>
-	<string name="settings_skin_body">皮肤是整套外观：配色、底材、圆角、间距节奏、正文字声、空页材质，以及（纸页世界的）版式与图标一起换成另一个世界。工作台保持原有外观；手稿是棕墨纸页、衬线正文与纸纹；仪器是冷灰机台、直角、扫描线与靛蓝信号；纸页把 App 变成一本印出来的工作志：报头首页、带规线的阅读栏、脚注与书写线输入区。选择皮肤会把配色与底材一起带过去，下面两行仍可单独微调。这只是外观选择，不改变任何能力。</string>
+	<string name="settings_skin_body">整套外观一起换：配色、底材、圆角、间距、字体与版式。选择皮肤会把下面两项一起带过去，之后仍可单独微调。</string>
 	<string name="settings_skin_workbench">工作台</string>
 	<string name="settings_skin_manuscript">手稿</string>
 	<string name="settings_skin_instrument">仪器</string>
 	<string name="settings_skin_page">纸页</string>
 	<string name="settings_theme_title">配色</string>
-	<string name="settings_theme_body">配色只改变强调色与次要色；石墨/纸的底材和深浅是另外两个独立选项，上方的皮肤选中时会把这两行一起带过去，之后仍可单独微调。默认的余烬色保持原样。这只是外观选择，不会改变任何能力。</string>
+	<string name="settings_theme_body">强调色与次要色。</string>
 	<string name="settings_surface_title">底材</string>
-	<string name="settings_surface_body">选择石墨与纸的质地：原来的暖色、偏蓝的冷灰，或棕墨与米纸。底色、分隔线、文字中性色会整组一起切换，不会出现文字和背景来自不同的一套。默认是原来的暖色。</string>
+	<string name="settings_surface_body">底色、分隔线与文字中性色，整组一起切换。</string>
 	<string name="settings_surface_warm">暖石墨</string>
 	<string name="settings_surface_slate">冷石墨</string>
 	<string name="settings_surface_sepia">棕墨</string>
@@ -2223,4 +2223,7 @@
 	<string name="home_import_archive_workshop_detail">合并进这台设备的工坊，或先清空工坊的文件再放入。两种方式都不会删除对话。</string>
 	<string name="home_import_archive_merge">合并</string>
 	<string name="home_import_archive_overwrite">覆盖文件</string>
+    <string name="settings_layout_title">窗口</string>
+    <string name="settings_theme_mode_title">深浅</string>
+    <string name="settings_display_footnote">以上都只是外观选择，不会改变任何能力。</string>
 </resources>

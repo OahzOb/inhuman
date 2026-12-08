@@ -480,17 +480,17 @@
 	<string name="settings_layout_auto">Auto: follow this window</string>
 	<string name="settings_layout_compact">Compact: single column, tighter spacing</string>
 	<string name="settings_layout_comfortable">Comfortable: wide shell and larger gutters</string>
-	<string name="settings_layout_body">Auto follows the current window, including rotation, split-screen and foldables. Compact forces one column on a tablet; Comfortable keeps the wide shell. This is a reading preference, not a screen-ratio selector.</string>
+	<string name="settings_layout_body">Auto follows the window; Compact forces one column on a tablet and Comfortable keeps the wide shell.</string>
 	<string name="settings_skin_title">Skin</string>
-	<string name="settings_skin_body">A skin is the whole look at once: the colour pairing, the corner scale, the spacing rhythm, the reading face, the empty-canvas material and -- for the Page world -- the arrangement and the icons change into one world. Workbench keeps the original look; Manuscript is brown ink on parchment with a serif body and paper grain; Instrument is a cool graphite panel with flat corners, scanlines and an indigo signal; Page turns the app into a printed work journal: a masthead home, a ruled reading column, footnotes and a writing-line composer. Choosing a skin carries the palette and surface rows along; the two rows below stay as separate fine-tuning. Presentation only; this grants nothing.</string>
+	<string name="settings_skin_body">The whole look at once: colour pairing, ground, corners, spacing, reading face and arrangement. Choosing a skin also moves the two rows below; both stay editable afterwards.</string>
 	<string name="settings_skin_workbench">Workbench</string>
 	<string name="settings_skin_manuscript">Manuscript</string>
 	<string name="settings_skin_instrument">Instrument</string>
 	<string name="settings_skin_page">Page</string>
 	<string name="settings_theme_title">Palette</string>
-	<string name="settings_theme_body">The palette changes only the signal colours. The ground underneath it (graphite and paper) and dark or light are separate rows; the skin above carries both along when it is chosen, and they stay editable. The original burnt orange is the default; this is presentation only and grants nothing.</string>
+	<string name="settings_theme_body">The signal and secondary colours.</string>
 	<string name="settings_surface_title">Surface</string>
-	<string name="settings_surface_body">Choose what graphite and paper are made of: the original warm pair, a cool blue-grey pair, or brown ink on parchment. Every surface, outline and text neutral moves together, so text never comes from a different family than its background. The warm pair is the default.</string>
+	<string name="settings_surface_body">Background, rules and text neutrals as one family.</string>
 	<string name="settings_surface_warm">Warm</string>
 	<string name="settings_surface_slate">Slate</string>
 	<string name="settings_surface_sepia">Sepia</string>
@@ -2257,4 +2257,7 @@
 	<string name="home_import_archive_workshop_detail">Merge it into this device\'s workshop, or replace the workshop\'s files first. Conversations are never deleted either way.</string>
 	<string name="home_import_archive_merge">Merge</string>
 	<string name="home_import_archive_overwrite">Overwrite files</string>
+    <string name="settings_layout_title">Window</string>
+    <string name="settings_theme_mode_title">Light &amp; dark</string>
+    <string name="settings_display_footnote">All of these are presentation only and never change a capability.</string>
 </resources>

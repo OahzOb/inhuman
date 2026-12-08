@@ -300,6 +300,16 @@ uiautomator dump 证明状态（Page 下首页服务行是文本按钮、对话�
   生僻字、扩展 B 字符与 emoji——都由系统字体回退渲染，没有豆腐块；
 - `scene-composer-page.png`：内置示例「拾光」在纸页下的场景输入区——台词 /
   动作 / 剧情 / 清除 四个方角标签与书写线输入区共存，不重叠。
+- `largefont-assistant-editor.png` / `largefont-prompt-editor.png`：1.5× 字号下的
+  助手编辑器与系统提示词编辑器——预览是发丝线方框，编辑器是书写线，操作按钮与
+  正文都没有被挤掉；
+- `normal-assistant-editor-page.png` / `normal-assistant-editor-workbench.png`：
+  同一个助手编辑器在两个世界——纸页是方角纸片 + 发丝线预览框，工作台仍是原来的
+  圆角对话框 + 填充圆角预览框（默认世界未动）；
+- `display-page-restructured.png` / `display-workbench-restructured.png`：设置
+  「布局与配色」重组后——五个分组（窗口 / 皮肤 / 配色 / 深浅 / 底材），每组
+  「小标题 → 选项 → 一句说明」；三处重复的免责声明收成组末一条；深浅从配色
+  下方游离的选项变成独立分组。1.5× 下同样成立（`display-page-1.5x.png`）。
 
 **单测**：`:app:testDebugUnitTest` 932 个用例、`:core:design` 11 个用例全绿
 （含新增 `WorkbenchIconsTest` 与 `WorkbenchSkinTest` 的构图/字阶断言）。
