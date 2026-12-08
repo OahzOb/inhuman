@@ -2210,4 +2210,6 @@
 	<string name="chat_images_missing">%1$d 张图读不到（可能已被移动或删除）：</string>
 	<string name="chat_images_missing_one">读不到这张图（可能已被移动或删除）：%1$s</string>
 	<string name="settings_update_server_multi">One address per line, tried in order. A bare address means your own server (http, port 8787); release feeds keep their full https URL.</string>
+	<string name="export_workspace_archive">Export workspace with conversations</string>
+	<string name="export_workspace_archive_detail">The folder plus every conversation that lives in it, as one .iwsk archive. Use this to move a workshop or a single temporary workspace.</string>
 </resources>

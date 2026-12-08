@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.inhuman.TurnConcurrency
 import com.inhuman.sandbox.JavaScriptTool
 import com.inhuman.sandbox.SandboxRuntime
+import com.inhuman.ui.backup.WorkspaceArchive
+import com.inhuman.ui.backup.WorkspaceManifest
 import com.inhuman.ui.chat.audio.AudioEditTool
 import com.inhuman.ui.chat.audio.AudioInfoTool
 import com.inhuman.ui.chat.audio.AudioSilencesTool
@@ -3014,6 +3016,7 @@ class ChatViewModel(
 	 */
 	fun exportWorkspace(
 		uri: Uri,
+		includeConversations: Boolean = false,
 		onResult: (WorkspaceZip.Result?, String?) -> Unit,
 	) {
 		viewModelScope.launch {
@@ -3022,9 +3025,65 @@ class ChatViewModel(
 					val entity = repository.conversationEntity(conversationId)
 						?: error(context.getString(R.string.export_error_missing_conversation))
 					val workspace = repository.workspace(entity)
+					val exportedAt = System.currentTimeMillis()
+					val extras = mutableListOf<Pair<String, ByteArray>>()
+					if (includeConversations) {
+						// A permanent workspace can hold several conversations; a
+						// temporary one has no workspace id on the entity and belongs
+						// to exactly this conversation, which is the one-conversation
+						// case.
+						val workspaceId = entity.workspaceId
+						val rows = if (workspaceId != null) {
+							repository.all().filter { it.workspaceId == workspaceId }
+						} else {
+							listOfNotNull(entity)
+						}
+						val listed = mutableListOf<WorkspaceManifest.Conversation>()
+						for (row in rows) {
+							val loaded = repository.conversation(row.id) ?: continue
+							if (loaded.messages.isEmpty()) continue
+							val entry = WorkspaceArchive.conversationEntry(row.id)
+							val body = ConversationBundleCodec.encode(
+								title = row.title.ifBlank {
+									context.getString(R.string.chat_title_fallback)
+								},
+								sessionMode = loaded.entity.sessionMode,
+								exportedAt = exportedAt,
+								messages = loaded.messages,
+							)
+							extras += entry to body.toByteArray()
+							listed += WorkspaceManifest.Conversation(
+								id = row.id,
+								title = row.title,
+								messages = loaded.messages.size,
+								entry = entry,
+							)
+						}
+						val kind = when {
+							workspaceId == null -> "temp"
+							workspaceKind == WorkspaceKinds.WORKSHOP -> "workshop"
+							else -> "permanent"
+						}
+						extras += WorkspaceArchive.MANIFEST_ENTRY to WorkspaceArchive.encode(
+							WorkspaceManifest(
+								name = _state.value.workspaceName.ifBlank { entity.title },
+								kind = kind,
+								exportedAt = exportedAt,
+								appVersion = appVersionLabel(),
+								conversations = listed,
+							),
+						)
+					}
 					val out = context.contentResolver.openOutputStream(uri)
 						?: error(context.getString(R.string.export_error_destination))
-					out.use { WorkspaceZip.write(workspace, it) }
+					out.use {
+						WorkspaceZip.write(
+							workspace = workspace,
+							output = it,
+							prefix = if (includeConversations) WorkspaceArchive.FILES_PREFIX else "",
+							extra = extras,
+						)
+					}
 				}
 			}
 			val written = result.getOrNull()
@@ -6421,14 +6480,16 @@ class ChatViewModel(
 		var currentText = StringBuilder()
 		var currentReasoning = StringBuilder()
 		var currentCalls = linkedMapOf<Int, ToolCallUi>()
-		var currentUsage: EngineUsage? = null
+		// The last round's cost, including the timings the engine measured.
+		// The account is closed from this rather than from a wall clock read in
+		// the `finally` block, which ran after tool calls and could therefore
+		// charge their time to the model.
+		var currentUsageUi: UsageUi? = null
 		var currentAssistant: ChatMessage? = null
 		var currentPersisted = false
 		var cursor = DeltaCursor()
 		var answerAfterCalls = false
 		var publishedAt = 0L
-		var firstTokenAt: Long? = null
-		var startedAt = System.currentTimeMillis()
 		var failure: String? = null
 		var lastFinish: FinishReason? = null
 		var retryNoticeShown = false
@@ -6455,7 +6516,6 @@ class ChatViewModel(
 			val now = System.currentTimeMillis()
 			if (!force && now - publishedAt < STREAM_PUBLISH_INTERVAL_MS) return
 			publishedAt = now
-			if (firstTokenAt == null && currentText.isNotEmpty()) firstTokenAt = now
 			publishParts(id, currentReasoning, currentText, currentCalls, cursor, answerAfterCalls)
 		}
 
@@ -6520,14 +6580,12 @@ class ChatViewModel(
 						currentText = StringBuilder()
 						currentReasoning = StringBuilder()
 						currentCalls = linkedMapOf()
-						currentUsage = null
+						currentUsageUi = null
 						currentAssistant = null
 						currentPersisted = false
 						cursor = DeltaCursor()
 						answerAfterCalls = false
 						publishedAt = 0L
-						startedAt = System.currentTimeMillis()
-						firstTokenAt = null
 						retryNoticeShown = false
 						_state.update {
 							it.copy(
@@ -6585,12 +6643,10 @@ class ChatViewModel(
 						currentCalls = linkedMapOf()
 						currentAssistant = null
 						currentPersisted = false
-						currentUsage = null
+						currentUsageUi = null
 						cursor = DeltaCursor()
 						answerAfterCalls = false
 						publishedAt = 0L
-						firstTokenAt = null
-						startedAt = System.currentTimeMillis()
 						lastFinish = null
 						retryNoticeShown = true
 						// One state write, not `updateParts` then another copy:
@@ -6671,7 +6727,12 @@ class ChatViewModel(
 						publish(force = true)
 					}
 
-					is EngineEvent.Usage -> currentUsage = event.usage
+					// The cost is closed out on RoundFinished, which is the event
+					// that also carries the latency the engine measured. Keeping
+					// the tokens here would describe a round the host has not
+					// finished accounting for, and the timings would arrive
+					// separately.
+					is EngineEvent.Usage -> Unit
 
 					is EngineEvent.RoundFinished -> {
 						val id = currentId ?: return@collect
@@ -6679,7 +6740,8 @@ class ChatViewModel(
 						if (event.round == 1 && event.usage != null) firstRoundUsage = event.usage
 						val message = currentAssistant
 						val calls = currentCalls.values.toList()
-						val usage = event.usage?.toUi(firstTokenAt, startedAt)
+						val usage = event.usage?.toUi(event.timeToFirstTokenMs, event.generationMs)
+						currentUsageUi = usage
 						// The answer is complete here, and the tool that reads it
 						// runs after this event. Handing it over now is what lets
 						// the tool describe the answer instead of asking the model
@@ -6910,7 +6972,7 @@ class ChatViewModel(
 					val text = currentText.toString()
 					val reasoning = currentReasoning.toString()
 					val calls = currentCalls.values.toList()
-					val usage = currentUsage?.toUi(firstTokenAt, startedAt)
+					val usage = currentUsageUi
 					val hasPayload = text.isNotEmpty() || reasoning.isNotEmpty() || calls.isNotEmpty()
 					if (!currentPersisted) {
 						withContext(NonCancellable) {
@@ -7825,13 +7887,21 @@ class ChatViewModel(
 		state = ToolCallUi.State.Ready,
 	)
 
-	private fun EngineUsage.toUi(firstTokenAt: Long?, startedAt: Long) = UsageUi(
+	/**
+	 * The engine's cost report, as the UI shows it.
+	 *
+	 * The timings come from the engine and are passed through, not recomputed:
+	 * it measured them from the stream it consumed, with a monotonic clock, and
+	 * only over the visible answer. A round that produced no visible output
+	 * (thinking only) carries nulls, and the speed is then simply absent.
+	 */
+	private fun EngineUsage.toUi(timeToFirstTokenMs: Long?, generationMs: Long?) = UsageUi(
 		promptTokens = promptTokens,
 		completionTokens = completionTokens,
 		cachedPromptTokens = cachedPromptTokens,
 		reasoningTokens = reasoningTokens,
-		timeToFirstTokenMs = firstTokenAt?.let { it - startedAt },
-		generationMs = firstTokenAt?.let { System.currentTimeMillis() - it },
+		timeToFirstTokenMs = timeToFirstTokenMs,
+		generationMs = generationMs,
 	)
 
 	/**

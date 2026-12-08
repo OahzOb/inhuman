@@ -583,13 +583,16 @@ fun ChatScreen(
 			}
 		}
 	}
+	// Set right before the picker opens: the same launcher serves both rows, and
+	// the flag has to survive the trip through the system file chooser.
+	var workspaceWithConversations by remember { mutableStateOf(false) }
 	val workspaceExporter = rememberLauncherForActivityResult(
 		ActivityResultContracts.CreateDocument("application/zip"),
 	) { uri ->
 		if (uri != null) {
 			exporting = true
 			Toast.makeText(ctx, R.string.export_working, Toast.LENGTH_SHORT).show()
-			viewModel.exportWorkspace(uri) { result, error ->
+			viewModel.exportWorkspace(uri, workspaceWithConversations) { result, error ->
 				exporting = false
 				val text = when {
 					error != null -> ctx.getString(R.string.export_failed, error)
@@ -2937,12 +2940,13 @@ fun ChatScreen(
 				uploadError = null
 				showUploadDialog = true
 			},
-			onExportWorkspaceZip = {
+			onExportWorkspaceZip = { withChats ->
 				showChatMenu = false
+				workspaceWithConversations = withChats
 				workspaceExporter.launch(
 					exportFileName(
 						workspaceName.ifBlank { displayTitle },
-						"zip",
+						if (withChats) "iwsk" else "zip",
 					),
 				)
 			},
@@ -5065,7 +5069,7 @@ private fun ChatWorkbenchDialog(
 	onExportChat: () -> Unit,
 	onExportBundle: () -> Unit,
 	onUploadConversation: () -> Unit,
-	onExportWorkspaceZip: () -> Unit,
+	onExportWorkspaceZip: (Boolean) -> Unit,
 	onGenerateImage: () -> Unit,
 	onComfyRender: () -> Unit,
 	comfyEnabled: Boolean,
@@ -5441,7 +5445,15 @@ private fun ChatWorkbenchDialog(
 					title = stringResource(R.string.export_workspace_zip),
 					detail = stringResource(R.string.export_workspace_zip_detail),
 					enabled = !isStreaming && !exporting,
-					onClick = onExportWorkspaceZip,
+					onClick = { onExportWorkspaceZip(false) },
+				)
+				// The same workspace plus every conversation that lives in it: a
+				// workshop keeps several, a temporary workspace exactly one.
+				ChatWorkbenchRow(
+					title = stringResource(R.string.export_workspace_archive),
+					detail = stringResource(R.string.export_workspace_archive_detail),
+					enabled = !isStreaming && !exporting,
+					onClick = { onExportWorkspaceZip(true) },
 				)
 			}
 
