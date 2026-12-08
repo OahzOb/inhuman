@@ -59,6 +59,24 @@ class ComfyRecipeTool(
 		must bind the prompt somewhere, and is limited to ${ComfyLimits.MAX_NODES}
 		nodes. Saving is allowed without asking; running it is a separate,
 		reversible call (`comfy_image`).
+
+		## What makes a written recipe good, not just valid
+
+		- Bind the slots the caller can fill: `prompt` and `negative` on the two
+		  CLIPTextEncode nodes, `width`/`height` on EmptyLatentImage, `seed` on the
+		  sampler, `image` on LoadImage. A graph with no width/height binding
+		  ignores the size argument; one with no negative binding throws away half
+		  of what an SDXL checkpoint can do.
+		- Checkpoints whose names end in `-vpred` are v-prediction models: run them
+		  through `ModelSamplingDiscrete` with `sampling: "v_prediction"` before the
+		  sampler, or the result is noise.
+		- Two passes beat one long one. A second sampler at denoise 0.35-0.55 after
+		  a `LatentUpscaleBy` (or after a `VAEEncode` of the decoded image, which is
+		  how a second checkpoint takes over) adds detail that one pass has to
+		  invent; below 0.3 it changes nothing, above 0.7 it redraws the picture.
+		- Prefer the shipped templates as a starting point: `txt2img`,
+		  `hires-fix`, `refine-2stage`, `img2img-portrait`, `upscale-2x` are real,
+		  runnable graphs. Copy their shape rather than starting from nothing.
 	""".trimIndent()
 
 	override val parameters: Map<String, Any?> = mapOf(

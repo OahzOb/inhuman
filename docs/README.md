@@ -38,6 +38,7 @@ not; `AGENTS.md` states the non-negotiable working rules. These files explain
 | [11-conversation-tools.md](11-conversation-tools.md) | Conversation-level tool sheet: assistant ceiling, next-turn timing, why it is not a new SSH exception |
 | [13-product.md](13-product.md) | **Product document, deliberately technology-neutral**: design principles, current features and future plans |
 | [14-documents-voice.md](14-documents-voice.md) | Documents/voice decision: format matrix, libraries, loss reporting, limits, tools, Android-only voice, rejected alternatives |
+| [15-comfyui-authoring.md](15-comfyui-authoring.md) | ComfyUI authoring: which prompt dialect each checkpoint family needs, negatives, the denoise table, two-pass recipes, the shipped templates, and a control block to paste into a workshop `AGENTS.md` |
 
 `07-gotchas.md` is the one to read when you are about to change something and do
 not have time to read the rest. Everything in it was a real bug.

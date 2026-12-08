@@ -1,0 +1,138 @@
+# 15 — ComfyUI authoring: how to write prompts, negatives and recipes
+
+This file exists because **the agent writes the prompts**. The tools carry the
+short version (`comfy_image` and `comfy_recipe` descriptions); this is the long
+one, including the measurements taken on the author's machine. Paste the
+"Control block" section below into a workshop workspace's `AGENTS.md` if you want
+the agent to carry it into every conversation.
+
+Everything here is about **content the user asked for**. The app adds no
+capability, no network path and no approval: a recipe is a graph the user runs on
+their own server, and an image is a file in their own workspace.
+
+---
+
+## 1. Measurements on this machine (2026-12, Arc B580 12 GB, torch 2.14+xpu)
+
+| What | Time | Note |
+| --- | --- | --- |
+| SDXL 1024², 30 steps | 20.5 s cold / **17.3 s warm** | first render after a model switch is slower |
+| SDXL 1536², 30 steps | 25.3 s | 2.25× the pixels, +45% time |
+| 1280×1920, 25 steps | 24.7 s | portrait |
+| **hires-fix 1024 → 1536 (20+12 steps)** | **17.7 s** | the same cost as a single 1024 pass |
+| Wan 2.2 TI2V-5B, 640×352×49 f, 20 steps | **not finished in 600 s**, one CPU core busy | video is not usable on this stack yet |
+
+Two conclusions the numbers force:
+
+- **Resolution is nearly free; a second pass is nearly free.** Stopping at 1024
+  single-pass is a choice, not a hardware limit. Anything that renders at 1024
+  should render through `hires-fix` instead.
+- **fp8 does not save VRAM here.** `torch.zeros(..., dtype=float8_e4m3fn, device="xpu")`
+  allocates, but arithmetic fails (`normal_kernel_xpu not implemented`), so an
+  fp8 checkpoint is dequantised to bf16 at load. For a 12 GB card, GGUF is the
+  only quantisation that actually reduces residency.
+
+---
+
+## 2. The prompt follows the checkpoint, not the app
+
+| Checkpoint family | How to write the positive | CFG | Negative |
+| --- | --- | --- | --- |
+| Illustrious / NoobAI / WAI (anime) | danbooru tags + `masterpiece, best quality, amazing quality` | 4–6 | danbooru quality list (below) |
+| Pony-derived | the score prefix `score_9, score_8_up, score_7_up, source_anime` **first**, then tags | 5–7 | same list |
+| Photoreal SDXL | natural sentences: `35mm photo, soft window light, natural skin texture, ...` | 5–7 | short English list |
+| v-prediction (`-vpred` in the name) | like its family, **but** the graph must send it through `ModelSamplingDiscrete(sampling: "v_prediction")` | as family | as family |
+
+Tag soup on a photoreal model is a direct cause of "the faces look wrong": those
+checkpoints were not trained on danbooru tags.
+
+**Negative lists**
+
+- anime: `worst quality, low quality, bad anatomy, bad hands, extra digits, fewer digits, watermark, signature, text, jpeg artifacts`
+- photoreal: `blurry, out of focus, plastic skin, deformed limbs, extra fingers, watermark, text`
+
+The app fills the negative slot per call: `comfy_image` takes a `negative`
+argument, and when it is omitted the generic quality list is used. An empty
+negative is one of the cheapest quality losses available.
+
+---
+
+## 3. Denoise is the whole two-pass story
+
+| Denoise | Effect |
+| --- | --- |
+| 0.20–0.30 | almost a no-op; only useful to add a whisper of texture |
+| **0.35–0.45** | detail pass: keeps the composition and the face, adds skin/fabric/texture |
+| **0.50–0.60** | "same picture, different hand": keeps the layout, redraws the style |
+| 0.70–0.85 | re-invents the picture; face and pose change |
+| 1.00 | a new image from the given latent |
+
+For "compose with a clean model, then finish with the model that does the
+detail": stage 1 at denoise 1.0, stage 2 at **0.45–0.55**.
+
+Two architectures can hand off, because the second pass re-encodes the decoded
+image with **its own VAE** (`VAEDecode` → `VAEEncode(vae: stage2)`) — that is what
+`refine-2stage` does. Two SDXL checkpoints do not fit in 12 GB together, so the
+server swaps them between passes: correct, but expect the second pass to start
+slowly.
+
+---
+
+## 4. The shipped templates
+
+| id | Graph | Use |
+| --- | --- | --- |
+| `txt2img` | `EmptyLatentImage` → `KSampler` (28 steps, cfg 6) | the first step; **binds width/height**, so `size` works |
+| `hires-fix` | same + `LatentUpscaleBy 1.5` + second `KSampler` denoise 0.45 | the default for anything worth keeping |
+| `refine-2stage` | stage 1 ckpt → decode → `VAEEncode` with stage 2 ckpt → denoise 0.5 | compose clean, finish with another model |
+| `img2img-portrait` | `LoadImage` → `VAEEncode` → denoise 0.55 | keep the character, change the scene; size follows the input image |
+| `upscale-2x` | `UpscaleModelLoader` → `ImageUpscaleWithModel` | enlarge without re-drawing |
+
+A recipe needs a `SaveImage` node and a bound prompt; width/height and negative
+bindings are what make the tool's arguments mean anything. A recipe with no
+width/height binding makes `size` a no-op — the tool now says so in its result
+instead of quietly returning another resolution.
+
+---
+
+## 5. Control block for a workshop `AGENTS.md`
+
+Paste this into the workshop workspace's root `AGENTS.md` (it is workspace
+content, so it reaches new conversations in that workspace):
+
+```
+## Image generation (comfy_image)
+
+- Read the checkpoint family before writing the prompt: Illustrious/NoobAI take
+  danbooru tags + "masterpiece, best quality" (cfg 4-6); Pony-derived need
+  "score_9, score_8_up, score_7_up" first (cfg 5-7); photoreal SDXL takes
+  natural sentences (cfg 5-7). Never mix them.
+- Always pass `negative`: anime -> danbooru quality list; photoreal -> blurry,
+  plastic skin, deformed limbs, watermark.
+- A checkpoint whose name contains "-vpred" must run through
+  ModelSamplingDiscrete(v_prediction); otherwise the output is noise.
+- Prefer two passes to one: 1024 base, then a hires-fix or refine-2stage recipe
+  (denoise 0.35-0.55). A single 1536 render invents detail; a second pass refines
+  what is there.
+- `size` only works on a recipe that binds width/height (txt2img, hires-fix,
+  refine-2stage). img2img follows the input image and will say so.
+- For a character to stay the same person: reuse the same `image` and keep
+  denoise <= 0.5, or reuse the seed with the same recipe.
+- When the user wants a sequence (same scene, new image), keep every parameter
+  fixed and change one thing at a time; the result line reports recipe and seed
+  so a good image can be reproduced.
+```
+
+---
+
+## 6. What the agent must not claim
+
+- It cannot choose a checkpoint per call: the checkpoint lives in the recipe. To
+  switch models it writes a recipe (`comfy_recipe` action `save`) or the user
+  edits one.
+- It cannot change steps/cfg/sampler per call for the same reason. It **can**
+  write a recipe that does.
+- It cannot make a render faster, and a free render still waits behind someone
+  else's job on the same server (the result says how many jobs it waited behind).
+- It must not promise that a second pass keeps a face: below denoise ~0.4 it
+  mostly does, above ~0.6 it does not.

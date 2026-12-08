@@ -45,6 +45,17 @@ object ComfyRender {
 		seed: Long,
 		/** The server-side name of an uploaded input image, when the recipe has one. */
 		imageName: String? = null,
+		/**
+		 * What to keep out of the picture.
+		 *
+		 * A negative prompt is not decoration: on SDXL-family models it is where
+		 * "bad anatomy, extra digits, watermark" and the danbooru quality tags
+		 * live, and leaving the slot empty is one of the cheapest quality losses
+		 * there is. The caller may pass its own (per-base-model wording is not
+		 * interchangeable); otherwise [ComfyWorkflowBuilder.DEFAULT_NEGATIVE]
+		 * fills the slot the same way a prompt fills the positive one.
+		 */
+		negative: String? = null,
 		/** Called as the server reports queue position and sampler steps. */
 		onProgress: ((ComfyProgress) -> Unit)? = null,
 	): ComfyRenderResult {
@@ -58,6 +69,7 @@ object ComfyRender {
 			width = width,
 			height = height,
 			seed = seed,
+			negative = negative ?: ComfyWorkflowBuilder.DEFAULT_NEGATIVE,
 			uploadedImage = imageName,
 			filenamePrefix = "comfy/${System.currentTimeMillis()}",
 		)

@@ -68,6 +68,34 @@ class ComfyImageTool(
 		request, so a "three images" ask should be count=3, not three calls. The
 		result lists every saved path; put `![](path)` on its own line to show one
 		in your reply.
+
+		## Writing the prompt for the model that will run it
+
+		Wording follows the checkpoint's training data, not the app:
+
+		- Illustrious / NoobAI-family anime checkpoints: danbooru tags plus
+		  "masterpiece, best quality"; cfg 4-6.
+		- Pony-derived checkpoints: they expect their score prefix
+		  ("score_9, score_8_up, score_7_up") — without it quality collapses.
+		- Photoreal SDXL/Flux checkpoints: natural sentences, not tag soup;
+		  cfg 5-7. Tag soup is one reason photoreal faces come out wrong.
+		- A v-prediction checkpoint (names often end in -vpred) only renders
+		  correctly through a ModelSamplingDiscrete node with sampling
+		  "v_prediction"; without it the output is mush, not a style choice.
+
+		## The negative slot
+
+		It is filled per call like the prompt: anime bases use the danbooru
+		quality list, photoreal bases a short English list. An empty negative is
+		one of the cheapest quality losses there is — see the `negative` argument.
+
+		## Two passes beat one long one
+
+		Compose at ~1024 with a clean model, then add detail in a second pass:
+		a `hires-fix` recipe (latent upscale 1.5x, denoise 0.45) or a
+		`refine-2stage` recipe (a second checkpoint at denoise 0.35-0.55; 0.35
+		keeps the first model's face, 0.7 redraws it). A single 1536 render is
+		not the same thing: it invents detail, it does not refine what is there.
 	""".trimIndent()
 
 	override val parameters: Map<String, Any?> = mapOf(
@@ -75,7 +103,19 @@ class ComfyImageTool(
 		"properties" to mapOf(
 			"prompt" to mapOf(
 				"type" to "string",
-				"description" to "What the image should show.",
+				"description" to
+					"The positive prompt: what the image should show. Wording follows the " +
+					"checkpoint's training, not the app -- danbooru tags for " +
+					"Illustrious/NoobAI-family anime models, the score prefix that Pony-derived " +
+					"models expect, natural sentences for photoreal ones. See the notes above.",
+			),
+			"negative" to mapOf(
+				"type" to "string",
+				"description" to
+					"What to keep out. Per base model: anime bases use the danbooru quality list " +
+					"(worst quality, low quality, bad anatomy, bad hands, extra digits, " +
+					"watermark, text); photoreal bases use a short English list (blurry, plastic " +
+					"skin, deformed limbs). Omit for the app's default quality negatives.",
 			),
 			"recipe" to mapOf(
 				"type" to "string",
@@ -85,7 +125,9 @@ class ComfyImageTool(
 			"size" to mapOf(
 				"type" to "string",
 				"description" to
-					"Output size such as 832*1216. Omit for the recipe's default.",
+					"Output size such as 832*1216 (each side 256..2048). A recipe whose graph " +
+					"has no width/height slot ignores it and says so in the result; an img2img " +
+					"recipe always follows the input image's size.",
 			),
 			"seed" to mapOf(
 				"type" to "integer",
@@ -152,8 +194,16 @@ class ComfyImageTool(
 			else -> ""
 		}
 
-		val size = ComfyWorkflowBuilder.parseSize(arguments["size"]?.jsonPrimitive?.contentOrNull)
+		val sizeArgument = arguments["size"]?.jsonPrimitive?.contentOrNull
+		val size = ComfyWorkflowBuilder.parseSize(sizeArgument)
 			?: (recipe.defaultWidth to recipe.defaultHeight)
+		// A graph with no width/height slot cannot use a size. Saying so beats a
+		// result that quietly came back at whatever resolution the input image had.
+		val sizeIgnored = !sizeArgument.isNullOrBlank() && recipe.bindings.width == null
+		// The negative slot is filled per call, like the prompt. Wording is
+		// base-model specific, so the caller may override it; otherwise the
+		// generic quality list below is better than an empty slot.
+		val negative = arguments["negative"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
 		val seed = arguments["seed"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
 			?: ComfyRender.randomSeed()
 
@@ -204,7 +254,7 @@ class ComfyImageTool(
 		}
 
 		val rendered = runCatching {
-			ComfyRender.run(client, recipe, prompt, size.first, size.second, seed, uploadedImage)
+			ComfyRender.run(client, recipe, prompt, size.first, size.second, seed, uploadedImage, negative)
 		}.getOrElse {
 			Diag.w("comfy", "render failed for ${recipe.name}", it)
 			return ToolResult(it.message ?: "ComfyUI did not finish", isError = true)
@@ -222,7 +272,7 @@ class ComfyImageTool(
 			val image = if (index == 0) {
 				rendered
 			} else {
-				runCatching { ComfyRender.run(client, recipe, prompt, size.first, size.second, useSeed) }
+				runCatching { ComfyRender.run(client, recipe, prompt, size.first, size.second, useSeed, uploadedImage, negative) }
 					.getOrElse {
 						failures += "image ${index + 1}: ${it.message}"
 						continue
@@ -269,8 +319,15 @@ class ComfyImageTool(
 				"recipe ${recipe.name}, seed $imageSeed) · show it with ![]($path)"
 		}
 		val partial = if (failures.isEmpty()) "" else "\nFailed: " + failures.joinToString("; ")
+		val sizeNote = if (sizeIgnored) {
+			"\nNote: recipe \"${recipe.name}\" has no width/height slot, so size was ignored; " +
+				"its resolution follows the graph (an img2img recipe follows the input image). " +
+				"Use a recipe that binds width/height for an exact size."
+		} else {
+			""
+		}
 		return ToolResult.ok(
-			"Generated ${saved.size} image(s):\n$lines$partial",
+			"Generated ${saved.size} image(s):\n$lines$partial$sizeNote",
 		)
 	}
 }

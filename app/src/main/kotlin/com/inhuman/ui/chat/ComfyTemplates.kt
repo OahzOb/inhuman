@@ -5,16 +5,28 @@ package com.inhuman.ui.chat
  * JSON import or an agent turn.
  *
  * A template is not a recipe: it is a graph shape with **one blank the server
- * answers** -- the checkpoint for img2img, the upscale model for a 2x pass --
+ * answers** -- the checkpoint for a render, the upscale model for a 2x pass --
  * because those names live on the user's machine and a hard-coded one would be
  * wrong on every install but the author's. Instantiating writes an ordinary
  * recipe file, so from that moment it is the user's: editable in the JSON
  * editor, copyable, deletable, usable by `comfy_image`.
  *
- * The two shapes are the ones an image tool needs and cannot guess: an img2img
- * pass that keeps a character's face while changing the scene (denoise 0.55 is
- * the "same person, new photo" end of the range), and an upscale pass that
- * enlarges a finished image without re-drawing it.
+ * The set covers the passes a local pipeline actually uses:
+ *
+ * - `txt2img` -- the missing first step. Its `EmptyLatentImage` is **bound** to
+ *   width/height, so `size` works here (it silently did nothing on the img2img
+ *   template, whose resolution follows the input image).
+ * - `hires-fix` -- base pass at 1024, latent upscale 1.5x, second pass at
+ *   denoise 0.45. Measured on a 12 GB Arc B580 this costs about the same as the
+ *   single pass (17.7 s vs 17.3 s), so there is no reason to stop at 1024.
+ * - `refine-2stage` -- two checkpoints in one graph: compose with a clean model,
+ *   then hand the same composition to a second model at denoise 0.5. Both
+ *   checkpoint slots are filled with the same file, so the recipe is valid
+ *   immediately; point the second one at the model that should do the detail
+ *   pass. Two SDXL checkpoints resident at once exceed 12 GB, so ComfyUI swaps
+ *   them between passes -- correct, but slower.
+ * - `img2img-portrait` -- keeps a character's face while changing the scene.
+ * - `upscale-2x` -- enlarges a finished image without re-drawing it.
  */
 object ComfyTemplates {
 
@@ -30,9 +42,27 @@ object ComfyTemplates {
 
 	val all: List<Template> = listOf(
 		Template(
+			id = "txt2img",
+			label = "文生图 · 标准",
+			summary = "从提示词直接出图，尺寸跟随 size 参数（832×1216 为默认）。",
+			needs = Choice.Checkpoint,
+		),
+		Template(
+			id = "hires-fix",
+			label = "文生图 · 高清二次采样",
+			summary = "1024 出底稿，潜在空间放大 1.5 倍再以 denoise 0.45 重采样，细节更实。",
+			needs = Choice.Checkpoint,
+		),
+		Template(
+			id = "refine-2stage",
+			label = "精修 · 两段不同模型",
+			summary = "第一段用底模构图，第二段换模型以 denoise 0.5 精修。第二个 ckpt 记得改。",
+			needs = Choice.Checkpoint,
+		),
+		Template(
 			id = "img2img-portrait",
 			label = "img2img · 保持人物",
-			summary = "把已有的图重画成新的场景，构图跟随原图（denoise 0.55）。",
+			summary = "把已有的图重画成新的场景，构图跟随原图（denoise 0.55）。尺寸跟随输入图。",
 			needs = Choice.Checkpoint,
 		),
 		Template(
@@ -45,11 +75,121 @@ object ComfyTemplates {
 
 	fun byId(id: String): Template? = all.firstOrNull { it.id == id }
 
+	/** Text-to-image: the first step, with the size slot actually bound. */
+	fun txt2img(checkpoint: String): String = """
+		{
+		  "name": "txt2img",
+		  "notes": "EmptyLatentImage -> KSampler. width/height are bound, so the size argument works. 28 steps at cfg 6 is a safe SDXL default; Illustrious-family models prefer cfg 4-6, photoreal checkpoints 5-7.",
+		  "width": 832,
+		  "height": 1216,
+		  "workflow": {
+		    "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ${quote(checkpoint)}}},
+		    "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 832, "height": 1216, "batch_size": 1}},
+		    "5": {"class_type": "KSampler", "inputs": {
+		      "seed": 1, "steps": 28, "cfg": 6.0, "sampler_name": "euler_ancestral",
+		      "scheduler": "normal", "denoise": 1.0, "model": ["1", 0],
+		      "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0]}},
+		    "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+		    "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": "comfy", "images": ["6", 0]}}
+		  },
+		  "bindings": {
+		    "prompt": ["2", "text"],
+		    "negative": ["3", "text"],
+		    "width": ["4", "width"],
+		    "height": ["4", "height"],
+		    "seed": ["5", "seed"]
+		  }
+		}
+	""".trimIndent()
+
+	/**
+	 * Two passes, one model: the second is where faces and fabric gain real
+	 * texture. Denoise stays well under 0.6 or the composition changes.
+	 */
+	fun hires(checkpoint: String): String = """
+		{
+		  "name": "hires-fix",
+		  "notes": "Base pass at 1024-ish, LatentUpscaleBy 1.5, second pass at denoise 0.45 with 12 steps. Raise scale_by to 2.0 for a 2048 output; raise denoise to 0.55 when the base pass is too soft, lower it to 0.35 to keep the composition exactly.",
+		  "width": 1024,
+		  "height": 1024,
+		  "workflow": {
+		    "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ${quote(checkpoint)}}},
+		    "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
+		    "5": {"class_type": "KSampler", "inputs": {
+		      "seed": 1, "steps": 20, "cfg": 6.0, "sampler_name": "euler_ancestral",
+		      "scheduler": "normal", "denoise": 1.0, "model": ["1", 0],
+		      "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0]}},
+		    "6": {"class_type": "LatentUpscaleBy", "inputs": {
+		      "samples": ["5", 0], "upscale_method": "nearest-exact", "scale_by": 1.5}},
+		    "7": {"class_type": "KSampler", "inputs": {
+		      "seed": 1, "steps": 12, "cfg": 6.0, "sampler_name": "euler_ancestral",
+		      "scheduler": "normal", "denoise": 0.45, "model": ["1", 0],
+		      "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["6", 0]}},
+		    "8": {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["1", 2]}},
+		    "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "comfy-hires", "images": ["8", 0]}}
+		  },
+		  "bindings": {
+		    "prompt": ["2", "text"],
+		    "negative": ["3", "text"],
+		    "width": ["4", "width"],
+		    "height": ["4", "height"],
+		    "seed": ["5", "seed"]
+		  }
+		}
+	""".trimIndent()
+
+	/**
+	 * Compose with one model, finish with another.
+	 *
+	 * The second checkpoint starts as a copy of the first so the recipe validates
+	 * and runs the moment it is created; pointing it elsewhere is one edit in the
+	 * JSON editor (or `comfy_recipe` save). Denoise 0.5 is the "same picture,
+	 * different hand" setting -- 0.3 keeps the first model's face, 0.7 redraws it.
+	 */
+	fun refine(checkpoint: String): String = """
+		{
+		  "name": "refine-2stage",
+		  "notes": "Stage 1 composes at denoise 1.0, stage 2 re-encodes the decoded image with its own VAE and samples at denoise 0.5. Change node \"7\" ckpt_name to the detail-pass model. Two SDXL checkpoints do not fit in 12 GB together, so expect a swap between passes.",
+		  "width": 832,
+		  "height": 1216,
+		  "workflow": {
+		    "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ${quote(checkpoint)}}},
+		    "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 832, "height": 1216, "batch_size": 1}},
+		    "5": {"class_type": "KSampler", "inputs": {
+		      "seed": 1, "steps": 28, "cfg": 6.0, "sampler_name": "euler_ancestral",
+		      "scheduler": "normal", "denoise": 1.0, "model": ["1", 0],
+		      "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0]}},
+		    "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+		    "7": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ${quote(checkpoint)}}},
+		    "8": {"class_type": "VAEEncode", "inputs": {"pixels": ["6", 0], "vae": ["7", 2]}},
+		    "9": {"class_type": "KSampler", "inputs": {
+		      "seed": 1, "steps": 20, "cfg": 6.0, "sampler_name": "euler_ancestral",
+		      "scheduler": "normal", "denoise": 0.5, "model": ["7", 0],
+		      "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["8", 0]}},
+		    "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["7", 2]}},
+		    "11": {"class_type": "SaveImage", "inputs": {"filename_prefix": "comfy-refine", "images": ["10", 0]}}
+		  },
+		  "bindings": {
+		    "prompt": ["2", "text"],
+		    "negative": ["3", "text"],
+		    "width": ["4", "width"],
+		    "height": ["4", "height"],
+		    "seed": ["5", "seed"]
+		  }
+		}
+	""".trimIndent()
+
 	/** The img2img graph, with [checkpoint] as its only server-specific value. */
 	fun img2img(checkpoint: String): String = """
 		{
 		  "name": "img2img-portrait",
-		  "notes": "LoadImage -> VAEEncode at denoise 0.55. Reuses the input image's composition; lower denoise keeps more of the face.",
+		  "notes": "LoadImage -> VAEEncode at denoise 0.55. Reuses the input image's composition; lower denoise keeps more of the face. The output size follows the input image, so a size argument does nothing here.",
 		  "width": 832,
 		  "height": 1216,
 		  "workflow": {
@@ -94,6 +234,9 @@ object ComfyTemplates {
 		val trimmed = value.trim()
 		if (trimmed.isEmpty()) return null
 		return when (id) {
+			"txt2img" -> txt2img(trimmed)
+			"hires-fix" -> hires(trimmed)
+			"refine-2stage" -> refine(trimmed)
 			"img2img-portrait" -> img2img(trimmed)
 			"upscale-2x" -> upscale(trimmed)
 			else -> null
