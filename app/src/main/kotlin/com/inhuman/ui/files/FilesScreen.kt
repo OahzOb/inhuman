@@ -102,6 +102,7 @@ import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.WideDialog
 import com.inhuman.core.design.WorkbenchGrid
 import com.inhuman.core.design.comfortableGutter
@@ -1628,7 +1629,7 @@ private fun FileRow(
 	Row(
 		modifier = Modifier
 			.fillMaxWidth()
-			.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+			.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
 			.clickable(onClick = onOpen)
 			.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
 		verticalAlignment = Alignment.CenterVertically,

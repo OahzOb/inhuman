@@ -404,16 +404,18 @@ class SecureStore(
 		const val KEY_LAYOUT_PREFERENCE = "layout.preference"
 
 		/**
-		 * Accent palette, neutral surface family and dark/light choice.
+		 * Accent palette, neutral surface family, dark/light choice and the
+		 * skin.
 		 *
-		 * Presentation only: no tool, approval or capability reads either key.
-		 * They live here rather than in a separate preferences file because
-		 * this is the app's only settings store, and a theme choice is no more
-		 * secret than the layout preference beside it.
+		 * Presentation only: no tool, approval or capability reads any of these
+		 * keys. They live here rather than in a separate preferences file
+		 * because this is the app's only settings store, and a theme choice is
+		 * no more secret than the layout preference beside it.
 		 */
 		const val KEY_THEME_PALETTE = "theme.palette"
 		const val KEY_THEME_MODE = "theme.mode"
 		const val KEY_SURFACE_FAMILY = "theme.surface"
+		const val KEY_WORKBENCH_SKIN = "theme.skin"
 
 		/**
 		 * Base URL for update checks, and the separate base URL for uploads.

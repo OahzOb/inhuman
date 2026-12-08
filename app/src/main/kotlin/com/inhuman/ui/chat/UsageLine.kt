@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.core.design.LocalWorkbenchCorners
 
 /**
  * What a turn cost, in as much detail as the provider supplied.
@@ -84,7 +85,7 @@ fun UsageLine(
 					.padding(top = 4.dp)
 					.background(
 						MaterialTheme.colorScheme.surfaceVariant,
-						RoundedCornerShape(8.dp),
+						RoundedCornerShape(LocalWorkbenchCorners.current.control),
 					)
 					.padding(horizontal = 10.dp, vertical = 8.dp),
 				verticalArrangement = Arrangement.spacedBy(3.dp),

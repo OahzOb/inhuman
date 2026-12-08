@@ -195,7 +195,12 @@ object Layout {
 	 * result stood 53dp tall with an 18dp gap to the next, so a turn with eight
 	 * searches put sixteen rows on screen of which most were margins.
 	 *
-	 * Naming them puts the trade in one file instead of eight.
+	 * Naming them puts the trade in one file instead of eight. Since the skin
+	 * work they are reads of [LocalWorkbenchSpacing] rather than constants, so
+	 * a skin moves the whole app's rhythm at once while every call site keeps
+	 * the same name. They are composable getters: a read outside composition
+	 * fails to compile rather than silently freezing a value. The defaults are
+	 * the original rhythm, so `WorkbenchSkin.Workbench` moves nothing.
 	 */
 	object Space {
 		/**
@@ -205,10 +210,12 @@ object Layout {
 		 * a new thought. It stays clearly above the others so that grouping
 		 * *inside* a message reads as grouping.
 		 */
-		val BetweenMessages: Dp = 10.dp
+		val BetweenMessages: Dp
+			@Composable @ReadOnlyComposable get() = LocalWorkbenchSpacing.current.betweenMessages
 
 		/** Between blocks inside one message. */
-		val InMessage: Dp = 6.dp
+		val InMessage: Dp
+			@Composable @ReadOnlyComposable get() = LocalWorkbenchSpacing.current.inMessage
 
 		/**
 		 * Between consecutive collapsed rows.
@@ -218,7 +225,8 @@ object Layout {
 		 * them like separate thoughts is what made a search-heavy turn read as
 		 * mostly empty page.
 		 */
-		val BetweenCollapsed: Dp = 4.dp
+		val BetweenCollapsed: Dp
+			@Composable @ReadOnlyComposable get() = LocalWorkbenchSpacing.current.betweenCollapsed
 
 		/**
 		 * Inside a collapsed header, above and below its label.
@@ -230,7 +238,8 @@ object Layout {
 		 * middle of each. The tap target is knowingly below 48dp; `docs/07` B42
 		 * records the tradeoff so it is not "fixed" a third time.
 		 */
-		val CollapsedPadding: Dp = 5.dp
+		val CollapsedPadding: Dp
+			@Composable @ReadOnlyComposable get() = LocalWorkbenchSpacing.current.collapsedPadding
 	}
 }
 

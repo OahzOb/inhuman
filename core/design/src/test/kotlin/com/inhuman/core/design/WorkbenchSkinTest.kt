@@ -1,0 +1,179 @@
+package com.inhuman.core.design
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A skin is data, so its contract can be checked on a plain JVM, the same way
+ * the palette's is. Three things are pinned here:
+ *
+ * 1. The default skin equals the pre-skin look value for value -- an install
+ *    that has never opened Settings must not move by a pixel.
+ * 2. The skins are strictly ordered on every perceptual axis: Instrument is
+ *    flatter and tighter, Manuscript rounder and airier. This is what answers
+ *    "not just a recolour" in code -- a future skin that fails the ordering is
+ *    the same world in new colours and must not be added.
+ * 3. Manuscript moves only the reading *face*: every size, line height and
+ *    weight is the app's, and the monospace metadata voice never moves.
+ */
+class WorkbenchSkinTest {
+
+	private fun cornerValues(skin: WorkbenchSkin): List<Dp> = workbenchCorners(skin).let {
+		listOf(it.badge, it.chip, it.control, it.panel, it.bubble, it.pane, it.sheet)
+	}
+
+	private data class TypeSlot(
+		val name: String,
+		val size: TextUnit,
+		val line: TextUnit,
+		val weight: FontWeight?,
+	)
+
+	private fun slots(t: Typography) = listOf(
+		TypeSlot("displaySmall", t.displaySmall.fontSize, t.displaySmall.lineHeight, t.displaySmall.fontWeight),
+		TypeSlot("headlineMedium", t.headlineMedium.fontSize, t.headlineMedium.lineHeight, t.headlineMedium.fontWeight),
+		TypeSlot("titleLarge", t.titleLarge.fontSize, t.titleLarge.lineHeight, t.titleLarge.fontWeight),
+		TypeSlot("titleMedium", t.titleMedium.fontSize, t.titleMedium.lineHeight, t.titleMedium.fontWeight),
+		TypeSlot("bodyLarge", t.bodyLarge.fontSize, t.bodyLarge.lineHeight, t.bodyLarge.fontWeight),
+		TypeSlot("bodyMedium", t.bodyMedium.fontSize, t.bodyMedium.lineHeight, t.bodyMedium.fontWeight),
+		TypeSlot("bodySmall", t.bodySmall.fontSize, t.bodySmall.lineHeight, t.bodySmall.fontWeight),
+		TypeSlot("labelLarge", t.labelLarge.fontSize, t.labelLarge.lineHeight, t.labelLarge.fontWeight),
+		TypeSlot("labelMedium", t.labelMedium.fontSize, t.labelMedium.lineHeight, t.labelMedium.fontWeight),
+		TypeSlot("labelSmall", t.labelSmall.fontSize, t.labelSmall.lineHeight, t.labelSmall.fontWeight),
+	)
+
+	@Test
+	fun `the default skin equals the pre-skin literals`() {
+		val shapes = workbenchShapes(WorkbenchSkin.Workbench)
+		assertEquals(RoundedCornerShape(3.dp), shapes.extraSmall)
+		assertEquals(RoundedCornerShape(6.dp), shapes.small)
+		assertEquals(RoundedCornerShape(10.dp), shapes.medium)
+		assertEquals(RoundedCornerShape(16.dp), shapes.large)
+		assertEquals(RoundedCornerShape(22.dp), shapes.extraLarge)
+
+		assertEquals(
+			listOf(4.dp, 6.dp, 8.dp, 10.dp, 12.dp, 20.dp, 22.dp),
+			cornerValues(WorkbenchSkin.Workbench),
+		)
+
+		val spacing = workbenchSpacing(WorkbenchSkin.Workbench)
+		assertEquals(10.dp, spacing.betweenMessages)
+		assertEquals(6.dp, spacing.inMessage)
+		assertEquals(4.dp, spacing.betweenCollapsed)
+		assertEquals(5.dp, spacing.collapsedPadding)
+
+		val texture = workbenchTexture(WorkbenchSkin.Workbench)
+		assertEquals(0.55f, texture.hairlineAlpha, 0.0001f)
+		assertEquals(48.dp, texture.gridStep)
+
+		// The CompositionLocals default-construct these same classes
+		// (`staticCompositionLocalOf { WorkbenchSpacing() }` etc.), so a
+		// forgotten provider can only reproduce the original look. `.current`
+		// cannot be read outside composition, so the constructors are pinned
+		// here instead.
+	}
+
+	@Test
+	fun `stored preferences fall back to the original look`() {
+		assertEquals(WorkbenchSkin.Workbench, WorkbenchSkin.fromStored(null))
+		assertEquals(WorkbenchSkin.Workbench, WorkbenchSkin.fromStored("not-a-skin"))
+		assertEquals(WorkbenchSkin.Manuscript, WorkbenchSkin.fromStored("manuscript"))
+		assertEquals(WorkbenchSkin.Instrument, WorkbenchSkin.fromStored("INSTRUMENT"))
+	}
+
+	@Test
+	fun `the skins are strictly ordered on every perceptual axis`() {
+		// Corners: flat < workbench < soft, slot by slot.
+		val flat = cornerValues(WorkbenchSkin.Instrument)
+		val base = cornerValues(WorkbenchSkin.Workbench)
+		val soft = cornerValues(WorkbenchSkin.Manuscript)
+		(0..6).forEach { slot ->
+			assertTrue("corner slot $slot", flat[slot] < base[slot] && base[slot] < soft[slot])
+		}
+
+		// The Material shape slots are the authored values exactly; equality
+		// against the literal is stronger than an ordering and pins the scale
+		// the Material components will draw.
+		val flatShapes = workbenchShapes(WorkbenchSkin.Instrument)
+		assertEquals(RoundedCornerShape(1.dp), flatShapes.extraSmall)
+		assertEquals(RoundedCornerShape(2.dp), flatShapes.small)
+		assertEquals(RoundedCornerShape(4.dp), flatShapes.medium)
+		assertEquals(RoundedCornerShape(6.dp), flatShapes.large)
+		assertEquals(RoundedCornerShape(8.dp), flatShapes.extraLarge)
+		val softShapes = workbenchShapes(WorkbenchSkin.Manuscript)
+		assertEquals(RoundedCornerShape(4.dp), softShapes.extraSmall)
+		assertEquals(RoundedCornerShape(8.dp), softShapes.small)
+		assertEquals(RoundedCornerShape(14.dp), softShapes.medium)
+		assertEquals(RoundedCornerShape(20.dp), softShapes.large)
+		assertEquals(RoundedCornerShape(26.dp), softShapes.extraLarge)
+
+		// The vertical rhythm moves the same direction.
+		val tight = workbenchSpacing(WorkbenchSkin.Instrument)
+		val even = workbenchSpacing(WorkbenchSkin.Workbench)
+		val airy = workbenchSpacing(WorkbenchSkin.Manuscript)
+		assertTrue(tight.betweenMessages < even.betweenMessages && even.betweenMessages < airy.betweenMessages)
+		assertTrue(tight.inMessage < even.inMessage && even.inMessage < airy.inMessage)
+		assertTrue(tight.betweenCollapsed < even.betweenCollapsed && even.betweenCollapsed < airy.betweenCollapsed)
+		assertTrue(tight.collapsedPadding < even.collapsedPadding && even.collapsedPadding < airy.collapsedPadding)
+
+		// Hairlines: crisper for the instrument, softer for the manuscript.
+		assertTrue(
+			workbenchTexture(WorkbenchSkin.Instrument).hairlineAlpha >
+				workbenchTexture(WorkbenchSkin.Workbench).hairlineAlpha
+		)
+		assertTrue(
+			workbenchTexture(WorkbenchSkin.Workbench).hairlineAlpha >
+				workbenchTexture(WorkbenchSkin.Manuscript).hairlineAlpha
+		)
+		// The grid is the one purely decorative surface: finer when flat,
+		// quieter when airy.
+		assertTrue(
+			workbenchTexture(WorkbenchSkin.Instrument).gridStep <
+				workbenchTexture(WorkbenchSkin.Workbench).gridStep
+		)
+		assertTrue(
+			workbenchTexture(WorkbenchSkin.Workbench).gridStep <
+				workbenchTexture(WorkbenchSkin.Manuscript).gridStep
+		)
+	}
+
+	@Test
+	fun `manuscript moves only the reading face`() {
+		val base = InhumanTypography
+		val serif = FontFamily.Serif
+		val dressed = workbenchTypography(WorkbenchSkin.Manuscript, base, serif)
+
+		// The bundled face is spent when it exists and the platform serif when
+		// it does not; the point is that the voice is never silently dropped.
+		assertEquals(serif, dressed.bodyLarge.fontFamily)
+		assertEquals(serif, workbenchTypography(WorkbenchSkin.Manuscript, base, null).bodyLarge.fontFamily)
+
+		// Labels are chrome: the monospace metadata voice belongs to every skin.
+		assertEquals(FontFamily.Monospace, dressed.labelMedium.fontFamily)
+		assertEquals(FontFamily.Monospace, dressed.labelSmall.fontFamily)
+
+		// The type scale is the app's: no skin may move a size, a line height
+		// or a weight, because they were chosen against the window matrix and
+		// the user's font scale.
+		val baseSlots = slots(base)
+		val dressedSlots = slots(dressed)
+		(0 until baseSlots.size).forEach { i ->
+			assertEquals("fontSize ${baseSlots[i].name}", baseSlots[i].size, dressedSlots[i].size)
+			assertEquals("lineHeight ${baseSlots[i].name}", baseSlots[i].line, dressedSlots[i].line)
+			assertEquals("fontWeight ${baseSlots[i].name}", baseSlots[i].weight, dressedSlots[i].weight)
+		}
+
+		// The other two skins do not spend the serif at all.
+		assertSame(base, workbenchTypography(WorkbenchSkin.Workbench, base, serif))
+		assertSame(base, workbenchTypography(WorkbenchSkin.Instrument, base, serif))
+	}
+}

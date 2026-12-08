@@ -294,6 +294,13 @@ data class SettingsUiState(	/** Result of the last demo/SSH action. */
 	val surfaceFamily: com.inhuman.core.design.SurfaceFamily =
 		com.inhuman.core.design.SurfaceFamily.Warm,
 	/**
+	 * The app's visual language beyond colour: corners, rhythm, reading face.
+	 * Presentation only, never capability; the default reproduces the
+	 * original look value for value.
+	 */
+	val workbenchSkin: com.inhuman.core.design.WorkbenchSkin =
+		com.inhuman.core.design.WorkbenchSkin.Workbench,
+	/**
 	 * Whether a request marks when each user message was sent.
 	 *
 	 * Request formatting, not a capability: no tool, approval or workspace
@@ -547,6 +554,9 @@ class SettingsViewModel(
 			),
 			surfaceFamily = com.inhuman.core.design.SurfaceFamily.fromStored(
 				secure.get(SecureStore.KEY_SURFACE_FAMILY),
+			),
+			workbenchSkin = com.inhuman.core.design.WorkbenchSkin.fromStored(
+				secure.get(SecureStore.KEY_WORKBENCH_SKIN),
 			),
 			timeHints = TimeHintPolicy.decode(
 				secure.get(SecureStore.KEY_TIME_HINTS_MODE),
@@ -1354,6 +1364,11 @@ class SettingsViewModel(
 	fun setSurfaceFamily(family: com.inhuman.core.design.SurfaceFamily) {
 		secure.put(SecureStore.KEY_SURFACE_FAMILY, family.name)
 		_state.value = _state.value.copy(surfaceFamily = family)
+	}
+
+	fun setWorkbenchSkin(skin: com.inhuman.core.design.WorkbenchSkin) {
+		secure.put(SecureStore.KEY_WORKBENCH_SKIN, skin.name)
+		_state.value = _state.value.copy(workbenchSkin = skin)
 	}
 
 	/** Where the next launch lands; see [SettingsUiState.startInNewChat]. */

@@ -49,6 +49,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.inhuman.R
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -70,7 +71,7 @@ internal fun MomentsProposalCard(
 	Column(
 		modifier = Modifier
 			.widthIn(max = Layout.ChatMeasure)
-			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(6.dp),
 	) {
@@ -335,7 +336,7 @@ private fun MomentCard(
 		modifier = Modifier
 			.widthIn(max = Layout.ReadableMeasure)
 			.fillMaxWidth()
-			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
 			.padding(14.dp),
 		verticalArrangement = Arrangement.spacedBy(8.dp),
 	) {
@@ -485,7 +486,7 @@ private fun MomentPhoto(
 	}
 	Box(
 		modifier = modifier
-			.clip(RoundedCornerShape(6.dp))
+			.clip(RoundedCornerShape(LocalWorkbenchCorners.current.chip))
 			.background(MaterialTheme.colorScheme.surfaceVariant)
 			.clickable(enabled = bitmap != null, onClick = onClick),
 		contentAlignment = Alignment.Center,
@@ -515,7 +516,7 @@ private fun MomentLink(post: MomentsPost) {
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
-			.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+			.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(LocalWorkbenchCorners.current.control))
 			.padding(horizontal = 12.dp, vertical = 10.dp),
 		verticalArrangement = Arrangement.spacedBy(4.dp),
 	) {

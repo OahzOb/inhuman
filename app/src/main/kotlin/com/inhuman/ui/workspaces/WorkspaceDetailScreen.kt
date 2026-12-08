@@ -62,6 +62,7 @@ import com.inhuman.core.data.db.AgentEntity
 import com.inhuman.core.data.db.ConversationEntity
 import com.inhuman.core.data.db.WorkspaceKinds
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.dialogBodyMaxHeight
 import com.inhuman.ui.common.WorkbenchBackButton
@@ -258,7 +259,7 @@ fun WorkspaceDetailScreen(
 				Surface(
 					modifier = Modifier.widthIn(max = Layout.ReadableMeasure).fillMaxWidth(),
 					color = MaterialTheme.colorScheme.surfaceVariant,
-					shape = RoundedCornerShape(10.dp),
+					shape = RoundedCornerShape(LocalWorkbenchCorners.current.panel),
 				) {
 					Column(
 						modifier = Modifier.padding(16.dp),
@@ -317,7 +318,7 @@ fun WorkspaceDetailScreen(
 			Surface(
 				modifier = Modifier.widthIn(max = Layout.ReadableMeasure).fillMaxWidth(),
 				color = MaterialTheme.colorScheme.surfaceVariant,
-				shape = RoundedCornerShape(10.dp),
+				shape = RoundedCornerShape(LocalWorkbenchCorners.current.panel),
 			) {
 				Column(
 					modifier = Modifier.padding(12.dp),

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.core.design.LocalWorkbenchCorners
 
 /**
  * The marker for a tool that reaches another machine.
@@ -26,7 +27,7 @@ fun RemoteBadge(modifier: Modifier = Modifier) {
 		modifier = modifier,
 		color = MaterialTheme.colorScheme.tertiaryContainer,
 		contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-		shape = RoundedCornerShape(4.dp),
+		shape = RoundedCornerShape(LocalWorkbenchCorners.current.badge),
 	) {
 		Text(
 			text = stringResource(R.string.badge_remote),
@@ -43,7 +44,7 @@ fun RemoteToolsNotice(modifier: Modifier = Modifier) {
 		modifier = modifier.fillMaxWidth(),
 		color = MaterialTheme.colorScheme.tertiaryContainer,
 		contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-		shape = RoundedCornerShape(8.dp),
+		shape = RoundedCornerShape(LocalWorkbenchCorners.current.control),
 	) {
 		Text(
 			text = stringResource(R.string.notice_remote_tools),

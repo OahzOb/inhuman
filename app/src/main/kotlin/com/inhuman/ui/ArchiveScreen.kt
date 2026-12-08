@@ -53,6 +53,7 @@ import com.inhuman.core.data.db.ConversationEntity
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.currentWindowFrame
 import java.text.DateFormat
@@ -119,7 +120,7 @@ internal fun ArchivedConversationsDialog(
 				modifier = Modifier
 					.width(paneWidth)
 					.height(paneHeight),
-				shape = if (wide) RoundedCornerShape(20.dp) else RoundedCornerShape(0.dp),
+				shape = if (wide) RoundedCornerShape(LocalWorkbenchCorners.current.pane) else RoundedCornerShape(0.dp),
 				color = MaterialTheme.colorScheme.background,
 				tonalElevation = if (wide) 6.dp else 0.dp,
 			) {

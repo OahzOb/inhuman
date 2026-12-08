@@ -205,6 +205,7 @@ import com.inhuman.core.design.SectionHeading
 import com.inhuman.core.design.currentWindowFrame
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.MetaLine
 import com.inhuman.core.design.StatusDot
 import com.inhuman.core.design.WideDialog
@@ -3066,7 +3067,7 @@ fun ChatScreen(
 								.heightIn(max = detailsLimit)
 								.background(
 									MaterialTheme.colorScheme.surfaceVariant,
-									RoundedCornerShape(8.dp),
+									RoundedCornerShape(LocalWorkbenchCorners.current.control),
 								)
 								.padding(10.dp)
 								.verticalScroll(rememberScrollState()),
@@ -4218,7 +4219,7 @@ private fun CompactionBanner(
 				.fillMaxWidth()
 				.background(
 					MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-					RoundedCornerShape(8.dp),
+					RoundedCornerShape(LocalWorkbenchCorners.current.control),
 				)
 				.padding(start = 12.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
 			verticalAlignment = Alignment.CenterVertically,
@@ -4612,7 +4613,7 @@ private fun SshConsentDialog(
 						.fillMaxWidth()
 						.background(
 							MaterialTheme.colorScheme.surfaceVariant,
-							RoundedCornerShape(8.dp),
+							RoundedCornerShape(LocalWorkbenchCorners.current.control),
 						)
 						.padding(10.dp),
 				)
@@ -4701,7 +4702,7 @@ private fun DownloadConsentDialog(
 						.fillMaxWidth()
 						.background(
 							MaterialTheme.colorScheme.surfaceVariant,
-							RoundedCornerShape(8.dp),
+							RoundedCornerShape(LocalWorkbenchCorners.current.control),
 						)
 						.padding(10.dp),
 				)
@@ -4779,7 +4780,7 @@ private fun LocalFetchConsentDialog(
 						.fillMaxWidth()
 						.background(
 							MaterialTheme.colorScheme.surfaceVariant,
-							RoundedCornerShape(8.dp),
+							RoundedCornerShape(LocalWorkbenchCorners.current.control),
 						)
 						.padding(10.dp),
 				)
@@ -6179,7 +6180,7 @@ private fun MessageBubble(
 				} else {
 					androidx.compose.ui.graphics.Color.Transparent
 				},
-				RoundedCornerShape(4.dp),
+				RoundedCornerShape(LocalWorkbenchCorners.current.badge),
 			)
 			// Long-press is the mobile convention for per-message actions; it
 			// is a second path, not a replacement for the icon row below.
@@ -6379,7 +6380,7 @@ private fun MessageBubble(
 								.horizontalScroll(rememberScrollState())
 								.background(
 									MaterialTheme.colorScheme.surfaceVariant,
-									RoundedCornerShape(8.dp),
+									RoundedCornerShape(LocalWorkbenchCorners.current.control),
 								)
 								.padding(8.dp),
 						)
@@ -6896,7 +6897,7 @@ private fun SceneProposalCard(
 	Column(
 		modifier = Modifier
 			.widthIn(max = Layout.ChatMeasure)
-			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(6.dp),
 	) {
@@ -7018,7 +7019,7 @@ private fun SceneProposalPreview(skin: SceneSkin, name: String, premise: String)
 		Column(
 			modifier = Modifier
 				.fillMaxWidth()
-				.clip(RoundedCornerShape(6.dp))
+				.clip(RoundedCornerShape(LocalWorkbenchCorners.current.chip))
 				.background(MaterialTheme.colorScheme.background)
 				.padding(horizontal = 12.dp, vertical = 10.dp),
 			verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -7090,7 +7091,7 @@ private fun AssistantProposalCard(
 	Column(
 		modifier = Modifier
 			.widthIn(max = Layout.ChatMeasure)
-			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(6.dp),
 	) {
@@ -7178,7 +7179,7 @@ private fun InstructionProposalCard(
 	Column(
 		modifier = Modifier
 			.widthIn(max = Layout.ChatMeasure)
-			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(6.dp),
 	) {
@@ -7262,7 +7263,7 @@ private fun PromptProposalCard(
 	Column(
 		modifier = Modifier
 			.widthIn(max = Layout.ChatMeasure)
-			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(6.dp),
 	) {
@@ -7875,7 +7876,7 @@ private fun Composer(
 						modifier = Modifier
 							.background(
 								MaterialTheme.colorScheme.surfaceVariant,
-								RoundedCornerShape(8.dp),
+								RoundedCornerShape(LocalWorkbenchCorners.current.control),
 							)
 							.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
 						verticalAlignment = Alignment.CenterVertically,

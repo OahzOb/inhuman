@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -54,6 +56,7 @@ import com.inhuman.core.design.LocalLayoutPreference
 import com.inhuman.core.design.SurfaceFamily
 import com.inhuman.core.design.ThemeMode
 import com.inhuman.core.design.ThemePalette
+import com.inhuman.core.design.WorkbenchSkin
 import com.inhuman.core.design.surfaceColors
 import com.inhuman.core.design.WideDialog
 import com.inhuman.ui.ConversationsScreen
@@ -186,7 +189,21 @@ class MainActivity : ComponentActivity() {
 			var surfaceFamily by remember {
 				mutableStateOf(SurfaceFamily.fromStored(secure.get(SecureStore.KEY_SURFACE_FAMILY)))
 			}
-			InhumanTheme(palette = themePalette, mode = themeMode, surface = surfaceFamily) {
+			var workbenchSkin by remember {
+				mutableStateOf(WorkbenchSkin.fromStored(secure.get(SecureStore.KEY_WORKBENCH_SKIN)))
+			}
+			// The bundled serif subset is resolved here, in the app layer where
+			// `res/font` lives; the theme only spends it on skins whose reading
+			// face is serif, and a glyph outside the subset falls back through
+			// the platform chain (see `SceneTheme` for the same reasoning).
+			val serifFace = remember { FontFamily(Font(R.font.noto_serif_sc_subset)) }
+			InhumanTheme(
+				palette = themePalette,
+				mode = themeMode,
+				surface = surfaceFamily,
+				skin = workbenchSkin,
+				serifFace = serifFace,
+			) {
 				// Named Root, not InhumanApp: InhumanApp is the Application
 				// class in this same package, and a composable of the same name
 				// is an overload ambiguity rather than a shadowing warning.
@@ -196,6 +213,7 @@ class MainActivity : ComponentActivity() {
 					onThemePaletteChange = { themePalette = it },
 					onThemeModeChange = { themeMode = it },
 					onSurfaceFamilyChange = { surfaceFamily = it },
+					onWorkbenchSkinChange = { workbenchSkin = it },
 					deepLinkedConversation = pendingConversationId.value,
 					onDeepLinkConsumed = { pendingConversationId.value = null },
 					shared = pendingShare.value,
@@ -240,6 +258,7 @@ private fun InhumanRoot(
 	onThemePaletteChange: (ThemePalette) -> Unit,
 	onThemeModeChange: (ThemeMode) -> Unit,
 	onSurfaceFamilyChange: (SurfaceFamily) -> Unit,
+	onWorkbenchSkinChange: (WorkbenchSkin) -> Unit,
 	deepLinkedConversation: String?,
 	onDeepLinkConsumed: () -> Unit,
 	shared: SharedContent?,
@@ -610,6 +629,7 @@ private fun InhumanRoot(
 				onThemePaletteChange = onThemePaletteChange,
 				onThemeModeChange = onThemeModeChange,
 				onSurfaceFamilyChange = onSurfaceFamilyChange,
+				onWorkbenchSkinChange = onWorkbenchSkinChange,
 				startBackup = startBackupSection,
 				onBackupStarted = { startBackupSection = false },
 				startSection = startSettingsSection,

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.ui.common.FlowRowCompat
 
 /**
@@ -77,7 +78,7 @@ fun ContextRing(
 	// using touch.
 	Row(
 		modifier = modifier
-			.clip(RoundedCornerShape(8.dp))
+			.clip(RoundedCornerShape(LocalWorkbenchCorners.current.control))
 			.clickable(onClick = onToggle)
 			.heightIn(min = 48.dp)
 			.padding(horizontal = 6.dp, vertical = 4.dp)

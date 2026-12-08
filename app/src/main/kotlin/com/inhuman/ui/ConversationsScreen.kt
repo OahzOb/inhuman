@@ -105,6 +105,7 @@ import com.inhuman.core.design.currentWindowFrame
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.InhumanTheme
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.MetaLine
 import com.inhuman.core.design.StatusDot
 import com.inhuman.core.design.WorkbenchGrid
@@ -785,7 +786,7 @@ fun ConversationsScreen(
 								.fillMaxWidth()
 								.background(
 									MaterialTheme.colorScheme.surfaceVariant,
-									RoundedCornerShape(10.dp),
+									RoundedCornerShape(LocalWorkbenchCorners.current.panel),
 								)
 								.clickable { viewModel.chooseAgent(agent, onOpenConversation) }
 								.padding(12.dp),
@@ -876,7 +877,10 @@ private fun CreateSheet(
 		onDismissRequest = onDismiss,
 		sheetState = sheetState,
 		containerColor = MaterialTheme.colorScheme.surface,
-		shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+		shape = RoundedCornerShape(
+			topStart = LocalWorkbenchCorners.current.sheet,
+			topEnd = LocalWorkbenchCorners.current.sheet,
+		),
 	) {
 		var choosingWorkspace by remember { mutableStateOf(false) }
 		Column(

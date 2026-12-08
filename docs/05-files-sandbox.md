@@ -634,7 +634,8 @@ indigo and plum as accents, and three **surface families** as the ground: warm
 (the original), slate (cool blue-grey graphite/paper) and sepia (brown ink on
 parchment). An accent moves only the slots in `PaletteColors`; a family moves
 all of `SurfaceColors` together, so a text neutral is never paired with a
-background from another family. Type and spacing never change. The light scheme
+background from another family. Corner scale, rhythm, hairline strength and the
+reading face move with the **skin** below, never with a colour choice. The light scheme
 uses the palette's deeper primary for text and buttons so the accent still passes
 contrast on paper; the dark scheme uses the brighter primary with a dark
 `onPrimary`. `ThemePalette` / `ThemeMode` / `SurfaceFamily`
@@ -653,6 +654,23 @@ timestamps, model/workspace lines), never for paragraphs.
 `Hairline`, `StatusDot`, `WorkbenchGrid`, `SectionHeading`, `MetaLine`. A screen
 should reach for these before adding a literal colour, radius, or spacing value.
 `WorkbenchGrid` is used only on empty canvases, at 12% alpha; it is not wallpaper.
+
+**A skin moves everything colour is not.** Settings → 10 / Display also offers
+three skins — Workbench (the default), Manuscript and Instrument
+(`WorkbenchSkin.kt`): each is a named bundle that moves the Material `Shapes`
+scale, the corner tokens the chrome reads (`LocalWorkbenchCorners`), the
+vertical rhythm (`Layout.Space` is now a composable read of
+`LocalWorkbenchSpacing`), the hairline's ink strength, the empty-canvas grid
+step and — for Manuscript — the reading face (the bundled serif subset, face
+only; labels stay monospace, the type scale never moves). Colour is never part
+of a skin: palette, surface family and mode stay independent, so
+`PaletteContrastTest` is unchanged and still covers every combination. The
+Workbench skin equals the pre-skin literals value for value (`WorkbenchSkinTest`),
+so an existing install does not move. Scene pages keep their own shapes and
+density: the stage subtree overrides as before, and `StageDensity`'s values
+are absolute, so a story's page travels with the story. Design, refusals and
+the device matrix: `docs/proposals/app-skins.md`; the driver is
+`tools/verify-skins.ps1`.
 
 **A role-play scene may paint its own page.** A scene with a `stage` overrides the
 Material scheme and the reading face inside the transcript and composer subtree

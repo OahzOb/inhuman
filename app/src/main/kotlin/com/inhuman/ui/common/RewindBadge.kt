@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.core.design.LocalWorkbenchCorners
 
 /**
  * Whether a turn that uses this tool can be rewound, stated next to the name.
@@ -34,7 +35,7 @@ fun RewindBadge(canRewind: Boolean, modifier: Modifier = Modifier) {
 		} else {
 			MaterialTheme.colorScheme.onErrorContainer
 		},
-		shape = RoundedCornerShape(4.dp),
+		shape = RoundedCornerShape(LocalWorkbenchCorners.current.badge),
 	) {
 		Text(
 			text = if (canRewind) {

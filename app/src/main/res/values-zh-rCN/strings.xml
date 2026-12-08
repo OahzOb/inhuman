@@ -454,8 +454,13 @@
 	<string name="settings_layout_compact">紧凑：单列布局，间距更小</string>
 	<string name="settings_layout_comfortable">舒适：宽布局，边距更大</string>
 	<string name="settings_layout_body">自动会跟随当前窗口，包括旋转、分屏和折叠屏。紧凑会在平板上强制单列；舒适会保留宽布局。这是阅读偏好，不是屏幕比例选择器。</string>
+	<string name="settings_skin_title">皮肤</string>
+	<string name="settings_skin_body">皮肤整套决定视觉语言：圆角尺度、间距节奏、正文字体与发丝线的轻重。配色、底材和深浅仍是它下面独立的选项。工作台是默认，保持原有外观；手稿更圆、更疏，正文用衬线；仪器更平、更紧，线更清晰。这只是外观选择，不改变任何能力。</string>
+	<string name="settings_skin_workbench">工作台</string>
+	<string name="settings_skin_manuscript">手稿</string>
+	<string name="settings_skin_instrument">仪器</string>
 	<string name="settings_theme_title">配色</string>
-	<string name="settings_theme_body">配色只改变强调色与次要色；石墨/纸的底材和深浅是另外两个独立选项。字体与间距始终不变。默认的余烬色保持原样。这只是外观选择，不会改变任何能力。</string>
+	<string name="settings_theme_body">配色只改变强调色与次要色；石墨/纸的底材和深浅是另外两个独立选项，颜色之外的外观归上方的皮肤管。默认的余烬色保持原样。这只是外观选择，不会改变任何能力。</string>
 	<string name="settings_surface_title">底材</string>
 	<string name="settings_surface_body">选择石墨与纸的质地：原来的暖色、偏蓝的冷灰，或棕墨与米纸。底色、分隔线、文字中性色会整组一起切换，不会出现文字和背景来自不同的一套。默认是原来的暖色。</string>
 	<string name="settings_surface_warm">暖石墨</string>

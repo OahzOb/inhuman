@@ -428,17 +428,26 @@ internal fun ScenePageFrame(
     }
 }
 
-/** One reply's inner rhythm; the painter reads this instead of its own constant. */
+/**
+ * One reply's inner rhythm; the painter reads this instead of its own constant.
+ *
+ * The values are absolute on purpose: a scene's named density is authored data
+ * that travels with the story (`sceneJson`), so the same story keeps the same
+ * page on every install. `Balanced` is the app's baseline rhythm -- the
+ * numbers `WorkbenchSkin.Workbench` also serves -- rather than a live read of
+ * the current skin, which would reflow one user's stories when another choice
+ * changes and make the stage's own guarantee uncheckable.
+ */
 internal fun StageDensity.blockSpacing(): Dp = when (this) {
     StageDensity.Compact -> 3.dp
-    StageDensity.Balanced -> Layout.Space.InMessage
+    StageDensity.Balanced -> 6.dp
     StageDensity.Airy -> 12.dp
 }
 
-/** The page's message-to-message rhythm. */
+/** The page's message-to-message rhythm; absolute for the same reason. */
 internal fun StageDensity.messageSpacing(): Dp = when (this) {
     StageDensity.Compact -> 6.dp
-    StageDensity.Balanced -> Layout.Space.BetweenMessages
+    StageDensity.Balanced -> 10.dp
     StageDensity.Airy -> 20.dp
 }
 

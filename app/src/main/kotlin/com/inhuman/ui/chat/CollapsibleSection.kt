@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.inhuman.R
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.ui.common.PaidBadge
 import androidx.compose.ui.unit.dp
 
@@ -117,7 +118,7 @@ fun CollapsibleSection(
 			.fillMaxWidth()
 			.background(
 				MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-				RoundedCornerShape(8.dp),
+				RoundedCornerShape(LocalWorkbenchCorners.current.control),
 			)
 			// Animates the open and close rather than jumping, so it reads as
 			// the same object changing shape rather than as content appearing.

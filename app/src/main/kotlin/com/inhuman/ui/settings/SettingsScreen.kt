@@ -70,6 +70,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,8 +79,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inhuman.AppCapabilities
@@ -105,7 +109,10 @@ import com.inhuman.core.design.SectionHeading
 import com.inhuman.core.design.StatusDot
 import com.inhuman.core.design.WideDialog
 import com.inhuman.core.design.WorkbenchSwitch
+import com.inhuman.core.design.WorkbenchSkin
 import com.inhuman.core.design.comfortableGutter
+import com.inhuman.core.design.workbenchCorners
+import com.inhuman.core.design.workbenchHairline
 import com.inhuman.ui.common.PaidBadge
 import com.inhuman.core.design.dialogBodyMaxHeight
 import com.inhuman.ui.backup.BACKUP_REMINDER_PERIODS
@@ -151,6 +158,7 @@ fun SettingsScreen(
 	onThemePaletteChange: (com.inhuman.core.design.ThemePalette) -> Unit = {},
 	onThemeModeChange: (com.inhuman.core.design.ThemeMode) -> Unit = {},
 	onSurfaceFamilyChange: (com.inhuman.core.design.SurfaceFamily) -> Unit = {},
+	onWorkbenchSkinChange: (WorkbenchSkin) -> Unit = {},
 	/** Open with the backup section expanded, for the home reminder's action. */
 	startBackup: Boolean = false,
 	onBackupStarted: () -> Unit = {},
@@ -1692,6 +1700,47 @@ fun SettingsScreen(
 									),
 								)
 							},
+						)
+					}
+				}
+				HorizontalDivider(
+					modifier = Modifier.padding(vertical = 8.dp),
+					color = MaterialTheme.colorScheme.outlineVariant,
+				)
+				Text(
+					text = stringResource(R.string.settings_skin_title),
+					style = MaterialTheme.typography.titleSmall,
+					color = MaterialTheme.colorScheme.onSurface,
+				)
+				Text(
+					text = stringResource(R.string.settings_skin_body),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				FlowRowCompat {
+					WorkbenchSkin.entries.forEach { skin ->
+						FilterChip(
+							selected = state.workbenchSkin == skin,
+							onClick = {
+								viewModel.setWorkbenchSkin(skin)
+								onWorkbenchSkinChange(skin)
+							},
+							label = {
+								Text(
+									stringResource(
+										when (skin) {
+											WorkbenchSkin.Workbench -> R.string.settings_skin_workbench
+											WorkbenchSkin.Manuscript -> R.string.settings_skin_manuscript
+											WorkbenchSkin.Instrument -> R.string.settings_skin_instrument
+										},
+									),
+								)
+							},
+							// The chip is the label, the swatch is the promise:
+							// it is painted from the skin's own tokens, so what
+							// it shows is what a tap delivers even while the
+							// row itself still renders in the current skin.
+							leadingIcon = { SkinSwatch(skin) },
 						)
 					}
 				}
@@ -4039,6 +4088,42 @@ private fun SwitchRow(
 			checked = checked,
 			onCheckedChange = onCheckedChange,
 			modifier = Modifier.padding(start = 12.dp),
+		)
+	}
+}
+
+/**
+ * A skin's chip swatch: a miniature page painted from the skin's own tokens,
+ * never the current theme's, so the row shows what a tap delivers rather than
+ * what is already on screen.
+ *
+ * One glyph carries the reading face, the box carries the corner scale, and
+ * the border carries the hairline's strength -- the three axes a skin moves
+ * that a 12dp swatch can show. Colour is not previewed because a skin does
+ * not choose it.
+ */
+@Composable
+private fun SkinSwatch(skin: WorkbenchSkin) {
+	val shape = RoundedCornerShape(workbenchCorners(skin).chip)
+	val border = workbenchHairline(skin, MaterialTheme.colorScheme.outline)
+	Box(
+		Modifier
+			.size(16.dp, 14.dp)
+			.background(MaterialTheme.colorScheme.surfaceVariant, shape)
+			.border(1.dp, border, shape),
+		contentAlignment = Alignment.Center,
+	) {
+		Text(
+			text = "文",
+			fontSize = 8.sp,
+			fontFamily = if (skin == WorkbenchSkin.Manuscript) {
+				// The same bundled subset the theme is handed for Manuscript;
+				// a rare glyph falls back through the platform chain.
+				FontFamily(Font(R.font.noto_serif_sc_subset))
+			} else {
+				FontFamily.SansSerif
+			},
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 	}
 }

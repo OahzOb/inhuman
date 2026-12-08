@@ -1,14 +1,13 @@
 package com.inhuman.core.design
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
 
 // Small named constants keep the two schemes from drifting at the one place
 // where Material's defaults would reintroduce a generic purple. The slots in
@@ -110,14 +109,6 @@ private fun lightScheme(p: PaletteColors, s: SurfaceColors) = lightColorScheme(
 	onErrorContainer = ColorLightOnErrorContainer,
 )
 
-private val InhumanShapes = Shapes(
-	extraSmall = RoundedCornerShape(3.dp),
-	small = RoundedCornerShape(6.dp),
-	medium = RoundedCornerShape(10.dp),
-	large = RoundedCornerShape(16.dp),
-	extraLarge = RoundedCornerShape(22.dp),
-)
-
 /**
  * The app theme.
  *
@@ -131,6 +122,13 @@ private val InhumanShapes = Shapes(
  * that has never chosen either looks exactly as it did before these choices
  * existed. They are independent: the accent moves the signal slots and the
  * surface family moves the neutrals.
+ *
+ * [skin] moves everything colour is not: the corner scale, the vertical
+ * rhythm, the reading face, the hairline weight and the empty-canvas grid.
+ * The default [WorkbenchSkin.Workbench] equals the pre-skin look value for
+ * value, so nothing moves until the user asks. [serifFace] is supplied by the
+ * app layer because the bundled font resource lives there; the theme only
+ * spends it on skins whose reading face is serif.
  */
 @Composable
 fun InhumanTheme(
@@ -138,18 +136,26 @@ fun InhumanTheme(
 	palette: ThemePalette = ThemePalette.Ember,
 	mode: ThemeMode = ThemeMode.System,
 	surface: SurfaceFamily = SurfaceFamily.Warm,
+	skin: WorkbenchSkin = WorkbenchSkin.Workbench,
+	serifFace: FontFamily? = null,
 	content: @Composable () -> Unit,
 ) {
 	val accents = paletteColors(palette)
 	val neutrals = surfaceColors(surface)
-	MaterialTheme(
-		colorScheme = if (mode.usesDark(darkTheme)) {
-			darkScheme(accents, neutrals)
-		} else {
-			lightScheme(accents, neutrals)
-		},
-		typography = InhumanTypography,
-		shapes = InhumanShapes,
-		content = content,
-	)
+	CompositionLocalProvider(
+		LocalWorkbenchSkin provides skin,
+		LocalWorkbenchSpacing provides workbenchSpacing(skin),
+		LocalWorkbenchCorners provides workbenchCorners(skin),
+	) {
+		MaterialTheme(
+			colorScheme = if (mode.usesDark(darkTheme)) {
+				darkScheme(accents, neutrals)
+			} else {
+				lightScheme(accents, neutrals)
+			},
+			typography = workbenchTypography(skin, InhumanTypography, serifFace),
+			shapes = workbenchShapes(skin),
+			content = content,
+		)
+	}
 }

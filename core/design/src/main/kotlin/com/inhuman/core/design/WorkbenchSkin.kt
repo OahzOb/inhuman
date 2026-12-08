@@ -1,0 +1,216 @@
+package com.inhuman.core.design
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * A whole visual language, not a colour.
+ *
+ * The three knobs in `ThemePreference.kt` move colour and nothing else; a skin
+ * moves everything else at once: the corner scale, the vertical rhythm, the
+ * reading face, the hairline's weight and the empty-canvas grid. Each entry is
+ * a complete, named preset whose every value this file owns, so a skin is
+ * correct by construction the same way the scene stages are: the user picks a
+ * name, never a number.
+ *
+ * Deliberately *not* part of a skin: colour. The palette, surface family and
+ * light/dark choice stay independent, so a user who likes Manuscript's
+ * softness can still spend their accent on moss or indigo. A skin therefore
+ * cannot drift out from under the contrast tests -- it never touches a colour
+ * slot, and `PaletteContrastTest` keeps checking every palette × family ×
+ * scheme exactly as before.
+ *
+ * This is presentation state. No tool, approval, capability or workspace rule
+ * reads it, and it never enters a request or a transcript.
+ */
+enum class WorkbenchSkin {
+	/** The original look. Every token equals the pre-skin literal, pinned by test. */
+	Workbench,
+	/** Soft corners, an airy rhythm and a serif reading face, for long reading. */
+	Manuscript,
+	/** Flat corners, a compact rhythm and crisp hairlines, like an instrument. */
+	Instrument,
+	;
+
+	companion object {
+		fun fromStored(value: String?): WorkbenchSkin =
+			entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: Workbench
+	}
+}
+
+/**
+ * The app's vertical rhythm, in one place.
+ *
+ * These are the values `Layout.Space` serves; they are data rather than
+ * constants so a skin can move the whole app's rhythm at once, the same way
+ * `Layout.Space` once centralised literals that had drifted across three
+ * screens. [Workbench] equals the pre-skin rhythm exactly.
+ */
+data class WorkbenchSpacing(
+	val betweenMessages: Dp = 10.dp,
+	val inMessage: Dp = 6.dp,
+	val betweenCollapsed: Dp = 4.dp,
+	val collapsedPadding: Dp = 5.dp,
+)
+
+/**
+ * The corner scale for surfaces the Material `Shapes` slots cannot express.
+ *
+ * The audited call sites used to hardcode these as literals; they are tokens
+ * now so a skin moves them together. [Workbench] equals the pre-skin literal
+ * for every slot, so an existing install does not move by a single pixel.
+ */
+data class WorkbenchCorners(
+	/** Small badges: PAID, REWIND, REMOTE and other tags. */
+	val badge: Dp = 4.dp,
+	/** Small inline chips and mono meta pills. */
+	val chip: Dp = 6.dp,
+	/** Controls: the context gauge, collapsible rows, smaller cards. */
+	val control: Dp = 8.dp,
+	/** Bordered panels and bubble surfaces. */
+	val panel: Dp = 10.dp,
+	/** Larger blocks inside sheets and the composer surface. */
+	val bubble: Dp = 12.dp,
+	/** The rounded edge of a wide two-pane window. */
+	val pane: Dp = 20.dp,
+	/** Bottom sheets and the largest surfaces. */
+	val sheet: Dp = 22.dp,
+)
+
+/** The hairline's ink strength, and the empty-canvas grid's step. */
+data class WorkbenchTexture(
+	val hairlineAlpha: Float = 0.55f,
+	val gridStep: Dp = 48.dp,
+)
+
+/** Supplied once at the root; `Layout.Space` and the shared chrome read these. */
+val LocalWorkbenchSpacing = staticCompositionLocalOf { WorkbenchSpacing() }
+val LocalWorkbenchCorners = staticCompositionLocalOf { WorkbenchCorners() }
+val LocalWorkbenchSkin = staticCompositionLocalOf { WorkbenchSkin.Workbench }
+
+fun workbenchSpacing(skin: WorkbenchSkin): WorkbenchSpacing = when (skin) {
+	WorkbenchSkin.Workbench -> WorkbenchSpacing()
+	WorkbenchSkin.Manuscript -> WorkbenchSpacing(
+		betweenMessages = 14.dp,
+		inMessage = 9.dp,
+		betweenCollapsed = 6.dp,
+		collapsedPadding = 7.dp,
+	)
+	WorkbenchSkin.Instrument -> WorkbenchSpacing(
+		betweenMessages = 8.dp,
+		inMessage = 5.dp,
+		betweenCollapsed = 3.dp,
+		collapsedPadding = 4.dp,
+	)
+}
+
+fun workbenchCorners(skin: WorkbenchSkin): WorkbenchCorners = when (skin) {
+	WorkbenchSkin.Workbench -> WorkbenchCorners()
+	WorkbenchSkin.Manuscript -> WorkbenchCorners(
+		badge = 6.dp,
+		chip = 8.dp,
+		control = 12.dp,
+		panel = 14.dp,
+		bubble = 16.dp,
+		pane = 24.dp,
+		sheet = 26.dp,
+	)
+	WorkbenchSkin.Instrument -> WorkbenchCorners(
+		badge = 2.dp,
+		chip = 3.dp,
+		control = 4.dp,
+		panel = 5.dp,
+		bubble = 6.dp,
+		pane = 8.dp,
+		sheet = 8.dp,
+	)
+}
+
+fun workbenchTexture(skin: WorkbenchSkin): WorkbenchTexture = when (skin) {
+	WorkbenchSkin.Workbench -> WorkbenchTexture()
+	// Softer rules on a softer page; the step grows so the grid stays quiet.
+	WorkbenchSkin.Manuscript -> WorkbenchTexture(hairlineAlpha = 0.45f, gridStep = 56.dp)
+	// Crisper rules and a finer grid: an instrument reads as calibrated.
+	WorkbenchSkin.Instrument -> WorkbenchTexture(hairlineAlpha = 0.7f, gridStep = 32.dp)
+}
+
+/**
+ * The Material `Shapes` slots, per skin.
+ *
+ * These cover every component that reads the theme's shapes -- dialogs, chips,
+ * switches, progress, cards -- which is most of the app's chrome without a
+ * single call-site change. [WorkbenchSkin.Workbench] equals the old
+ * `InhumanShapes` exactly.
+ */
+fun workbenchShapes(skin: WorkbenchSkin): Shapes = when (skin) {
+	WorkbenchSkin.Workbench -> Shapes(
+		extraSmall = RoundedCornerShape(3.dp),
+		small = RoundedCornerShape(6.dp),
+		medium = RoundedCornerShape(10.dp),
+		large = RoundedCornerShape(16.dp),
+		extraLarge = RoundedCornerShape(22.dp),
+	)
+	WorkbenchSkin.Manuscript -> Shapes(
+		extraSmall = RoundedCornerShape(4.dp),
+		small = RoundedCornerShape(8.dp),
+		medium = RoundedCornerShape(14.dp),
+		large = RoundedCornerShape(20.dp),
+		extraLarge = RoundedCornerShape(26.dp),
+	)
+	WorkbenchSkin.Instrument -> Shapes(
+		extraSmall = RoundedCornerShape(1.dp),
+		small = RoundedCornerShape(2.dp),
+		medium = RoundedCornerShape(4.dp),
+		large = RoundedCornerShape(6.dp),
+		extraLarge = RoundedCornerShape(8.dp),
+	)
+}
+
+/**
+ * The reading face, applied to the app's type scale.
+ *
+ * Only the face moves: sizes, weights and line heights are the app's, chosen
+ * against the window matrix and the user's font scale, and a skin must not be
+ * able to undo that. [serifFace] is supplied by the app layer because
+ * `res/font` resources live there; `null` means "no bundled serif", and
+ * Manuscript falls back to the platform serif rather than silently losing its
+ * voice. Labels never move: they are chrome, and the monospace metadata voice
+ * is part of every skin -- the same line `SceneTheme` drew for scene pages.
+ */
+fun workbenchTypography(skin: WorkbenchSkin, base: Typography, serifFace: FontFamily?): Typography {
+	if (skin != WorkbenchSkin.Manuscript) return base
+	val family = serifFace ?: FontFamily.Serif
+	fun TextStyle.dressed(): TextStyle = copy(fontFamily = family)
+	return base.copy(
+		displayLarge = base.displayLarge.dressed(),
+		displayMedium = base.displayMedium.dressed(),
+		displaySmall = base.displaySmall.dressed(),
+		headlineLarge = base.headlineLarge.dressed(),
+		headlineMedium = base.headlineMedium.dressed(),
+		headlineSmall = base.headlineSmall.dressed(),
+		titleLarge = base.titleLarge.dressed(),
+		titleMedium = base.titleMedium.dressed(),
+		titleSmall = base.titleSmall.dressed(),
+		bodyLarge = base.bodyLarge.dressed(),
+		bodyMedium = base.bodyMedium.dressed(),
+		bodySmall = base.bodySmall.dressed(),
+	)
+}
+
+/**
+ * The one colour a skin may mix: hairline ink, always from the outline slot.
+ *
+ * A stronger or softer rule is a perceptual choice, not a text choice, so it
+ * is expressed as an alpha over the checked `outline` colour rather than a new
+ * colour value. The outline slots stay hairline-grade for every skin, and no
+ * text slot is ever drawn from this.
+ */
+fun workbenchHairline(skin: WorkbenchSkin, outline: Color): Color =
+	outline.copy(alpha = workbenchTexture(skin).hairlineAlpha)

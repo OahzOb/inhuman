@@ -1,13 +1,15 @@
 package com.inhuman.core.design
 
 /**
- * An opt-in accent, not a new visual language.
+ * An opt-in accent, not a visual language of its own.
  *
  * A palette moves only the signal colours; the neutral ground underneath it
- * is chosen separately with [SurfaceFamily]. Shapes and the type scale never
- * move. That is the deliberate limit: the app is a working tool with one
- * accent and one ground at a time, and "more colours" means a handful of
- * choices, not a theme editor.
+ * is chosen separately with [SurfaceFamily], and everything colour is not --
+ * the corner scale, the vertical rhythm, the reading face, the hairline
+ * strength -- moves with [WorkbenchSkin]. Colour stays three orthogonal
+ * knobs: the app is a working tool with one accent and one ground at a time,
+ * and "more colours" means a handful of choices, not a colour editor. The
+ * rest of the look is the skin's business, never a picker's.
  *
  * This is presentation state. No tool, approval, capability or workspace rule
  * reads it, and it never enters a request or a transcript.

@@ -78,17 +78,29 @@ fun Eyebrow(
 	)
 }
 
-/** A one-pixel rule that does not rely on elevation. */
+/**
+ * A one-pixel rule that does not rely on elevation.
+ *
+ * The default ink is the outline slot at the skin's hairline strength: softer
+ * on Manuscript, crisper on Instrument, the original 55% on Workbench. It is
+ * an alpha over the checked outline colour, never a colour of its own, so no
+ * skin can turn a rule into text.
+ */
 @Composable
 fun Hairline(
 	modifier: Modifier = Modifier,
-	color: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+	color: Color = Color.Unspecified,
 ) {
+	val ink = if (color == Color.Unspecified) {
+		workbenchHairline(LocalWorkbenchSkin.current, MaterialTheme.colorScheme.outline)
+	} else {
+		color
+	}
 	Box(
 		modifier = modifier
 			.fillMaxWidth()
 			.height(1.dp)
-			.background(color),
+			.background(ink),
 	)
 }
 
@@ -113,15 +125,19 @@ fun StatusDot(
  * It is deliberately almost invisible: the point is to give a large tablet
  * empty state a sense of place, not to become wallpaper. The lines are drawn
  * from the top-left so they align between the home rail and the chat welcome.
+ * The step is the skin's -- finer for Instrument, quieter for Manuscript --
+ * because it is the one purely decorative surface, and the lines still draw at
+ * 12% of the outline colour for every skin.
  */
 @Composable
 fun WorkbenchGrid(
 	modifier: Modifier = Modifier,
-	step: Dp = 48.dp,
+	step: Dp? = null,
 ) {
+	val effectiveStep = step ?: workbenchTexture(LocalWorkbenchSkin.current).gridStep
 	val line = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)
 	Canvas(modifier) {
-		val px = step.toPx()
+		val px = effectiveStep.toPx()
 		var x = 0f
 		while (x < size.width) {
 			drawLine(line, start = androidx.compose.ui.geometry.Offset(x, 0f), end = androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = 1f)

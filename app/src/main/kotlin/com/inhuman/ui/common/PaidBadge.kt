@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.core.design.LocalWorkbenchCorners
 
 /**
  * The one marker that says a tool spends money at a third party.
@@ -30,7 +31,7 @@ fun PaidBadge(modifier: Modifier = Modifier) {
 		modifier = modifier,
 		color = MaterialTheme.colorScheme.errorContainer,
 		contentColor = MaterialTheme.colorScheme.onErrorContainer,
-		shape = RoundedCornerShape(4.dp),
+		shape = RoundedCornerShape(LocalWorkbenchCorners.current.badge),
 	) {
 		Text(
 			text = stringResource(R.string.badge_paid),
@@ -52,7 +53,7 @@ fun PaidToolsNotice(modifier: Modifier = Modifier) {
 		modifier = modifier.fillMaxWidth(),
 		color = MaterialTheme.colorScheme.errorContainer,
 		contentColor = MaterialTheme.colorScheme.onErrorContainer,
-		shape = RoundedCornerShape(8.dp),
+		shape = RoundedCornerShape(LocalWorkbenchCorners.current.control),
 	) {
 		Text(
 			text = stringResource(R.string.notice_paid_tools),

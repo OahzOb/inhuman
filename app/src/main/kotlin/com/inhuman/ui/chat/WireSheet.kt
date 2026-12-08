@@ -50,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.inhuman.R
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.currentWindowFrame
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -456,7 +457,7 @@ private fun WireDialog(
 				.fillMaxWidth(if (compact) 0.98f else 0.94f)
 				.fillMaxHeight(if (compact) 0.94f else 0.88f),
 			color = MaterialTheme.colorScheme.surface,
-			shape = RoundedCornerShape(12.dp),
+			shape = RoundedCornerShape(LocalWorkbenchCorners.current.bubble),
 			tonalElevation = 6.dp,
 		) {
 			Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -508,7 +509,7 @@ private fun WireDialog(
 						modifier = Modifier
 							.weight(1f)
 							.fillMaxWidth()
-							.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
+							.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(LocalWorkbenchCorners.current.chip))
 							.padding(10.dp),
 					) {
 						SelectionContainer {
@@ -641,7 +642,7 @@ private fun WireSystemBlock(source: String, text: String) {
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
-			.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
+			.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(LocalWorkbenchCorners.current.chip))
 			.padding(10.dp),
 		verticalArrangement = Arrangement.spacedBy(3.dp),
 	) {
@@ -729,7 +730,7 @@ private fun WireMessageCard(message: WireMessage) {
 				} else {
 					MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
 				},
-				RoundedCornerShape(6.dp),
+				RoundedCornerShape(LocalWorkbenchCorners.current.chip),
 			)
 			.padding(10.dp),
 		verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -897,7 +898,7 @@ private fun WireLongText(
 					.heightIn(max = 240.dp)
 					.background(
 						MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-						RoundedCornerShape(4.dp),
+						RoundedCornerShape(LocalWorkbenchCorners.current.badge),
 					)
 					.verticalScroll(rememberScrollState())
 					.padding(horizontal = 8.dp, vertical = 6.dp),

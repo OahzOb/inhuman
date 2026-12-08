@@ -85,6 +85,7 @@ import com.inhuman.core.data.db.SavedPromptEntity
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.prefersFabForPrimaryAction
 import com.inhuman.core.engine.roleplay.RoleplayCard
@@ -366,7 +367,7 @@ private fun AgentRow(
 					modifier = Modifier
 						.background(
 							MaterialTheme.colorScheme.primaryContainer,
-							RoundedCornerShape(4.dp),
+							RoundedCornerShape(LocalWorkbenchCorners.current.badge),
 						)
 						.padding(horizontal = 6.dp, vertical = 3.dp),
 				)
