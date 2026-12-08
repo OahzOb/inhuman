@@ -472,12 +472,12 @@
 	<string name="settings_layout_comfortable">Comfortable: wide shell and larger gutters</string>
 	<string name="settings_layout_body">Auto follows the current window, including rotation, split-screen and foldables. Compact forces one column on a tablet; Comfortable keeps the wide shell. This is a reading preference, not a screen-ratio selector.</string>
 	<string name="settings_skin_title">Skin</string>
-	<string name="settings_skin_body">A skin sets the whole visual language at once: the corner scale, the spacing rhythm, the reading face and the hairline weight. Palette, surface and light/dark stay separate choices underneath it. Workbench is the default and keeps the original look; Manuscript is rounder, airier and serif; Instrument is flatter, tighter and crisp. Presentation only; this grants nothing.</string>
+	<string name="settings_skin_body">A skin is the whole look at once: the colour pairing, the corner scale, the spacing rhythm, the reading face and the empty-canvas material change into one world. Workbench keeps the original look; Manuscript is brown ink on parchment with a serif body and paper grain; Instrument is a cool graphite panel with flat corners, scanlines and an indigo signal. Choosing a skin carries the palette and surface rows along; the two rows below stay as separate fine-tuning. Presentation only; this grants nothing.</string>
 	<string name="settings_skin_workbench">Workbench</string>
 	<string name="settings_skin_manuscript">Manuscript</string>
 	<string name="settings_skin_instrument">Instrument</string>
 	<string name="settings_theme_title">Palette</string>
-	<string name="settings_theme_body">The palette changes only the signal colours. The ground underneath it (graphite and paper) is a separate choice, as is dark or light; everything colour is not belongs to the skin above. The original burnt orange is the default; this is presentation only and grants nothing.</string>
+	<string name="settings_theme_body">The palette changes only the signal colours. The ground underneath it (graphite and paper) and dark or light are separate rows; the skin above carries both along when it is chosen, and they stay editable. The original burnt orange is the default; this is presentation only and grants nothing.</string>
 	<string name="settings_surface_title">Surface</string>
 	<string name="settings_surface_body">Choose what graphite and paper are made of: the original warm pair, a cool blue-grey pair, or brown ink on parchment. Every surface, outline and text neutral moves together, so text never comes from a different family than its background. The warm pair is the default.</string>
 	<string name="settings_surface_warm">Warm</string>

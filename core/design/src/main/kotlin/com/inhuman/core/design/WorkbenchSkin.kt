@@ -11,21 +11,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * A whole visual language, not a colour.
+ * A whole visual world, not one axis.
  *
- * The three knobs in `ThemePreference.kt` move colour and nothing else; a skin
- * moves everything else at once: the corner scale, the vertical rhythm, the
- * reading face, the hairline's weight and the empty-canvas grid. Each entry is
- * a complete, named preset whose every value this file owns, so a skin is
- * correct by construction the same way the scene stages are: the user picks a
- * name, never a number.
+ * A skin is the theme-store shape of this app's look: choosing one swaps the
+ * ground colour pairing, the signal accent, the corner scale, the vertical
+ * rhythm, the reading face, the hairline's weight, the empty-canvas material
+ * and the grid step together, so the app reads as a different instrument
+ * rather than the same one re-tuned. Each entry is a complete, named preset
+ * whose every value this file owns; the user picks a name, never a number.
  *
- * Deliberately *not* part of a skin: colour. The palette, surface family and
- * light/dark choice stay independent, so a user who likes Manuscript's
- * softness can still spend their accent on moss or indigo. A skin therefore
- * cannot drift out from under the contrast tests -- it never touches a colour
- * slot, and `PaletteContrastTest` keeps checking every palette × family ×
- * scheme exactly as before.
+ * **Colour is chosen, never invented.** A skin's pairing is always one of the
+ * checked [SurfaceFamily] × [ThemePalette] combinations, so applying a theme
+ * cannot introduce a colour `PaletteContrastTest` has not already covered --
+ * the same guarantee the scene stages make with their palettes. The palette,
+ * surface and mode rows stay live below the skin row: they are the fine-tune
+ * within a world, and choosing a skin simply sets them to that world's
+ * defaults.
  *
  * This is presentation state. No tool, approval, capability or workspace rule
  * reads it, and it never enters a request or a transcript.
@@ -33,9 +34,9 @@ import androidx.compose.ui.unit.dp
 enum class WorkbenchSkin {
 	/** The original look. Every token equals the pre-skin literal, pinned by test. */
 	Workbench,
-	/** Soft corners, an airy rhythm and a serif reading face, for long reading. */
+	/** Brown ink on parchment, a serif reading face, soft corners and paper grain. */
 	Manuscript,
-	/** Flat corners, a compact rhythm and crisp hairlines, like an instrument. */
+	/** Cool graphite and an indigo signal, flat corners, a fine grid and scanlines. */
 	Instrument,
 	;
 
@@ -43,6 +44,42 @@ enum class WorkbenchSkin {
 		fun fromStored(value: String?): WorkbenchSkin =
 			entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: Workbench
 	}
+}
+
+/**
+ * The empty-canvas material a skin paints behind its grid.
+ *
+ * The lines and dots come from the outline colour at hairline-grade alpha, the
+ * same rule the scene textures follow: a blend of checked colours at ink too
+ * faint to read as content, so the material cannot lower any contrast floor.
+ */
+enum class WorkbenchMaterial {
+	None,
+	/** A fine, deterministic paper grain. */
+	Grain,
+	/** Fine horizontal lines, like an instrument's face. */
+	Scanline,
+	;
+}
+
+/**
+ * A skin's colour pairing and material: which already-checked ground and
+ * accent the world is built from.
+ */
+data class WorkbenchIdentity(
+	val surface: SurfaceFamily,
+	val palette: ThemePalette,
+	val material: WorkbenchMaterial,
+)
+
+fun workbenchIdentity(skin: WorkbenchSkin): WorkbenchIdentity = when (skin) {
+	// The original look, exactly what an untouched install already has.
+	WorkbenchSkin.Workbench -> WorkbenchIdentity(SurfaceFamily.Warm, ThemePalette.Ember, WorkbenchMaterial.None)
+	// Sepia is the ground the reading world is named for; ember ink on
+	// parchment is the manuscript itself.
+	WorkbenchSkin.Manuscript -> WorkbenchIdentity(SurfaceFamily.Sepia, ThemePalette.Ember, WorkbenchMaterial.Grain)
+	// A cool, calibrated lab: slate under an indigo signal.
+	WorkbenchSkin.Instrument -> WorkbenchIdentity(SurfaceFamily.Slate, ThemePalette.Indigo, WorkbenchMaterial.Scanline)
 }
 
 /**

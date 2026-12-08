@@ -34,7 +34,17 @@ $pkg = 'com.inhuman'
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
 function Adb([string[]]$Argv) { & $adb -s $Serial @Argv }
-function Nodes { Get-UiNodes -Serial $Serial }
+# uiautomator times out while a theme change animates the whole list and
+# returns an empty dump; one retry turns that transient into a reading.
+function Nodes {
+	$n = @()
+	for ($i = 0; $i -lt 3; $i++) {
+		$n = Get-UiNodes -Serial $Serial
+		if ($n.Count -gt 0) { return $n }
+		Start-Sleep -Milliseconds 900
+	}
+	return $n
+}
 function Tap-Node($n) {
 	Adb @('shell', 'input', 'tap', [string][int](($n.X1 + $n.X2) / 2), [string][int](($n.Y1 + $n.Y2) / 2)) | Out-Null
 	Start-Sleep -Milliseconds 900
@@ -66,9 +76,14 @@ function Launch {
 }
 
 function OpenSettings {
-	for ($i = 0; $i -lt 5; $i++) {
+	# Already inside? The section codes only exist on the settings screen.
+	if ((Nodes | Where-Object { $_.Text -match '^\d\d / ' }).Count -gt 0) { return $true }
+	for ($i = 0; $i -lt 3; $i++) {
+		# A back press may have left the app entirely; relaunching is the
+		# deterministic anchor, and it costs less than swiping blind.
+		Launch
 		$entry = Find '设置'
-		if (-not $entry) { return $true } # already inside settings
+		if (-not $entry) { continue }
 		Tap-Node $entry
 		if ((Nodes | Where-Object { $_.Text -match '^\d\d / ' }).Count -gt 0) { return $true }
 	}
@@ -97,12 +112,14 @@ function OpenSettingsAtSkins {
 
 # Chip-gap fingerprint, calibrated on the Xiaomi pad (density 2.625): the
 # horizontal gap between the 工作台 and 手稿 label nodes is
-# `Layout.Space.InMessage` plus constant chip padding -- scroll-independent,
-# skin-specific, and readable from the same dump as the tap itself. The
-# `selected` attribute is useless here: Compose FilterChips never report it
-# through uiautomator, and a driver that trusted it read eight successful
-# taps as failures.
-$script:skinGap = @{ workbench = 135; manuscript = 143; instrument = 130 }
+# `Layout.Space.InMessage` plus constant chip padding (which includes the
+# swatch's width -- widening the swatch shifts every value, so the constants
+# below were re-measured after the swatch grew to 18dp). Scroll-independent,
+# skin-specific, readable from the same dump as the tap itself. The `selected`
+# attribute is useless here: Compose FilterChips never report it through
+# uiautomator, and a driver that trusted it read eight successful taps as
+# failures.
+$script:skinGap = @{ workbench = 140; manuscript = 148; instrument = 135 }
 function MeasureSkinGap {
 	$n = Nodes
 	$wb = $n | Where-Object { $_.Text -eq '工作台' } | Select-Object -First 1
@@ -126,9 +143,18 @@ function TapSkinVerified([string]$chip, [string]$id) {
 		}
 		if ($gap -ge 0 -and [math]::Abs($gap - $expected) -le 4) { return }
 		$n = Find $chip
-		if (-not $n) { throw "chip '$chip' not on screen" }
+		if (-not $n) {
+			# The screen moved under us (a dropped tap elsewhere, an
+			# unsettled dump). Re-anchor from home instead of tapping blind
+			# coordinates from a stale layout.
+			Home
+			OpenSettingsAtSkins
+			continue
+		}
 		Tap-Node $n
-		Start-Sleep -Milliseconds 1300
+		# A theme change animates the whole list; give it room to settle
+		# before the next reading.
+		Start-Sleep -Milliseconds 2200
 		Write-Host "  [retry] tap $chip did not take (gap $gap vs $expected, try $try)"
 	}
 	throw "skin fingerprint never reached $expected (last gap $gap) -- taps are being dropped"
@@ -168,12 +194,19 @@ foreach ($s in $skins) {
 	Home
 }
 
-Write-Host '== colour stays put across skins =='
-$wb = $bgSamples['home-workbench-native']; $mm = $bgSamples['home-manuscript-native']; $in = $bgSamples['home-instrument-native']
-$colourOk = ($wb[0].ToArgb() -eq $mm[0].ToArgb()) -and ($wb[0].ToArgb() -eq $in[0].ToArgb()) -and
-	($wb[1].ToArgb() -eq $mm[1].ToArgb()) -and ($wb[1].ToArgb() -eq $in[1].ToArgb())
-Write-Host ("  background identical across skins: {0} (argb {1:X8} / {2:X8})" -f $colourOk, $wb[0].ToArgb(), $mm[0].ToArgb())
-if (-not $colourOk) { throw 'a skin moved a background colour' }
+Write-Host '== each skin carries its own checked ground =='
+# The colours are the families' own light backgrounds from Color.kt: warm
+# paper, sepia parchment, slate cool grey. A theme-store skin must move the
+# ground, and it may only move it to a checked family's value.
+function NearColor([System.Drawing.Color]$a, [int]$r, [int]$g, [int]$b) {
+	([math]::Abs($a.R - $r) -le 3) -and ([math]::Abs($a.G - $g) -le 3) -and ([math]::Abs($a.B - $b) -le 3)
+}
+$wb = $bgSamples['home-workbench-native'][0]
+$mm = $bgSamples['home-manuscript-native'][0]
+$in = $bgSamples['home-instrument-native'][0]
+$colourOk = (NearColor $wb 0xF3 0xEF 0xE5) -and (NearColor $mm 0xF7 0xF1 0xE4) -and (NearColor $in 0xF0 0xF3 0xF6)
+Write-Host ("  grounds match the skins' families: {0}  wb=0x{1:X6} mm=0x{2:X6} inst=0x{3:X6}" -f $colourOk, ($wb.ToArgb() -band 0xFFFFFF), ($mm.ToArgb() -band 0xFFFFFF), ($in.ToArgb() -band 0xFFFFFF))
+if (-not $colourOk) { throw 'a skin did not carry its family ground' }
 
 Write-Host '== dark scheme under Manuscript (restored afterwards) =='
 OpenSettingsAtSkins
@@ -206,6 +239,8 @@ if ($dark) {
 Write-Host '== phone and square windows =='
 # HyperOS can refuse the wm override silently -- a "phone" shot at tablet size
 # is a false pass, so the override is verified before anything is trusted.
+# The reset runs even when a pass throws: leaving a device stuck at an
+# override size is the tool's own bug, not the app's.
 function SetWindowSize([string]$size) {
 	Adb @('shell', 'wm', 'size', $size) | Out-Null
 	Start-Sleep -Seconds 2
@@ -221,26 +256,34 @@ function SetWindowSize([string]$size) {
 	}
 	return $true
 }
-if (SetWindowSize '1080x2400') {
-	foreach ($s in $skins) {
-		OpenSettingsAtSkins
-		TapSkinVerified $s.chip $s.id
+try {
+	if (SetWindowSize '1080x2400') {
+		# Stay inside settings for all three cycles: the back-and-forth of the
+		# native pass is where a dropped navigation event costs the most, and
+		# the question this pass answers is whether the rhythm change survives
+		# a phone-width window, which the settings screen shows as well as home.
+		foreach ($s in $skins) {
+			OpenSettingsAtSkins
+			TapSkinVerified $s.chip $s.id
+			Shot "settings-$($s.id)-phone"
+		}
 		Home
-		Shot "home-$($s.id)-phone"
+		Shot 'home-instrument-phone'
+		$p = [System.Drawing.Bitmap]::FromFile((Join-Path $OutDir 'settings-instrument-phone.png'))
+		$phoneOk = ($p.Width -eq 1080 -and $p.Height -eq 2400)
+		$p.Dispose()
+		Write-Host ("  phone window actually resized: {0}" -f $phoneOk)
+		if (-not $phoneOk) { throw 'phone shots are not phone-sized: the wm override never reached the app' }
+	} else {
+		Write-Host '  [SKIP] phone pass: this device refused the size override'
 	}
-	$p = [System.Drawing.Bitmap]::FromFile((Join-Path $OutDir 'home-instrument-phone.png'))
-	$phoneOk = ($p.Width -eq 1080 -and $p.Height -eq 2400)
-	$p.Dispose()
-	Write-Host ("  phone window actually resized: {0}" -f $phoneOk)
-	if (-not $phoneOk) { throw 'phone shots are not phone-sized: the wm override never reached the app' }
-} else {
-	Write-Host '  [SKIP] phone pass: this device refused the size override'
+	if (SetWindowSize '1800x1800') {
+		Shot 'home-instrument-square'
+	} else { Write-Host '  [SKIP] square pass: this device refused the size override' }
+} finally {
+	Adb @('shell', 'wm', 'size', 'reset') | Out-Null
+	Start-Sleep -Seconds 2
 }
-if (SetWindowSize '1800x1800') {
-	Shot 'home-instrument-square'
-} else { Write-Host '  [SKIP] square pass: this device refused the size override' }
-Adb @('shell', 'wm', 'size', 'reset') | Out-Null
-Start-Sleep -Seconds 2
 
 Home
 Write-Host '== done =='

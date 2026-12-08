@@ -1,15 +1,14 @@
 package com.inhuman.core.design
 
 /**
- * An opt-in accent, not a visual language of its own.
+ * An accent, one row of a skin's world.
  *
- * A palette moves only the signal colours; the neutral ground underneath it
- * is chosen separately with [SurfaceFamily], and everything colour is not --
- * the corner scale, the vertical rhythm, the reading face, the hairline
- * strength -- moves with [WorkbenchSkin]. Colour stays three orthogonal
- * knobs: the app is a working tool with one accent and one ground at a time,
- * and "more colours" means a handful of choices, not a colour editor. The
- * rest of the look is the skin's business, never a picker's.
+ * A palette moves only the signal colours, and a skin carries a whole world:
+ * its [WorkbenchSkin] pairing selects a ground and an accent together with
+ * every non-colour axis, and applying it writes this row (and the surface row)
+ * to the world's defaults. The rows stay live below the skin row as the
+ * within-world fine-tune, and no skin may invent a colour -- its pairing draws
+ * from the checked families and palettes only.
  *
  * This is presentation state. No tool, approval, capability or workspace rule
  * reads it, and it never enters a request or a transcript.

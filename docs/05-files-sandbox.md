@@ -655,22 +655,25 @@ timestamps, model/workspace lines), never for paragraphs.
 should reach for these before adding a literal colour, radius, or spacing value.
 `WorkbenchGrid` is used only on empty canvases, at 12% alpha; it is not wallpaper.
 
-**A skin moves everything colour is not.** Settings → 10 / Display also offers
-three skins — Workbench (the default), Manuscript and Instrument
-(`WorkbenchSkin.kt`): each is a named bundle that moves the Material `Shapes`
-scale, the corner tokens the chrome reads (`LocalWorkbenchCorners`), the
-vertical rhythm (`Layout.Space` is now a composable read of
-`LocalWorkbenchSpacing`), the hairline's ink strength, the empty-canvas grid
-step and — for Manuscript — the reading face (the bundled serif subset, face
-only; labels stay monospace, the type scale never moves). Colour is never part
-of a skin: palette, surface family and mode stay independent, so
-`PaletteContrastTest` is unchanged and still covers every combination. The
-Workbench skin equals the pre-skin literals value for value (`WorkbenchSkinTest`),
-so an existing install does not move. Scene pages keep their own shapes and
-density: the stage subtree overrides as before, and `StageDensity`'s values
-are absolute, so a story's page travels with the story. Design, refusals and
-the device matrix: `docs/proposals/app-skins.md`; the driver is
-`tools/verify-skins.ps1`.
+**A skin moves everything colour is -- and carries its colour along.** Settings
+→ 10 / Display also offers three skins — Workbench (the default), Manuscript and
+Instrument (`WorkbenchSkin.kt`): each is a whole world that moves the ground
+pairing, the signal accent, the Material `Shapes` scale, the corner tokens the
+chrome reads (`LocalWorkbenchCorners`), the vertical rhythm (`Layout.Space` is
+now a composable read of `LocalWorkbenchSpacing`), the hairline's ink strength,
+the empty-canvas grid step and material (paper grain for Manuscript,
+scanlines for Instrument) and — for Manuscript — the reading face (the bundled
+serif subset, face only; labels stay monospace, the type scale never moves).
+**A skin's colour is chosen, never invented**: `WorkbenchIdentity` pairs only
+existing `SurfaceFamily` × `ThemePalette` combinations, all covered by
+`PaletteContrastTest`, and applying a skin writes the palette and surface keys
+alongside the skin key; the two rows stay live below it as the within-world
+fine-tune. The Workbench skin equals the pre-skin literals and the original
+Warm × Ember pairing (`WorkbenchSkinTest`), so an existing install does not
+move. Scene pages keep their own shapes and density: the stage subtree
+overrides as before, and `StageDensity`'s values are absolute, so a story's
+page travels with the story. Design, refusals and the device matrix:
+`docs/proposals/app-skins.md`; the driver is `tools/verify-skins.ps1`.
 
 **A role-play scene may paint its own page.** A scene with a `stage` overrides the
 Material scheme and the reading face inside the transcript and composer subtree

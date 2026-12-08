@@ -147,6 +147,34 @@ class WorkbenchSkinTest {
 	}
 
 	@Test
+	fun `each skin is a world of checked colours and a material`() {
+		val wb = workbenchIdentity(WorkbenchSkin.Workbench)
+		val soft = workbenchIdentity(WorkbenchSkin.Manuscript)
+		val flat = workbenchIdentity(WorkbenchSkin.Instrument)
+
+		// The default world is exactly the untouched install's pairing.
+		assertEquals(SurfaceFamily.Warm, wb.surface)
+		assertEquals(ThemePalette.Ember, wb.palette)
+		assertEquals(WorkbenchMaterial.None, wb.material)
+
+		// Every pairing is drawn from the checked families and palettes, so
+		// applying a theme cannot introduce a colour the contrast test has
+		// not covered -- the whole safety argument in one loop.
+		listOf(wb, soft, flat).forEach { identity ->
+			assertTrue(SurfaceFamily.entries.contains(identity.surface))
+			assertTrue(ThemePalette.entries.contains(identity.palette))
+		}
+
+		// The two new worlds are distinct grounds with distinct materials, so
+		// a theme switch moves colour at a glance.
+		assertEquals(SurfaceFamily.Sepia, soft.surface)
+		assertEquals(WorkbenchMaterial.Grain, soft.material)
+		assertEquals(SurfaceFamily.Slate, flat.surface)
+		assertEquals(ThemePalette.Indigo, flat.palette)
+		assertEquals(WorkbenchMaterial.Scanline, flat.material)
+	}
+
+	@Test
 	fun `manuscript moves only the reading face`() {
 		val base = InhumanTypography
 		val serif = FontFamily.Serif

@@ -120,23 +120,66 @@ fun StatusDot(
 }
 
 /**
- * A faint measurement grid for otherwise empty canvases.
+ * A faint measurement grid for otherwise empty canvases, over the skin's
+ * material.
  *
  * It is deliberately almost invisible: the point is to give a large tablet
  * empty state a sense of place, not to become wallpaper. The lines are drawn
- * from the top-left so they align between the home rail and the chat welcome.
- * The step is the skin's -- finer for Instrument, quieter for Manuscript --
- * because it is the one purely decorative surface, and the lines still draw at
- * 12% of the outline colour for every skin.
+ * from the top-left so they align between the home rail and the chat welcome;
+ * the step is the skin's. The material beneath -- paper grain for Manuscript,
+ * scanlines for Instrument -- comes from the outline colour at hairline-grade
+ * alpha, the same rule the scene textures follow: a blend of checked colours
+ * too faint to read as content, so no material can lower a contrast floor.
  */
 @Composable
 fun WorkbenchGrid(
 	modifier: Modifier = Modifier,
 	step: Dp? = null,
 ) {
-	val effectiveStep = step ?: workbenchTexture(LocalWorkbenchSkin.current).gridStep
-	val line = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)
+	val skin = LocalWorkbenchSkin.current
+	val effectiveStep = step ?: workbenchTexture(skin).gridStep
+	val material = workbenchIdentity(skin).material
+	val ink = MaterialTheme.colorScheme.outlineVariant
+	val line = ink.copy(alpha = 0.12f)
+	val grain = ink.copy(alpha = 0.10f)
 	Canvas(modifier) {
+		// The skin's material first, so the grid lines sit on top of it.
+		when (material) {
+			WorkbenchMaterial.None -> {}
+			WorkbenchMaterial.Grain -> {
+				val dotStep = 12.dp.toPx()
+				var gy = 0
+				var y = 0f
+				while (y < size.height) {
+					var gx = 0
+					var x = 0f
+					while (x < size.width) {
+						// A deterministic scatter: no randomness per frame, and
+						// the same field on every canvas.
+						if ((gx * 7 + gy * 13) % 5 == 0) {
+							drawCircle(grain, radius = 1.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
+						}
+						gx++
+						x += dotStep
+					}
+					gy++
+					y += dotStep
+				}
+			}
+			WorkbenchMaterial.Scanline -> {
+				val rowStep = 9.dp.toPx()
+				var y = 0f
+				while (y < size.height) {
+					drawLine(
+						grain,
+						start = androidx.compose.ui.geometry.Offset(0f, y),
+						end = androidx.compose.ui.geometry.Offset(size.width, y),
+						strokeWidth = 1f,
+					)
+					y += rowStep
+				}
+			}
+		}
 		val px = effectiveStep.toPx()
 		var x = 0f
 		while (x < size.width) {

@@ -222,21 +222,26 @@ hairlines not cards, grid at 12% only on empty canvases, shared components in
 `core/design/.../Workbench.kt`) and `Layout.Space` are in
 `docs/05-files-sandbox.md` § "The design layer".
 
-**A skin moves everything colour is not.** Three built-in skins — Workbench (the
-default, which equals the pre-skin literals value for value, pinned by
-`WorkbenchSkinTest`), Manuscript (rounder, airier, serif reading face) and
-Instrument (flatter, tighter, crisper hairlines) — move the Material `Shapes`
-scale, the chrome corner tokens, the vertical rhythm, the hairline strength, the
-grid step and the reading face as one named preset in
-`core/design/.../WorkbenchSkin.kt`. Colour is never part of a skin: palette,
-surface family and mode stay the three independent knobs, so
-`PaletteContrastTest` is unchanged. `Layout.Space` is a composable read of
-`LocalWorkbenchSpacing`; chrome corners come from `LocalWorkbenchCorners`; a
-read outside composition fails to compile rather than freezing a value. Scene
-pages keep their own shapes and density (`StageDensity` values are absolute, so
-a story's page travels with the story), and the workshop agent may never author
-a skin — free-form visual formats stay refused (`docs/proposals/app-skins.md`
-§7, `docs/proposals/rp-stage-authoring.md` §9).
+**A skin moves everything colour is -- and carries its colour along.** Three
+built-in skins — Workbench (the default, which equals the pre-skin literals and
+the original Warm × Ember pairing, pinned by `WorkbenchSkinTest`), Manuscript
+(sepia parchment, serif reading face, round corners, airy rhythm, paper grain)
+and Instrument (cool slate, indigo signal, flat 0–4dp corners, tight rhythm,
+hard hairlines, scanlines) — are whole worlds in
+`core/design/.../WorkbenchSkin.kt`. **A skin's colour is chosen, never
+invented**: `WorkbenchIdentity` pairs only existing `SurfaceFamily` ×
+`ThemePalette` combinations, all already covered by `PaletteContrastTest`, and
+applying a skin writes the palette and surface keys alongside the skin key; the
+two rows stay live below it as the within-world fine-tune. The skin also moves
+the Material `Shapes` scale, the chrome corner tokens, the vertical rhythm,
+the hairline strength, the grid step, the empty-canvas material and — for
+Manuscript — the reading face (sizes untouched, labels stay monospace).
+`Layout.Space` is a composable read of `LocalWorkbenchSpacing`; chrome corners
+come from `LocalWorkbenchCorners`; a read outside composition fails to compile
+rather than freezing a value. Scene pages keep their own stage shapes and
+absolute density, and the workshop agent may never author a skin — free-form
+visual formats stay refused (`docs/proposals/app-skins.md` §7,
+`docs/proposals/rp-stage-authoring.md` §9).
 
 The composer is one hairline-bounded surface — a full-width text area over a
 48dp action row, attach and microphone left, context ring and send/stop right.

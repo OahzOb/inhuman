@@ -1367,8 +1367,20 @@ class SettingsViewModel(
 	}
 
 	fun setWorkbenchSkin(skin: com.inhuman.core.design.WorkbenchSkin) {
+		// A skin is a whole world: it carries the ground and accent pairing it
+		// was named for, so choosing one also moves the two colour rows to its
+		// defaults. Those rows stay live below it as the fine-tune within the
+		// world; nothing here invents a colour, it only selects a pair the
+		// contrast test already covers.
+		val identity = com.inhuman.core.design.workbenchIdentity(skin)
 		secure.put(SecureStore.KEY_WORKBENCH_SKIN, skin.name)
-		_state.value = _state.value.copy(workbenchSkin = skin)
+		secure.put(SecureStore.KEY_THEME_PALETTE, identity.palette.name)
+		secure.put(SecureStore.KEY_SURFACE_FAMILY, identity.surface.name)
+		_state.value = _state.value.copy(
+			workbenchSkin = skin,
+			themePalette = identity.palette,
+			surfaceFamily = identity.surface,
+		)
 	}
 
 	/** Where the next launch lands; see [SettingsUiState.startInNewChat]. */

@@ -79,11 +79,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inhuman.AppCapabilities
@@ -113,6 +110,9 @@ import com.inhuman.core.design.WorkbenchSkin
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.workbenchCorners
 import com.inhuman.core.design.workbenchHairline
+import com.inhuman.core.design.workbenchIdentity
+import com.inhuman.core.design.paletteColors
+import com.inhuman.core.design.surfaceColors
 import com.inhuman.ui.common.PaidBadge
 import com.inhuman.core.design.dialogBodyMaxHeight
 import com.inhuman.ui.backup.BACKUP_REMINDER_PERIODS
@@ -1722,7 +1722,10 @@ fun SettingsScreen(
 						FilterChip(
 							selected = state.workbenchSkin == skin,
 							onClick = {
+								val identity = workbenchIdentity(skin)
 								viewModel.setWorkbenchSkin(skin)
+								onThemePaletteChange(identity.palette)
+								onSurfaceFamilyChange(identity.surface)
 								onWorkbenchSkinChange(skin)
 							},
 							label = {
@@ -4093,37 +4096,33 @@ private fun SwitchRow(
 }
 
 /**
- * A skin's chip swatch: a miniature page painted from the skin's own tokens,
- * never the current theme's, so the row shows what a tap delivers rather than
- * what is already on screen.
+ * A skin's chip swatch: a miniature of that world's own colours, never the
+ * current theme's, so the row shows what a tap delivers rather than what is
+ * already on screen.
  *
- * One glyph carries the reading face, the box carries the corner scale, and
- * the border carries the hairline's strength -- the three axes a skin moves
- * that a 12dp swatch can show. Colour is not previewed because a skin does
- * not choose it.
+ * The box carries the skin's ground family and corner scale, and the dot
+ * carries its accent pairing -- the theme-store promise in 18dp. Every value
+ * comes from the checked families and palettes, so the swatch cannot
+ * advertise a colour the contrast test has not covered.
  */
 @Composable
 private fun SkinSwatch(skin: WorkbenchSkin) {
+	val identity = workbenchIdentity(skin)
+	val ground = surfaceColors(identity.surface)
+	val accent = paletteColors(identity.palette)
 	val shape = RoundedCornerShape(workbenchCorners(skin).chip)
 	val border = workbenchHairline(skin, MaterialTheme.colorScheme.outline)
 	Box(
 		Modifier
-			.size(16.dp, 14.dp)
-			.background(MaterialTheme.colorScheme.surfaceVariant, shape)
+			.size(18.dp, 14.dp)
+			.background(ground.lightBackground, shape)
 			.border(1.dp, border, shape),
 		contentAlignment = Alignment.Center,
 	) {
-		Text(
-			text = "文",
-			fontSize = 8.sp,
-			fontFamily = if (skin == WorkbenchSkin.Manuscript) {
-				// The same bundled subset the theme is handed for Manuscript;
-				// a rare glyph falls back through the platform chain.
-				FontFamily(Font(R.font.noto_serif_sc_subset))
-			} else {
-				FontFamily.SansSerif
-			},
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		Box(
+			Modifier
+				.size(5.dp)
+				.background(accent.lightPrimary, CircleShape)
 		)
 	}
 }
