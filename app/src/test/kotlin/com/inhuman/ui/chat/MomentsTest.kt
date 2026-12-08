@@ -257,6 +257,34 @@ class MomentsTest {
         }
         assertTrue(noImage.isError)
         assertTrue(noImage.content.contains("cannot be shown"))
+        assertTrue(noImage.content.contains("posts[0].images[0]: no such file"))
+    }
+
+    @Test
+    fun `the tool publishes a photo post whose images exist`() {
+        val (workspace, root) = workspace()
+        // A real PNG header is what the publish gate sniffs; the bytes after it
+        // are not decoded until the page draws the image.
+        val png = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        )
+        File(root, "generated").mkdirs()
+        File(root, "generated/photo.png").writeBytes(png)
+        write(
+            root,
+            "moments/photo.json",
+            """{"posts":[{"type":"photo","text":"灯还亮着","images":["generated/photo.png"]}]}""",
+        )
+
+        val result = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/photo.json"}"""))
+        }
+
+        assertFalse("a valid image must not be refused: ${result.content}", result.isError)
+        val manifest = Moments.parseManifest(result.persistedContent)
+        assertNotNull(manifest)
+        assertEquals(1, manifest!!.posts)
+        assertEquals(1, manifest.images)
     }
 
     @Test
