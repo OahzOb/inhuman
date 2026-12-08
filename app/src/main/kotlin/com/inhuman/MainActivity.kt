@@ -64,6 +64,8 @@ import com.inhuman.ui.ConversationsViewModel
 import com.inhuman.ui.NewConversation
 import com.inhuman.ui.agents.AgentsScreen
 import com.inhuman.ui.agents.AgentsViewModel
+import com.inhuman.ui.common.LocalWorkbenchIcons
+import com.inhuman.ui.common.workbenchIconSet
 import com.inhuman.ui.backup.BackupReminderStore
 import com.inhuman.ui.backup.BackupReminderUi
 import com.inhuman.ui.chat.AssistantEditRequest
@@ -197,13 +199,18 @@ class MainActivity : ComponentActivity() {
 			// face is serif, and a glyph outside the subset falls back through
 			// the platform chain (see `SceneTheme` for the same reasoning).
 			val serifFace = remember { FontFamily(Font(R.font.noto_serif_sc_subset)) }
-			InhumanTheme(
-				palette = themePalette,
-				mode = themeMode,
-				surface = surfaceFamily,
-				skin = workbenchSkin,
-				serifFace = serifFace,
-			) {
+			// The world's icons ride beside the theme, not inside it: the stock
+			// set lives in this module because Material fallbacks do, and the
+			// theme only knows which arrangement a skin draws in.
+			val icons = remember(workbenchSkin) { workbenchIconSet(workbenchSkin) }
+			CompositionLocalProvider(LocalWorkbenchIcons provides icons) {
+				InhumanTheme(
+					palette = themePalette,
+					mode = themeMode,
+					surface = surfaceFamily,
+					skin = workbenchSkin,
+					serifFace = serifFace,
+				) {
 				// Named Root, not InhumanApp: InhumanApp is the Application
 				// class in this same package, and a composable of the same name
 				// is an overload ambiguity rather than a shadowing warning.
@@ -228,6 +235,7 @@ class MainActivity : ComponentActivity() {
 					oauthCallback = pendingOAuth.value,
 					onOAuthConsumed = { pendingOAuth.value = null },
 				)
+				}
 			}
 		}
 	}

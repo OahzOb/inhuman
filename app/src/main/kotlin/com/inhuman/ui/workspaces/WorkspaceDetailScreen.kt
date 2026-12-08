@@ -25,7 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.AlertDialog
+import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,7 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +66,7 @@ import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.dialogBodyMaxHeight
 import com.inhuman.ui.common.WorkbenchBackButton
+import com.inhuman.ui.page.BenchScreenHeader
 import com.inhuman.ui.common.openWorkspaceInFiles
 import com.inhuman.ui.common.exportFileName
 import java.text.DateFormat
@@ -149,7 +150,7 @@ fun WorkspaceDetailScreen(
 
 	Scaffold(
 		topBar = {
-			TopAppBar(
+			BenchScreenHeader(
 				title = {
 					Text(
 						text = workspace?.name ?: fallbackTitle,
@@ -214,11 +215,7 @@ fun WorkspaceDetailScreen(
 						}
 					}
 				},
-				colors = TopAppBarDefaults.topAppBarColors(
-					containerColor = MaterialTheme.colorScheme.background,
-					titleContentColor = MaterialTheme.colorScheme.onBackground,
-					navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-				),
+				workbenchHairline = false,
 			)
 		},
 		containerColor = MaterialTheme.colorScheme.background,

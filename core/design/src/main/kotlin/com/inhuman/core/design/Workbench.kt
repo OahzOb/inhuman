@@ -2,6 +2,7 @@ package com.inhuman.core.design
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,9 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -24,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -210,14 +215,28 @@ fun SectionHeading(
 	modifier: Modifier = Modifier,
 	detail: String? = null,
 ) {
+	// A world is arrangement: the page prints its section head as an accent
+	// code over a headline -- the same two strings, a different document.
+	val page = LocalWorkbenchComposition.current == WorkbenchComposition.Page
 	Column(
 		modifier = modifier.fillMaxWidth(),
-		verticalArrangement = Arrangement.spacedBy(4.dp),
+		verticalArrangement = Arrangement.spacedBy(if (page) 6.dp else 4.dp),
 	) {
-		Eyebrow(code)
+		Eyebrow(
+			text = code,
+			color = if (page) {
+				MaterialTheme.colorScheme.primary
+			} else {
+				MaterialTheme.colorScheme.onSurfaceVariant
+			},
+		)
 		Text(
 			text = title,
-			style = MaterialTheme.typography.titleLarge,
+			style = if (page) {
+				MaterialTheme.typography.headlineSmall
+			} else {
+				MaterialTheme.typography.titleLarge
+			},
 			color = MaterialTheme.colorScheme.onBackground,
 		)
 		detail?.let {
@@ -247,6 +266,42 @@ fun WorkbenchSwitch(
 	modifier: Modifier = Modifier,
 	enabled: Boolean = true,
 ) {
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+		// A page's switch is a printed toggle: a ruled slot with a square
+		// indicator, accent when on. Same checked state and same callback.
+		val accent = MaterialTheme.colorScheme.primary
+		val ink = MaterialTheme.colorScheme.onSurfaceVariant
+		val rule = if (checked) accent else MaterialTheme.colorScheme.outline
+		Box(
+			modifier = modifier
+				.size(width = 44.dp, height = 24.dp)
+				.border(1.dp, rule, RoundedCornerShape(1.dp))
+				.then(
+					if (onCheckedChange != null) {
+						Modifier.toggleable(
+							value = checked,
+							enabled = enabled,
+							role = Role.Switch,
+							onValueChange = onCheckedChange,
+						)
+					} else {
+						Modifier
+					},
+				)
+				.padding(3.dp),
+		) {
+			Box(
+				Modifier
+					.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+					.size(16.dp)
+					.background(
+						color = if (checked) accent else ink.copy(alpha = if (enabled) 1f else 0.4f),
+						shape = RoundedCornerShape(1.dp),
+					),
+			)
+		}
+		return
+	}
 	Switch(
 		checked = checked,
 		onCheckedChange = onCheckedChange,

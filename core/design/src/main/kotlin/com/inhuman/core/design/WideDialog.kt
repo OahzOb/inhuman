@@ -1,5 +1,6 @@
 package com.inhuman.core.design
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -97,6 +98,7 @@ fun WideDialog(
 	// still caps it at 420dp there.
 	val bodyCeiling = (currentWindowFrame().heightDp - 220).coerceAtLeast(120).dp
 	val effectiveBodyHeight = minOf(maxBodyHeight, bodyCeiling)
+	val page = LocalWorkbenchComposition.current == WorkbenchComposition.Page
 	Dialog(
 		onDismissRequest = onDismissRequest,
 		properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -111,15 +113,38 @@ fun WideDialog(
 				// A margin rather than edge-to-edge: full-bleed would make the
 				// dialog indistinguishable from a new screen and lose the sense
 				// of returning to whatever is behind it.
-				.padding(horizontal = 12.dp, vertical = 24.dp),
-			shape = RoundedCornerShape(20.dp),
-			color = MaterialTheme.colorScheme.surface,
-			tonalElevation = 6.dp,
+				.padding(horizontal = 12.dp, vertical = 24.dp)
+				.then(
+					if (page) {
+						Modifier.border(
+							1.dp,
+							workbenchHairline(LocalWorkbenchSkin.current, MaterialTheme.colorScheme.outline),
+							RoundedCornerShape(LocalWorkbenchCorners.current.sheet),
+						)
+					} else {
+						Modifier
+					},
+				),
+			shape = if (page) {
+				RoundedCornerShape(LocalWorkbenchCorners.current.sheet)
+			} else {
+				RoundedCornerShape(20.dp)
+			},
+			color = if (page) {
+				MaterialTheme.colorScheme.background
+			} else {
+				MaterialTheme.colorScheme.surface
+			},
+			tonalElevation = if (page) 0.dp else 6.dp,
 		) {
 			Column(modifier = Modifier.padding(contentPadding)) {
 				Text(
 					text = title,
-					style = MaterialTheme.typography.titleLarge,
+					style = if (page) {
+						MaterialTheme.typography.headlineSmall
+					} else {
+						MaterialTheme.typography.titleLarge
+					},
 					color = MaterialTheme.colorScheme.onSurface,
 					modifier = Modifier.padding(bottom = 10.dp),
 				)

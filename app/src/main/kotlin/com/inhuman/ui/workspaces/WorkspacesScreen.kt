@@ -24,14 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.AlertDialog
+import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +59,7 @@ import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.prefersFabForPrimaryAction
 import com.inhuman.ui.common.WorkbenchBackButton
+import com.inhuman.ui.page.BenchScreenHeader
 import java.text.DateFormat
 import java.util.Date
 
@@ -131,64 +132,55 @@ fun WorkspacesScreen(
 
 	Scaffold(
 		topBar = {
-			Column {
-				TopAppBar(
-					title = {
-						Text(
-							if (state.selecting) {
-								pluralStringResource(
-									R.plurals.workspaces_selected_count,
-									state.selectedIds.size,
-									state.selectedIds.size,
-								)
-							} else {
-								stringResource(R.string.workspaces_title)
-							},
-							style = MaterialTheme.typography.titleLarge,
-						)
-					},
-					navigationIcon = {
+			BenchScreenHeader(
+				title = {
+					Text(
 						if (state.selecting) {
-							IconButton(onClick = viewModel::cancelSelection) {
-								Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.workspaces_cancel_selection))
-							}
+							pluralStringResource(
+								R.plurals.workspaces_selected_count,
+								state.selectedIds.size,
+								state.selectedIds.size,
+							)
 						} else {
-							WorkbenchBackButton(onClick = onBack)
+							stringResource(R.string.workspaces_title)
+						},
+						style = MaterialTheme.typography.titleLarge,
+					)
+				},
+				navigationIcon = {
+					if (state.selecting) {
+						IconButton(onClick = viewModel::cancelSelection) {
+							Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.workspaces_cancel_selection))
 						}
-					},
-					actions = {
-						if (state.selecting) {
-							IconButton(
-								onClick = { showBulkDelete = true },
-								enabled = state.selectedIds.isNotEmpty() && !state.deletingSelection,
-							) {
-								Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.workspaces_delete_selected))
-							}
-						} else {
-							// Same rule as the home list and the assistants screen: a FAB
-							// only on a genuinely narrow window, a header action elsewhere.
-							if (!prefersFabForPrimaryAction()) {
-								TextButton(
-									onClick = {
-										newName = defaultName
-										showCreate = true
-									},
-								) { Text(stringResource(R.string.workspaces_new)) }
-							}
-							if (state.workspaces.isNotEmpty()) {
-								TextButton(onClick = { viewModel.beginSelection() }) { Text(stringResource(R.string.workspaces_select)) }
-							}
+					} else {
+						WorkbenchBackButton(onClick = onBack)
+					}
+				},
+				actions = {
+					if (state.selecting) {
+						IconButton(
+							onClick = { showBulkDelete = true },
+							enabled = state.selectedIds.isNotEmpty() && !state.deletingSelection,
+						) {
+							Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.workspaces_delete_selected))
 						}
-					},
-					colors = TopAppBarDefaults.topAppBarColors(
-						containerColor = MaterialTheme.colorScheme.background,
-						titleContentColor = MaterialTheme.colorScheme.onBackground,
-						navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-						actionIconContentColor = MaterialTheme.colorScheme.onBackground,
-					),
-				)
-				Hairline()
-			}
+					} else {
+						// Same rule as the home list and the assistants screen: a FAB
+						// only on a genuinely narrow window, a header action elsewhere.
+						if (!prefersFabForPrimaryAction()) {
+							TextButton(
+								onClick = {
+									newName = defaultName
+									showCreate = true
+								},
+							) { Text(stringResource(R.string.workspaces_new)) }
+						}
+						if (state.workspaces.isNotEmpty()) {
+							TextButton(onClick = { viewModel.beginSelection() }) { Text(stringResource(R.string.workspaces_select)) }
+						}
+					}
+				},
+			)
 		},
 		floatingActionButton = {
 			if (!state.selecting && prefersFabForPrimaryAction()) {

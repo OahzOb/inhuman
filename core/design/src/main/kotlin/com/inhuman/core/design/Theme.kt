@@ -144,6 +144,7 @@ fun InhumanTheme(
 	val neutrals = surfaceColors(surface)
 	CompositionLocalProvider(
 		LocalWorkbenchSkin provides skin,
+		LocalWorkbenchComposition provides workbenchComposition(skin),
 		LocalWorkbenchSpacing provides workbenchSpacing(skin),
 		LocalWorkbenchCorners provides workbenchCorners(skin),
 	) {

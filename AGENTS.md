@@ -250,6 +250,25 @@ density, and the workshop agent may never author a skin — free-form visual
 formats stay refused (`docs/proposals/app-skins.md` §7,
 `docs/proposals/rp-stage-authoring.md` §9).
 
+**A world is arrangement and icons too, not only colour.** The Page world
+(`WorkbenchSkin.Page`, `WorkbenchComposition`, `LocalWorkbenchComposition`,
+`workbenchIconSet`) is the first one that changes *composition*: a masthead home
+with a service line and a ruled search, a document header over the transcript, a
+blockquote user turn, footnoted actions and a writing-line composer, plus a
+serif page type scale and an engraved 24dp/1.15 icon set
+(`app/.../ui/common/WorkbenchIcons.kt`, with Material fallback for slots a world
+has not drawn yet; `WorkbenchIconsTest.stillBorrowed` is the migration ledger).
+The same callbacks, state, rules and request path back every arrangement — only
+the composition changes, and screens branch on `LocalWorkbenchComposition`, never
+on the skin. Scene stages still win inside a scene. The shared chrome is a set of
+world-aware wrappers whose signatures mirror Material's
+(`BenchScreenHeader`, `BenchAlertDialog`, `BenchOutlinedTextField`,
+`BenchFilterChip`, `BenchSwitch` in `app/.../ui/page/`): the workbench branch
+delegates to the Material component unchanged, the page branch redraws the same
+content as a printed page, and ordinary screens switch by changing one import
+alias rather than every call site. Design:
+`docs/proposals/app-composition.md`.
+
 The composer is one hairline-bounded surface — a full-width text area over a
 48dp action row, attach and microphone left, context ring and send/stop right.
 In a focused role-play scene the 台词/动作/剧情/清除 chips lead that row instead

@@ -47,10 +47,10 @@ import com.inhuman.core.design.LongTextField
 import com.inhuman.core.design.LongTextFieldLabels
 import com.inhuman.core.design.WideDialog
 import com.inhuman.core.design.dialogBodyMaxHeight
-import androidx.compose.material3.AlertDialog
+import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.inhuman.ui.page.BenchFilterChip as FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -58,9 +58,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import com.inhuman.ui.page.BenchSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -101,6 +101,7 @@ import com.inhuman.ui.common.RewindBadge
 import com.inhuman.ui.common.ToolGroupMasterRow
 import com.inhuman.ui.common.ToolGroupPolicyRow
 import com.inhuman.ui.common.ToolPolicyChoiceRow
+import com.inhuman.ui.page.BenchScreenHeader
 import com.inhuman.ui.common.groupPolicy
 import com.inhuman.ui.common.groupSelection
 import com.inhuman.ui.common.groupToggle
@@ -168,30 +169,25 @@ fun AgentsScreen(
 
 	Scaffold(
 		topBar = {
-			Column {
-				TopAppBar(
-					title = { Text(stringResource(R.string.common_assistants), style = MaterialTheme.typography.titleLarge) },
-					navigationIcon = {
-						WorkbenchBackButton(onClick = onBack)
-					},
-					// Create follows the same rule as the home list: a FAB
-					// only on a genuinely narrow window, a header action
-					// where a floating button would hover over a row.
-					actions = {
-						if (!prefersFabForPrimaryAction()) {
-							TextButton(onClick = viewModel::create) {
-								Text(stringResource(R.string.agents_new))
-							}
+			BenchScreenHeader(
+				title = {
+					Text(
+						stringResource(R.string.common_assistants),
+						style = MaterialTheme.typography.titleLarge,
+					)
+				},
+				navigationIcon = { WorkbenchBackButton(onClick = onBack) },
+				// Create follows the same rule as the home list: a FAB
+				// only on a genuinely narrow window, a header action
+				// where a floating button would hover over a row.
+				actions = {
+					if (!prefersFabForPrimaryAction()) {
+						TextButton(onClick = viewModel::create) {
+							Text(stringResource(R.string.agents_new))
 						}
-					},
-					colors = TopAppBarDefaults.topAppBarColors(
-						containerColor = MaterialTheme.colorScheme.background,
-						titleContentColor = MaterialTheme.colorScheme.onBackground,
-						navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-					),
-				)
-				Hairline()
-			}
+					}
+				},
+			)
 		},
 		floatingActionButton = {
 			if (prefersFabForPrimaryAction()) {

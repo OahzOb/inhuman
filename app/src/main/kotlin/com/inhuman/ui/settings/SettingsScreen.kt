@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -40,16 +41,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.AlertDialog
+import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.inhuman.ui.page.BenchFilterChip as FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -102,9 +103,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchComposition
 import com.inhuman.core.design.SectionHeading
 import com.inhuman.core.design.StatusDot
 import com.inhuman.core.design.WideDialog
+import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.WorkbenchSwitch
 import com.inhuman.core.design.WorkbenchSkin
 import com.inhuman.core.design.comfortableGutter
@@ -114,6 +117,9 @@ import com.inhuman.core.design.workbenchIdentity
 import com.inhuman.core.design.paletteColors
 import com.inhuman.core.design.surfaceColors
 import com.inhuman.ui.common.PaidBadge
+import com.inhuman.ui.common.LocalWorkbenchIcons
+import com.inhuman.ui.common.WorkbenchIcon
+import com.inhuman.ui.page.PageSettingsHeader
 import com.inhuman.core.design.dialogBodyMaxHeight
 import com.inhuman.ui.backup.BACKUP_REMINDER_PERIODS
 import com.inhuman.core.ai.provider.KnownProvider
@@ -409,6 +415,15 @@ fun SettingsScreen(
 
 	Scaffold(
 		topBar = {
+			if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+				// The same query and back callback, composed as a page masthead
+				// with a ruled search line instead of a bar with a boxed field.
+				PageSettingsHeader(
+					query = query,
+					onQueryChange = { query = it },
+					onBack = onBack,
+				)
+			} else {
 			Column {
 				TopAppBar(
 					title = { Text(stringResource(R.string.common_settings), style = MaterialTheme.typography.titleLarge) },
@@ -464,6 +479,7 @@ fun SettingsScreen(
 					)
 				}
 				Hairline()
+			}
 			}
 		},
 		containerColor = MaterialTheme.colorScheme.background,
@@ -1735,6 +1751,7 @@ fun SettingsScreen(
 											WorkbenchSkin.Workbench -> R.string.settings_skin_workbench
 											WorkbenchSkin.Manuscript -> R.string.settings_skin_manuscript
 											WorkbenchSkin.Instrument -> R.string.settings_skin_instrument
+											WorkbenchSkin.Page -> R.string.settings_skin_page
 										},
 									),
 								)
@@ -3424,28 +3441,50 @@ internal fun SettingsFold(
 				.padding(vertical = 10.dp),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
+			val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
 			Column(
 				modifier = Modifier.weight(1f),
-				verticalArrangement = Arrangement.spacedBy(2.dp),
+				verticalArrangement = Arrangement.spacedBy(if (pageWorld) 5.dp else 2.dp),
 			) {
-				Eyebrow(code)
+				Eyebrow(
+					text = code,
+					color = if (pageWorld) {
+						MaterialTheme.colorScheme.primary
+					} else {
+						MaterialTheme.colorScheme.onSurfaceVariant
+					},
+				)
 				Text(
 					text = title,
-					style = MaterialTheme.typography.titleLarge,
+					style = if (pageWorld) {
+						MaterialTheme.typography.headlineSmall
+					} else {
+						MaterialTheme.typography.titleLarge
+					},
 					color = MaterialTheme.colorScheme.onBackground,
 				)
 				Text(
 					text = summary,
-					style = MaterialTheme.typography.bodySmall,
+					style = if (pageWorld) {
+						MaterialTheme.typography.bodyMedium
+					} else {
+						MaterialTheme.typography.bodySmall
+					},
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					maxLines = 2,
 				)
 			}
 			Icon(
-				imageVector = if (expanded) {
-					Icons.Filled.KeyboardArrowUp
+				imageVector = if (pageWorld) {
+					LocalWorkbenchIcons.current[
+						if (expanded) WorkbenchIcon.ChevronUp else WorkbenchIcon.ChevronDown,
+					]
 				} else {
-					Icons.Filled.KeyboardArrowDown
+					if (expanded) {
+						Icons.Filled.KeyboardArrowUp
+					} else {
+						Icons.Filled.KeyboardArrowDown
+					}
 				},
 				contentDescription = stringResource(
 					if (expanded) R.string.settings_collapse else R.string.settings_expand,
@@ -4116,6 +4155,26 @@ private fun SkinSwatch(skin: WorkbenchSkin) {
 	val accent = paletteColors(identity.palette)
 	val shape = RoundedCornerShape(workbenchCorners(skin).chip)
 	val border = workbenchHairline(skin, MaterialTheme.colorScheme.outline)
+	if (skin == WorkbenchSkin.Page) {
+		// The page preview promises a page: a double rule at the top and the
+		// ruled text lines a masthead would carry, not a coloured dot.
+		Column(
+			Modifier
+				.size(18.dp, 14.dp)
+				.background(ground.lightBackground)
+				.border(1.dp, border, shape),
+		) {
+			Box(Modifier.fillMaxWidth().height(2.dp).background(ground.lightInk))
+			Box(Modifier.fillMaxWidth().height(1.dp).background(accent.lightPrimary))
+			Spacer(Modifier.height(3.dp))
+			Box(Modifier.fillMaxWidth(0.8f).height(1.dp).background(ground.lightInk.copy(alpha = 0.5f)))
+			Spacer(Modifier.height(2.dp))
+			Box(Modifier.fillMaxWidth(0.9f).height(1.dp).background(ground.lightInk.copy(alpha = 0.5f)))
+			Spacer(Modifier.height(2.dp))
+			Box(Modifier.fillMaxWidth(0.55f).height(1.dp).background(ground.lightInk.copy(alpha = 0.5f)))
+		}
+		return
+	}
 	Box(
 		Modifier
 			.size(18.dp, 14.dp)

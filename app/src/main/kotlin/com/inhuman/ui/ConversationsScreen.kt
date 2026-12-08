@@ -3,7 +3,7 @@ package com.inhuman.ui
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,7 +64,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
@@ -105,9 +105,11 @@ import com.inhuman.core.design.currentWindowFrame
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.InhumanTheme
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchComposition
 import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.MetaLine
 import com.inhuman.core.design.StatusDot
+import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.WorkbenchGrid
 import com.inhuman.core.design.WorkbenchSwitch
 import com.inhuman.core.design.Wordmark
@@ -119,7 +121,11 @@ import com.inhuman.core.engine.roleplay.StageAccent
 import com.inhuman.core.engine.roleplay.StageMood
 import com.inhuman.core.engine.roleplay.StagePalette
 import com.inhuman.ui.backup.BackupReminderUi
+import com.inhuman.ui.common.LocalWorkbenchIcons
+import com.inhuman.ui.common.WorkbenchIcon
 import com.inhuman.ui.common.highlightSnippet
+import com.inhuman.ui.page.PageHomeHeader
+import com.inhuman.ui.page.PageSearchLine
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -267,7 +273,11 @@ fun ConversationsScreen(
 	}
 
 	val frame = currentWindowFrame()
-	val useFab = prefersFabForPrimaryAction()
+	// A page has a masthead with a create action, so a floating button would be
+	// the same control twice; the window rule still decides for the other
+	// arrangements.
+	val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	val useFab = prefersFabForPrimaryAction() && !pageWorld
 	val twoPane = frame.usesTwoPane
 	val wideHeader = frame.widthClass == WindowWidthClass.Expanded
 	val compactActions = frame.usesHeaderOverflow
@@ -1122,6 +1132,20 @@ private fun HomeHeader(
 	onOpenSettings: () -> Unit,
 	onCreate: () -> Unit,
 ) {
+	// A world is presentation: this header keeps every argument and every
+	// callback, and only the arrangement changes between implementations.
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+		PageHomeHeader(
+			wide = wide,
+			showCreate = showCreate,
+			compactActions = compactActions,
+			onOpenWorkspaces = onOpenWorkspaces,
+			onOpenAgents = onOpenAgents,
+			onOpenSettings = onOpenSettings,
+			onCreate = onCreate,
+		)
+		return
+	}
 	Column(modifier = Modifier.statusBarsPadding()) {
 		Row(
 			modifier = Modifier
@@ -1273,8 +1297,20 @@ private fun HomeRail(
 	downloadEnabled: Boolean,
 	modifier: Modifier = Modifier,
 ) {
-	Box(modifier.background(MaterialTheme.colorScheme.surface)) {
-		WorkbenchGrid(Modifier.fillMaxSize())
+	Box(
+		modifier.background(
+			if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+				// A page's sidebar is part of the page: no filled panel and no
+				// measuring grid, only the column and its text.
+				MaterialTheme.colorScheme.background
+			} else {
+				MaterialTheme.colorScheme.surface
+			},
+		),
+	) {
+		if (LocalWorkbenchComposition.current != WorkbenchComposition.Page) {
+			WorkbenchGrid(Modifier.fillMaxSize())
+		}
 		Column(
 			modifier = Modifier
 				.fillMaxSize()
@@ -1609,45 +1645,60 @@ private fun ConversationPanel(
 				}
 			} else {
 				Spacer(Modifier.height(8.dp))
-				OutlinedTextField(
-					value = searchQuery,
-					onValueChange = onSearchChange,
-					modifier = Modifier.fillMaxWidth(),
-					singleLine = true,
-					shape = MaterialTheme.shapes.small,
-					placeholder = {
-						Text(
-							text = if (currentWindowFrame().fontScale > 1.3f) {
-								stringResource(R.string.home_search_short)
-							} else {
-								stringResource(R.string.home_search_placeholder)
-							},
-							style = MaterialTheme.typography.bodyMedium,
-							maxLines = 1,
-							overflow = TextOverflow.Ellipsis,
-						)
-					},
-					leadingIcon = {
-						Icon(
-							Icons.Outlined.Search,
-							contentDescription = null,
-							modifier = Modifier.size(18.dp),
-						)
-					},
-					trailingIcon = if (searchQuery.isNotEmpty()) {
-						{
-							IconButton(onClick = onClearSearch) {
-								Icon(
-									Icons.Filled.Close,
-									contentDescription = stringResource(R.string.home_search_clear),
-									modifier = Modifier.size(18.dp),
-								)
+				if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+					PageSearchLine(
+						query = searchQuery,
+						onQueryChange = onSearchChange,
+						onClear = onClearSearch,
+						clearDescription = stringResource(R.string.home_search_clear),
+						placeholder = if (currentWindowFrame().fontScale > 1.3f) {
+							stringResource(R.string.home_search_short)
+						} else {
+							stringResource(R.string.home_search_placeholder)
+						},
+						modifier = Modifier.fillMaxWidth(),
+					)
+				} else {
+					OutlinedTextField(
+						value = searchQuery,
+						onValueChange = onSearchChange,
+						modifier = Modifier.fillMaxWidth(),
+						singleLine = true,
+						shape = MaterialTheme.shapes.small,
+						placeholder = {
+							Text(
+								text = if (currentWindowFrame().fontScale > 1.3f) {
+									stringResource(R.string.home_search_short)
+								} else {
+									stringResource(R.string.home_search_placeholder)
+								},
+								style = MaterialTheme.typography.bodyMedium,
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis,
+							)
+						},
+						leadingIcon = {
+							Icon(
+								Icons.Outlined.Search,
+								contentDescription = null,
+								modifier = Modifier.size(18.dp),
+							)
+						},
+						trailingIcon = if (searchQuery.isNotEmpty()) {
+							{
+								IconButton(onClick = onClearSearch) {
+									Icon(
+										Icons.Filled.Close,
+										contentDescription = stringResource(R.string.home_search_clear),
+										modifier = Modifier.size(18.dp),
+									)
+								}
 							}
-						}
-					} else {
-						null
-					},
-				)
+						} else {
+							null
+						},
+					)
+				}
 				Spacer(Modifier.height(if (searchQuery.isBlank() && conversations.isEmpty()) 26.dp else 4.dp))
 				when {
 					searchQuery.isNotBlank() -> SearchResults(
@@ -1735,7 +1786,7 @@ private fun ArchivedEntryRow(count: Int, onClick: () -> Unit) {
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		Icon(
-			imageVector = Icons.Outlined.Archive,
+			imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Archive],
 			contentDescription = null,
 			modifier = Modifier.size(18.dp),
 			tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1797,7 +1848,7 @@ private fun SceneEntryRow(
 			}
 		} else {
 			Icon(
-				Icons.Outlined.AutoStories,
+				imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Book],
 				contentDescription = null,
 				modifier = Modifier.size(18.dp),
 				tint = MaterialTheme.colorScheme.primary,
@@ -1897,7 +1948,7 @@ private fun WorkshopEntryRow(
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		Icon(
-			Icons.Outlined.TheaterComedy,
+			imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Workshop],
 			contentDescription = null,
 			modifier = Modifier.size(18.dp),
 			tint = MaterialTheme.colorScheme.primary,
@@ -2311,7 +2362,7 @@ private fun ConversationRow(
 				if (conversation.isRoleplayScene()) {
 					Spacer(Modifier.width(8.dp))
 					Icon(
-						imageVector = Icons.Outlined.AutoStories,
+						imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Book],
 						contentDescription = stringResource(R.string.home_scene_badge),
 						tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
 						modifier = Modifier.size(13.dp),
@@ -2385,7 +2436,7 @@ private fun ConversationRow(
 			Box {
 				IconButton(onClick = { menu = true }) {
 					Icon(
-						Icons.Filled.MoreVert,
+						imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.More],
 						contentDescription = stringResource(R.string.home_conversation_actions),
 						tint = MaterialTheme.colorScheme.onSurfaceVariant,
 						modifier = Modifier.size(18.dp),

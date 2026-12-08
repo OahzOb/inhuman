@@ -1,4 +1,4 @@
-# Drive the three workbench skins on a device and capture the verification matrix.
+# Drive the four workbench skins on a device and capture the verification matrix.
 #
 # The load-bearing rule of this driver: **a tap is not done until the dump
 # proves the state changed.** HyperOS drops synthetic input events
@@ -119,7 +119,7 @@ function OpenSettingsAtSkins {
 # attribute is useless here: Compose FilterChips never report it through
 # uiautomator, and a driver that trusted it read eight successful taps as
 # failures.
-$script:skinGap = @{ workbench = 140; manuscript = 148; instrument = 135 }
+$script:skinGap = @{ workbench = 140; manuscript = 148; instrument = 135; page = 133 }
 function MeasureSkinGap {
 	$n = Nodes
 	$wb = $n | Where-Object { $_.Text -eq '工作台' } | Select-Object -First 1
@@ -132,6 +132,10 @@ function MeasureSkinGap {
 }
 function TapSkinVerified([string]$chip, [string]$id) {
 	$expected = $script:skinGap[$id]
+	# Two skins can share a near-identical chip gap (Page 133 vs Instrument
+	# 135), so "the gap already matches" is not proof that this skin is active.
+	# A skin is only accepted after *this* call has tapped it at least once.
+	$tapped = $false
 	for ($try = 1; $try -le 8; $try++) {
 		$gap = MeasureSkinGap
 		if ($gap -eq -2) {
@@ -141,7 +145,10 @@ function TapSkinVerified([string]$chip, [string]$id) {
 			Write-Host "  [note] chips wrapped; skin tap unverified by fingerprint"
 			return
 		}
-		if ($gap -ge 0 -and [math]::Abs($gap - $expected) -le 4) { return }
+		if ($tapped -and $gap -ge 0 -and [math]::Abs($gap - $expected) -le 4) { return }
+		if ($tapped) {
+			Write-Host "  [retry] previous tap did not take (gap $gap vs $expected, try $try)"
+		}
 		$n = Find $chip
 		if (-not $n) {
 			# The screen moved under us (a dropped tap elsewhere, an
@@ -152,10 +159,10 @@ function TapSkinVerified([string]$chip, [string]$id) {
 			continue
 		}
 		Tap-Node $n
+		$tapped = $true
 		# A theme change animates the whole list; give it room to settle
 		# before the next reading.
 		Start-Sleep -Milliseconds 2200
-		Write-Host "  [retry] tap $chip did not take (gap $gap vs $expected, try $try)"
 	}
 	throw "skin fingerprint never reached $expected (last gap $gap) -- taps are being dropped"
 }
@@ -177,6 +184,7 @@ $script:bgSamples = @{}
 $skins = @(
 	@{ id = 'workbench'; chip = '工作台' },
 	@{ id = 'manuscript'; chip = '手稿' },
+	@{ id = 'page'; chip = '纸页' },
 	@{ id = 'instrument'; chip = '仪器' }
 )
 
@@ -204,8 +212,9 @@ function NearColor([System.Drawing.Color]$a, [int]$r, [int]$g, [int]$b) {
 $wb = $bgSamples['home-workbench-native'][0]
 $mm = $bgSamples['home-manuscript-native'][0]
 $in = $bgSamples['home-instrument-native'][0]
-$colourOk = (NearColor $wb 0xF3 0xEF 0xE5) -and (NearColor $mm 0xE8 0xDB 0xBD) -and (NearColor $in 0x0C 0x12 0x16)
-Write-Host ("  grounds match the skins' families: {0}  wb=0x{1:X6} mm=0x{2:X6} inst=0x{3:X6}" -f $colourOk, ($wb.ToArgb() -band 0xFFFFFF), ($mm.ToArgb() -band 0xFFFFFF), ($in.ToArgb() -band 0xFFFFFF))
+$pg = $bgSamples['home-page-native'][0]
+$colourOk = (NearColor $wb 0xF3 0xEF 0xE5) -and (NearColor $mm 0xE8 0xDB 0xBD) -and (NearColor $in 0x0C 0x12 0x16) -and (NearColor $pg 0xF3 0xEF 0xE5)
+Write-Host ("  grounds match the skins' families: {0}  wb=0x{1:X6} mm=0x{2:X6} inst=0x{3:X6} page=0x{4:X6}" -f $colourOk, ($wb.ToArgb() -band 0xFFFFFF), ($mm.ToArgb() -band 0xFFFFFF), ($in.ToArgb() -band 0xFFFFFF), ($pg.ToArgb() -band 0xFFFFFF))
 if (-not $colourOk) { throw 'a skin did not carry its family ground' }
 
 Write-Host '== dark scheme under Manuscript (restored afterwards) =='

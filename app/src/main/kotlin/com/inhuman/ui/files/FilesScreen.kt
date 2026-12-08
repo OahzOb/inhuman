@@ -49,7 +49,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
+import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,7 +58,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -102,10 +102,14 @@ import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.design.Eyebrow
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchComposition
 import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.WideDialog
+import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.WorkbenchGrid
 import com.inhuman.core.design.comfortableGutter
+import com.inhuman.ui.page.BenchScreenHeader
+import com.inhuman.ui.page.PageSearchLine
 import com.inhuman.ui.chat.InstructionEditRequest
 import com.inhuman.ui.chat.ImageViewerDialog
 import com.inhuman.ui.chat.MarkdownText
@@ -289,9 +293,13 @@ fun FilesScreen(
 
 	Scaffold(
 		topBar = {
-			Column {
-				TopAppBar(
-					title = {
+			BenchScreenHeader(
+				bottom = if (searchOpen) {
+					{ FilesSearchBar(query = query, onQueryChange = { query = it }) }
+				} else {
+					null
+				},
+				title = {
 						Column {
 							Text(
 								text = if (state.currentPath.isEmpty()) {
@@ -415,53 +423,7 @@ fun FilesScreen(
 							}
 						}
 					},
-					colors = TopAppBarDefaults.topAppBarColors(
-						containerColor = MaterialTheme.colorScheme.background,
-						titleContentColor = MaterialTheme.colorScheme.onBackground,
-						navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-						actionIconContentColor = MaterialTheme.colorScheme.onBackground,
-					),
-				)
-				if (searchOpen) {
-					Box(
-						modifier = Modifier.fillMaxWidth(),
-						contentAlignment = Alignment.TopCenter,
-					) {
-						OutlinedTextField(
-							value = query,
-							onValueChange = { query = it },
-							modifier = Modifier
-								.widthIn(max = Layout.ReadableMeasure)
-								.fillMaxWidth()
-								.padding(horizontal = comfortableGutter(), vertical = 6.dp),
-							singleLine = true,
-							shape = MaterialTheme.shapes.small,
-							placeholder = { Text(stringResource(R.string.files_search_placeholder)) },
-							leadingIcon = {
-								Icon(
-									Icons.Outlined.Search,
-									contentDescription = null,
-									modifier = Modifier.size(18.dp),
-								)
-							},
-							trailingIcon = if (query.isNotEmpty()) {
-								{
-									IconButton(onClick = { query = "" }) {
-										Icon(
-											Icons.Filled.Close,
-											contentDescription = stringResource(R.string.files_search_clear),
-											modifier = Modifier.size(18.dp),
-										)
-									}
-								}
-							} else {
-								null
-							},
-						)
-					}
-				}
-				Hairline()
-			}
+			)
 		},
 		containerColor = MaterialTheme.colorScheme.background,
 	) { inner ->
@@ -1781,3 +1743,63 @@ private fun queryDisplayName(context: android.content.Context, uri: android.net.
 			if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
 		}
 	}.getOrNull()
+
+/**
+ * The file browser's search field, in whichever arrangement the world asks for.
+ *
+ * The query and its callback are the same; the page prints a ruled line inside
+ * the readable measure, the workbench keeps its outlined field.
+ */
+@Composable
+private fun FilesSearchBar(query: String, onQueryChange: (String) -> Unit) {
+	Box(
+		modifier = Modifier.fillMaxWidth(),
+		contentAlignment = Alignment.TopCenter,
+	) {
+		if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			PageSearchLine(
+				query = query,
+				onQueryChange = onQueryChange,
+				onClear = { onQueryChange("") },
+				clearDescription = stringResource(R.string.files_search_clear),
+				placeholder = stringResource(R.string.files_search_placeholder),
+				modifier = Modifier
+					.widthIn(max = Layout.ReadableMeasure)
+					.fillMaxWidth()
+					.padding(horizontal = comfortableGutter(), vertical = 2.dp),
+			)
+		} else {
+			OutlinedTextField(
+				value = query,
+				onValueChange = onQueryChange,
+				modifier = Modifier
+					.widthIn(max = Layout.ReadableMeasure)
+					.fillMaxWidth()
+					.padding(horizontal = comfortableGutter(), vertical = 6.dp),
+				singleLine = true,
+				shape = MaterialTheme.shapes.small,
+				placeholder = { Text(stringResource(R.string.files_search_placeholder)) },
+				leadingIcon = {
+					Icon(
+						Icons.Outlined.Search,
+						contentDescription = null,
+						modifier = Modifier.size(18.dp),
+					)
+				},
+				trailingIcon = if (query.isNotEmpty()) {
+					{
+						IconButton(onClick = { onQueryChange("") }) {
+							Icon(
+								Icons.Filled.Close,
+								contentDescription = stringResource(R.string.files_search_clear),
+								modifier = Modifier.size(18.dp),
+							)
+						}
+					}
+				} else {
+					null
+				},
+			)
+		}
+	}
+}

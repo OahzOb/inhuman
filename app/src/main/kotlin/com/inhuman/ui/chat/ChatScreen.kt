@@ -97,12 +97,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
+import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import com.inhuman.ui.page.BenchFilterChip as FilterChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -112,7 +112,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -205,13 +205,17 @@ import com.inhuman.core.design.SectionHeading
 import com.inhuman.core.design.currentWindowFrame
 import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchComposition
 import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.MetaLine
 import com.inhuman.core.design.StatusDot
 import com.inhuman.core.design.WideDialog
+import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.WorkbenchGrid
 import com.inhuman.core.design.comfortableGutter
 import com.inhuman.core.design.dialogBodyMaxHeight
+import com.inhuman.ui.common.LocalWorkbenchIcons
+import com.inhuman.ui.common.WorkbenchIcon
 import com.inhuman.ui.common.formatBytes
 import com.inhuman.ui.common.highlightSnippet
 import com.inhuman.ui.common.FlowRowCompat
@@ -224,6 +228,10 @@ import com.inhuman.ui.common.groupToggle
 import com.inhuman.ui.common.toolBlurb
 import com.inhuman.ui.common.toolGroups
 import com.inhuman.ui.common.openWorkspaceFile
+import com.inhuman.ui.page.PageChatHeader
+import com.inhuman.ui.page.PageDoubleRule
+import com.inhuman.ui.page.PageSpeakerLabel
+import com.inhuman.ui.page.pageQuoteRule
 import com.inhuman.ui.roleplay.rememberCardImage
 import com.inhuman.ui.common.WorkspaceAudioPlayer
 import com.inhuman.ui.common.exportFileName
@@ -1509,6 +1517,43 @@ fun ChatScreen(
 	Scaffold(
 		topBar = {
 			if (!immersivePage) {
+			if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+				// The arrangement, not the controls: the same back, search,
+				// files, new-conversation and menu callbacks, composed as a
+				// document header instead of a bar.
+				PageChatHeader(
+					title = displayTitle,
+					byline = buildString {
+						append(providerName)
+						append(" / ")
+						append(displayModel)
+						if (thinking) {
+							append(stringResource(R.string.chat_thinking_suffix))
+							reasoningEffort?.let { append(" $it") }
+						}
+					},
+					changeModelLabel = changeModelLabel,
+					onTitleClick = { showModelPicker = true },
+					searchOpen = searchOpen,
+					onBack = onBack,
+					onToggleSearch = {
+						if (searchOpen) closeSearch() else searchOpen = true
+					},
+					onOpenFiles = onOpenFiles,
+					onNewConversation = {
+						if (!creatingConversation) {
+							creatingConversation = true
+							viewModel.createNewConversation { id ->
+								creatingConversation = false
+								if (id != null) onOpenConversation(id)
+							}
+						}
+					},
+					newConversationEnabled = !creatingConversation,
+					onOpenMenu = { showChatMenu = true },
+					compactActions = currentWindowFrame().usesHeaderOverflow,
+				)
+			} else {
 			Column {
 				TopAppBar(
 					title = {
@@ -1635,6 +1680,7 @@ fun ChatScreen(
 					),
 				)
 				Hairline()
+			}
 			}
 			}
 		},
@@ -6059,7 +6105,11 @@ private fun MessageBubble(
 	/** Reads one attachment's bytes for its thumbnail; bounded by the caller. */
 	onLoadAttachmentPreview: suspend (String) -> ByteArray?,
 ) {
-	val alignment = if (message.fromUser) Alignment.End else Alignment.Start
+	val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	// On a page both speakers start at the measure's left edge: the user's turn
+	// is a blockquote, not a bubble pushed to the right. The words still come
+	// from the same row and the same renderer.
+	val alignment = if (message.fromUser && !pageWorld) Alignment.End else Alignment.Start
 	val sheetInteraction = remember { MutableInteractionSource() }
 	// The wire view is a turn-level inspector: one button on the last assistant
 	// row of a completed turn, not one after every tool round. Intermediate
@@ -6232,32 +6282,43 @@ private fun MessageBubble(
 		if (!stagedScene || (hasWire && !showBottomWire)) {
 			Row(
 				modifier = Modifier.fillMaxWidth(),
-				horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+				horizontalArrangement = if (message.fromUser && !pageWorld) {
+					Arrangement.End
+				} else {
+					Arrangement.Start
+				},
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				if (!stagedScene) {
-					if (!message.fromUser) {
+					// The page drops the status dot: structure comes from the
+					// rules and the label, not from a third accent mark.
+					if (!message.fromUser && !pageWorld) {
 						StatusDot(MaterialTheme.colorScheme.primary, size = 5.dp)
 						Spacer(Modifier.width(7.dp))
 					}
-					Eyebrow(
-						text = when {
-							// The words are the user's; the marker says when they were
-							// written, because a message inside a turn does not get its
-							// own turn number or its own Rewind point.
-							message.injected -> stringResource(R.string.chat_you_injected)
-							message.fromUser -> stringResource(R.string.chat_you)
-							// In a scene the row is the character speaking, not "the
-							// assistant": the name is the conversation's title, which a
-							// scene takes from its character.
-							else -> roleplayName.ifBlank { stringResource(R.string.chat_assistant) }
-						},
-						color = if (message.fromUser) {
-							MaterialTheme.colorScheme.onSurfaceVariant
-						} else {
-							MaterialTheme.colorScheme.primary
-						},
-					)
+					val speaker = when {
+						// The words are the user's; the marker says when they were
+						// written, because a message inside a turn does not get its
+						// own turn number or its own Rewind point.
+						message.injected -> stringResource(R.string.chat_you_injected)
+						message.fromUser -> stringResource(R.string.chat_you)
+						// In a scene the row is the character speaking, not "the
+						// assistant": the name is the conversation's title, which a
+						// scene takes from its character.
+						else -> roleplayName.ifBlank { stringResource(R.string.chat_assistant) }
+					}
+					if (pageWorld) {
+						PageSpeakerLabel(text = speaker, accent = message.fromUser)
+					} else {
+						Eyebrow(
+							text = speaker,
+							color = if (message.fromUser) {
+								MaterialTheme.colorScheme.onSurfaceVariant
+							} else {
+								MaterialTheme.colorScheme.primary
+							},
+						)
+					}
 				}
 				if (hasWire && !showBottomWire) {
 					Spacer(Modifier.weight(1f))
@@ -6265,7 +6326,7 @@ private fun MessageBubble(
 						onClick = onShowTurnWire,
 					) {
 						Icon(
-							imageVector = Icons.Outlined.DataObject,
+							imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Wire],
 							contentDescription = stringResource(R.string.chat_view_wire),
 							tint = MaterialTheme.colorScheme.onSurfaceVariant,
 							modifier = Modifier.size(16.dp),
@@ -6276,15 +6337,26 @@ private fun MessageBubble(
 		}
 		Box(
 			modifier = if (message.fromUser) {
-				Modifier
-					.widthIn(max = Layout.UserBubbleMeasure)
-					.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium)
-					.border(
-						1.dp,
-						MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-						MaterialTheme.shapes.medium,
-					)
-					.padding(horizontal = 14.dp, vertical = 11.dp)
+				if (pageWorld) {
+					// A page's user turn is a blockquote: the measure's full
+					// width, a hairline accent rule on the left, no fill and no
+					// rounded box. Same text renderer, same row.
+					Modifier
+						.widthIn(max = Layout.ChatMeasure)
+						.fillMaxWidth()
+						.pageQuoteRule(MaterialTheme.colorScheme.primary)
+						.padding(start = 13.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+				} else {
+					Modifier
+						.widthIn(max = Layout.UserBubbleMeasure)
+						.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium)
+						.border(
+							1.dp,
+							MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+							MaterialTheme.shapes.medium,
+						)
+						.padding(horizontal = 14.dp, vertical = 11.dp)
+				}
 			} else {
 				// An assistant answer is the document, not a remark in a chat:
 				// no bubble. It gets a wide measure for code and tables, but not
@@ -6659,7 +6731,7 @@ private fun MessageBubble(
 						onClick = onCopyReply,
 					) {
 						Icon(
-							imageVector = Icons.Outlined.ContentCopy,
+							imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Copy],
 							contentDescription = stringResource(R.string.chat_copy_reply),
 							tint = MaterialTheme.colorScheme.onSurfaceVariant,
 							modifier = Modifier.size(16.dp),
@@ -6736,7 +6808,7 @@ private fun MessageBubble(
 						onClick = onShowTurnWire,
 					) {
 						Icon(
-							imageVector = Icons.Outlined.DataObject,
+							imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Wire],
 							contentDescription = stringResource(R.string.chat_view_wire),
 							tint = MaterialTheme.colorScheme.onSurfaceVariant,
 							modifier = Modifier.size(16.dp),
@@ -6749,7 +6821,7 @@ private fun MessageBubble(
 						onClick = onShowRewind,
 					) {
 						Icon(
-							imageVector = Icons.AutoMirrored.Outlined.Undo,
+							imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Rewind],
 							contentDescription = stringResource(R.string.chat_rewind_turn),
 							tint = MaterialTheme.colorScheme.onSurfaceVariant,
 							modifier = Modifier.size(18.dp),
@@ -7871,8 +7943,11 @@ private fun Composer(
 		)
 	}
 
+	val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
 	Column(modifier = modifier) {
-		Hairline()
+		// A page's writing area is introduced by the same double rule as the
+		// masthead; a chat's is a hairline over a box. Same field, same rows.
+		if (pageWorld) PageDoubleRule() else Hairline()
 		// The figures, and only when the ring was tapped. The compact state is
 		// the ring in the input's trailing slot: a permanent row above the field
 		// cost the height of the composer to say one proportion.
@@ -8000,11 +8075,19 @@ private fun Composer(
 			else -> MaterialTheme.colorScheme.outline
 		}
 		Box(
-			modifier = Modifier
-				.fillMaxWidth()
-				.padding(horizontal = gutter, vertical = 6.dp)
-				.clip(MaterialTheme.shapes.small)
-				.border(1.dp, fieldBorder, MaterialTheme.shapes.small),
+			modifier = if (pageWorld) {
+				// A writing line, not a box: the field sits directly on the
+				// page under the rule, the way a letter is written.
+				Modifier
+					.fillMaxWidth()
+					.padding(horizontal = gutter, vertical = 8.dp)
+			} else {
+				Modifier
+					.fillMaxWidth()
+					.padding(horizontal = gutter, vertical = 6.dp)
+					.clip(MaterialTheme.shapes.small)
+					.border(1.dp, fieldBorder, MaterialTheme.shapes.small)
+			},
 		) {
 			Column(modifier = Modifier.fillMaxWidth()) {
 				BasicTextField(
@@ -8018,7 +8101,12 @@ private fun Composer(
 					},
 					modifier = Modifier
 						.fillMaxWidth()
-						.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp),
+						.padding(
+							start = if (pageWorld) 2.dp else 14.dp,
+							end = if (pageWorld) 2.dp else 14.dp,
+							top = 8.dp,
+							bottom = 2.dp,
+						),
 					textStyle = MaterialTheme.typography.bodyLarge.copy(
 						color = MaterialTheme.colorScheme.onSurface,
 					),
@@ -8097,7 +8185,7 @@ private fun Composer(
 							enabled = enabled && !isStreaming && !isCompacting && !voiceBusy,
 						) {
 							Icon(
-								Icons.Filled.Mic,
+								imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Mic],
 								contentDescription = stringResource(
 									if (recording) R.string.chat_voice_stop else R.string.chat_voice_start,
 								),
@@ -8130,7 +8218,7 @@ private fun Composer(
 							enabled = enabled && canAttachImages && !isCompacting,
 						) {
 							Icon(
-								Icons.Outlined.Image,
+								imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Photo],
 								contentDescription = if (canAttachImages) {
 									stringResource(R.string.chat_attach_image)
 								} else {
@@ -8213,7 +8301,7 @@ private fun Composer(
 							shape = MaterialTheme.shapes.small,
 						) {
 							Icon(
-								Icons.Filled.ArrowUpward,
+								imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Send],
 								contentDescription = stringResource(R.string.chat_send_after_turn),
 							)
 						}
@@ -8221,7 +8309,25 @@ private fun Composer(
 							onClick = onStop,
 							shape = MaterialTheme.shapes.small,
 						) {
-							Icon(Icons.Filled.Stop, contentDescription = stringResource(R.string.chat_stop))
+							Icon(
+								imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Stop],
+								contentDescription = stringResource(R.string.chat_stop),
+							)
+						}
+					} else if (pageWorld) {
+						// A page's send is a word, not a filled disc: the same
+						// action and the same enabled rule, composed as the
+						// closing line of a letter rather than an app button.
+						TextButton(
+							onClick = onSend,
+							enabled = enabled && !isCompacting && !maintenancePreparing &&
+								(value.isNotBlank() || attachments.isNotEmpty()),
+						) {
+							Text(
+								text = stringResource(R.string.chat_send),
+								style = MaterialTheme.typography.labelMedium,
+								color = MaterialTheme.colorScheme.primary,
+							)
 						}
 					} else {
 						FilledIconButton(
@@ -8236,7 +8342,10 @@ private fun Composer(
 								contentColor = MaterialTheme.colorScheme.onPrimary,
 							),
 						) {
-							Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.chat_send))
+							Icon(
+								imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Send],
+								contentDescription = stringResource(R.string.chat_send),
+							)
 						}
 					}
 				}

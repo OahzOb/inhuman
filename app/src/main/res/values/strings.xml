@@ -1527,6 +1527,7 @@
 	<string name="chat_show_original">Show original</string>
 	<string name="chat_render_rest">Render rest</string>
 	<string name="chat_you">You</string>
+	<string name="chat_conversation_eyebrow">Conversation</string>
 	<string name="chat_assistant">Assistant</string>
 	<string name="chat_view_wire">View wire format</string>
 	<string name="chat_show_rendered">Show rendered reply</string>

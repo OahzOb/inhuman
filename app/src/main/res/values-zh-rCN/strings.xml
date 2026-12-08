@@ -1502,6 +1502,7 @@
 	<string name="chat_show_original">显示原文</string>
 	<string name="chat_render_rest">显示其余内容</string>
 	<string name="chat_you">你</string>
+	<string name="chat_conversation_eyebrow">对话</string>
 	<string name="chat_assistant">助手</string>
 	<string name="chat_view_wire">查看原始 JSON</string>
 	<string name="chat_show_rendered">显示渲染后的回复</string>

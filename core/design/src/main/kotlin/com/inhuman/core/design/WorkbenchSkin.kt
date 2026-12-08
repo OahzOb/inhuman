@@ -7,8 +7,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * A whole visual world, not one axis.
@@ -38,6 +41,13 @@ enum class WorkbenchSkin {
 	Manuscript,
 	/** Cool graphite and an indigo signal, flat corners, a fine grid and scanlines. */
 	Instrument,
+	/**
+	 * A printed work journal: masthead home, ruled reading column, footnotes,
+	 * a writing-line composer and engraved icons. It is the first world whose
+	 * difference is **composition**, not only colour and rhythm -- see
+	 * [WorkbenchComposition] and `docs/proposals/app-composition.md`.
+	 */
+	Page,
 	;
 
 	companion object {
@@ -45,6 +55,39 @@ enum class WorkbenchSkin {
 			entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: Workbench
 	}
 }
+
+/**
+ * The arrangement family a world draws in.
+ *
+ * A skin used to be tokens only: colour, corners, rhythm, a reading face. Those
+ * axes cannot change where a masthead sits, whether messages are bubbles, or
+ * what the composer looks like, so three skins necessarily read as three inkings
+ * of one layout. A world now also names a composition; the screen composables
+ * pick their arrangement from [LocalWorkbenchComposition], while behaviour,
+ * state and callbacks stay in one implementation.
+ *
+ * [Workbench] is the original arrangement and must stay value-for-value
+ * identical to the pre-composition code; [Page] is the print-journal world.
+ */
+enum class WorkbenchComposition {
+	/** Header rail, search field, indexed conversation list, bubbles, boxed composer. */
+	Workbench,
+	/** Masthead, contents block, ruled reading column, footnotes, writing-line composer. */
+	Page,
+	;
+}
+
+/** The arrangement a skin draws in. */
+fun workbenchComposition(skin: WorkbenchSkin): WorkbenchComposition = when (skin) {
+	WorkbenchSkin.Page -> WorkbenchComposition.Page
+	WorkbenchSkin.Workbench,
+	WorkbenchSkin.Manuscript,
+	WorkbenchSkin.Instrument,
+	-> WorkbenchComposition.Workbench
+}
+
+/** Supplied once at the root next to the skin; screens read this, never the skin. */
+val LocalWorkbenchComposition = staticCompositionLocalOf { WorkbenchComposition.Workbench }
 
 /**
  * The empty-canvas material a skin paints behind its grid.
@@ -81,6 +124,10 @@ fun workbenchIdentity(skin: WorkbenchSkin): WorkbenchIdentity = when (skin) {
 	// A night lab: blue-black panel in both schemes, an indigo signal,
 	// flat corners and a fine grid.
 	WorkbenchSkin.Instrument -> WorkbenchIdentity(SurfaceFamily.Night, ThemePalette.Indigo, WorkbenchMaterial.Scanline)
+	// The print journal keeps the original checked paper-and-ember pairing: its
+	// difference is the composition and the letterpress reading face, not a new
+	// colour -- a world may spend colour, but never invent it.
+	WorkbenchSkin.Page -> WorkbenchIdentity(SurfaceFamily.Warm, ThemePalette.Ember, WorkbenchMaterial.None)
 }
 
 /**
@@ -150,6 +197,15 @@ fun workbenchSpacing(skin: WorkbenchSkin): WorkbenchSpacing = when (skin) {
 		// silently re-litigate that floor.
 		collapsedPadding = 4.dp,
 	)
+	// A printed page breathes: paragraph blocks separate more than chat bubbles
+	// do, because the rules and the measure -- not the gaps -- are doing the
+	// grouping. Collapsed rows keep the same 30dp tap-target floor.
+	WorkbenchSkin.Page -> WorkbenchSpacing(
+		betweenMessages = 20.dp,
+		inMessage = 9.dp,
+		betweenCollapsed = 6.dp,
+		collapsedPadding = 7.dp,
+	)
 }
 
 fun workbenchCorners(skin: WorkbenchSkin): WorkbenchCorners = when (skin) {
@@ -172,6 +228,18 @@ fun workbenchCorners(skin: WorkbenchSkin): WorkbenchCorners = when (skin) {
 		pane = 6.dp,
 		sheet = 4.dp,
 	)
+	// Rules, not boxes: the slots exist so Material components still draw
+	// something sane, but the Page composition gives them the smallest values
+	// the world can carry.
+	WorkbenchSkin.Page -> WorkbenchCorners(
+		badge = 0.dp,
+		chip = 2.dp,
+		control = 2.dp,
+		panel = 2.dp,
+		bubble = 2.dp,
+		pane = 2.dp,
+		sheet = 2.dp,
+	)
 }
 
 fun workbenchTexture(skin: WorkbenchSkin): WorkbenchTexture = when (skin) {
@@ -180,6 +248,10 @@ fun workbenchTexture(skin: WorkbenchSkin): WorkbenchTexture = when (skin) {
 	WorkbenchSkin.Manuscript -> WorkbenchTexture(hairlineAlpha = 0.40f, gridStep = 64.dp)
 	// Crisper rules and a finer grid: an instrument reads as calibrated.
 	WorkbenchSkin.Instrument -> WorkbenchTexture(hairlineAlpha = 0.80f, gridStep = 24.dp)
+	// A printed page has visible rules and a very quiet grid: the line is the
+	// structure, so it is the strongest of the four worlds, while the grid
+	// retreats to the widest step.
+	WorkbenchSkin.Page -> WorkbenchTexture(hairlineAlpha = 0.72f, gridStep = 72.dp)
 }
 
 /**
@@ -212,6 +284,16 @@ fun workbenchShapes(skin: WorkbenchSkin): Shapes = when (skin) {
 		large = RoundedCornerShape(3.dp),
 		extraLarge = RoundedCornerShape(4.dp),
 	)
+	// The printed page has no rounded boxes; components that Material draws
+	// anyway get the squarest scale the world can carry without being an
+	// Instrument clone.
+	WorkbenchSkin.Page -> Shapes(
+		extraSmall = RoundedCornerShape(0.dp),
+		small = RoundedCornerShape(2.dp),
+		medium = RoundedCornerShape(2.dp),
+		large = RoundedCornerShape(4.dp),
+		extraLarge = RoundedCornerShape(6.dp),
+	)
 }
 
 /**
@@ -225,23 +307,67 @@ fun workbenchShapes(skin: WorkbenchSkin): Shapes = when (skin) {
  * voice. Labels never move: they are chrome, and the monospace metadata voice
  * is part of every skin -- the same line `SceneTheme` drew for scene pages.
  */
-fun workbenchTypography(skin: WorkbenchSkin, base: Typography, serifFace: FontFamily?): Typography {
-	if (skin != WorkbenchSkin.Manuscript) return base
+fun workbenchTypography(skin: WorkbenchSkin, base: Typography, serifFace: FontFamily?): Typography =
+	when (skin) {
+		WorkbenchSkin.Workbench, WorkbenchSkin.Instrument -> base
+		WorkbenchSkin.Manuscript -> {
+			val family = serifFace ?: FontFamily.Serif
+			fun TextStyle.dressed(): TextStyle = copy(fontFamily = family)
+			base.copy(
+				displayLarge = base.displayLarge.dressed(),
+				displayMedium = base.displayMedium.dressed(),
+				displaySmall = base.displaySmall.dressed(),
+				headlineLarge = base.headlineLarge.dressed(),
+				headlineMedium = base.headlineMedium.dressed(),
+				headlineSmall = base.headlineSmall.dressed(),
+				titleLarge = base.titleLarge.dressed(),
+				titleMedium = base.titleMedium.dressed(),
+				titleSmall = base.titleSmall.dressed(),
+				bodyLarge = base.bodyLarge.dressed(),
+				bodyMedium = base.bodyMedium.dressed(),
+				bodySmall = base.bodySmall.dressed(),
+			)
+		}
+		WorkbenchSkin.Page -> pageTypography(base, serifFace)
+	}
+
+/**
+ * The print journal's type scale: a serif reading voice with a display masthead.
+ *
+ * Unlike Manuscript (face only), a composition world is allowed to move the
+ * scale -- the difference between a chat and a page is largely *size and
+ * measure*. The constraints are the ones the window matrix already owns:
+ * body text never below the app's 16sp floor (17sp here), line height stays
+ * above 1.35x, labels keep the monospace metadata voice, and the measure caps
+ * are applied by the screens, not the type scale, so they cannot be undone.
+ */
+private fun pageTypography(base: Typography, serifFace: FontFamily?): Typography {
 	val family = serifFace ?: FontFamily.Serif
-	fun TextStyle.dressed(): TextStyle = copy(fontFamily = family)
+	fun reading(
+		size: TextUnit,
+		line: TextUnit,
+		weight: FontWeight,
+		spacing: TextUnit,
+	): TextStyle = base.bodyLarge.copy(
+		fontFamily = family,
+		fontSize = size,
+		lineHeight = line,
+		fontWeight = weight,
+		letterSpacing = spacing,
+	)
 	return base.copy(
-		displayLarge = base.displayLarge.dressed(),
-		displayMedium = base.displayMedium.dressed(),
-		displaySmall = base.displaySmall.dressed(),
-		headlineLarge = base.headlineLarge.dressed(),
-		headlineMedium = base.headlineMedium.dressed(),
-		headlineSmall = base.headlineSmall.dressed(),
-		titleLarge = base.titleLarge.dressed(),
-		titleMedium = base.titleMedium.dressed(),
-		titleSmall = base.titleSmall.dressed(),
-		bodyLarge = base.bodyLarge.dressed(),
-		bodyMedium = base.bodyMedium.dressed(),
-		bodySmall = base.bodySmall.dressed(),
+		displayLarge = reading(48.sp, 54.sp, FontWeight.Bold, 0.2.sp),
+		displayMedium = reading(42.sp, 48.sp, FontWeight.Bold, 0.2.sp),
+		displaySmall = reading(36.sp, 42.sp, FontWeight.SemiBold, 0.3.sp),
+		headlineLarge = reading(30.sp, 38.sp, FontWeight.SemiBold, 0.2.sp),
+		headlineMedium = reading(28.sp, 36.sp, FontWeight.SemiBold, 0.2.sp),
+		headlineSmall = reading(24.sp, 32.sp, FontWeight.SemiBold, 0.2.sp),
+		titleLarge = reading(22.sp, 30.sp, FontWeight.SemiBold, 0.2.sp),
+		titleMedium = reading(18.sp, 26.sp, FontWeight.SemiBold, 0.2.sp),
+		titleSmall = reading(16.sp, 23.sp, FontWeight.SemiBold, 0.2.sp),
+		bodyLarge = reading(17.sp, 31.sp, FontWeight.Normal, 0.2.sp),
+		bodyMedium = reading(15.sp, 25.sp, FontWeight.Normal, 0.2.sp),
+		bodySmall = reading(13.sp, 20.sp, FontWeight.Normal, 0.2.sp),
 	)
 }
 
