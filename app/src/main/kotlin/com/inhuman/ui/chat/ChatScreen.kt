@@ -6879,6 +6879,11 @@ private fun MessageActionsSheet(
 	ModalBottomSheet(
 		onDismissRequest = onDismiss,
 		containerColor = MaterialTheme.colorScheme.background,
+		shape = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
+		} else {
+			androidx.compose.foundation.shape.RoundedCornerShape(28.dp, 28.dp, 0.dp, 0.dp)
+		},
 	) {
 		Column(
 			modifier = Modifier

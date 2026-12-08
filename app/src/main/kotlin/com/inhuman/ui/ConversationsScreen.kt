@@ -886,7 +886,11 @@ private fun CreateSheet(
 	androidx.compose.material3.ModalBottomSheet(
 		onDismissRequest = onDismiss,
 		sheetState = sheetState,
-		containerColor = MaterialTheme.colorScheme.surface,
+		containerColor = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			MaterialTheme.colorScheme.background
+		} else {
+			MaterialTheme.colorScheme.surface
+		},
 		shape = RoundedCornerShape(
 			topStart = LocalWorkbenchCorners.current.sheet,
 			topEnd = LocalWorkbenchCorners.current.sheet,
@@ -2151,7 +2155,16 @@ private fun ConversationList(
 	actionTarget?.let { target ->
 		ModalBottomSheet(
 			onDismissRequest = { actionTarget = null },
-			containerColor = MaterialTheme.colorScheme.surface,
+			containerColor = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+				MaterialTheme.colorScheme.background
+			} else {
+				MaterialTheme.colorScheme.surface
+			},
+			shape = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+				RoundedCornerShape(2.dp)
+			} else {
+				RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+			},
 		) {
 			Column(
 				modifier = Modifier
