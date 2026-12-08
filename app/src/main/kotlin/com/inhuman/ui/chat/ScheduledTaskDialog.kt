@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
+import com.inhuman.ui.page.BenchOutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.inhuman.ui.page.BenchFilterChip as FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
+import com.inhuman.core.design.LocalWorkbenchComposition
+import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.ai.tools.ToolCatalog
 import com.inhuman.core.design.WideDialog
 import com.inhuman.schedule.ScheduledTaskUi
@@ -134,14 +137,26 @@ fun ScheduledTaskDialog(
 				text = stringResource(R.string.schedule_prompt_label),
 				style = MaterialTheme.typography.labelLarge,
 			)
-			TextField(
-				value = prompt,
-				onValueChange = { if (it.length <= 2000) prompt = it },
-				modifier = Modifier.fillMaxWidth(),
-				minLines = 3,
-				maxLines = 8,
-				placeholder = { Text(stringResource(R.string.schedule_prompt_hint)) },
-			)
+			val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+			if (pageWorld) {
+				BenchOutlinedTextField(
+					value = prompt,
+					onValueChange = { if (it.length <= 2000) prompt = it },
+					modifier = Modifier.fillMaxWidth(),
+					minLines = 3,
+					maxLines = 8,
+					placeholder = { Text(stringResource(R.string.schedule_prompt_hint)) },
+				)
+			} else {
+				TextField(
+					value = prompt,
+					onValueChange = { if (it.length <= 2000) prompt = it },
+					modifier = Modifier.fillMaxWidth(),
+					minLines = 3,
+					maxLines = 8,
+					placeholder = { Text(stringResource(R.string.schedule_prompt_hint)) },
+				)
+			}
 
 			Row(
 				modifier = Modifier.fillMaxWidth(),
@@ -153,8 +168,14 @@ fun ScheduledTaskDialog(
 					style = MaterialTheme.typography.labelLarge,
 					modifier = Modifier.padding(end = 4.dp),
 				)
-				OutlinedButton(onClick = { showTimePicker = true }) {
-					Text(minuteLabel(minute))
+				if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+					TextButton(onClick = { showTimePicker = true }) {
+						Text(minuteLabel(minute), color = MaterialTheme.colorScheme.primary)
+					}
+				} else {
+					OutlinedButton(onClick = { showTimePicker = true }) {
+						Text(minuteLabel(minute))
+					}
 				}
 				Text(
 					text = daysLabel(context, days),

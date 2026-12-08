@@ -31,7 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.inhuman.R
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.design.Layout
+import com.inhuman.core.design.LocalWorkbenchComposition
+import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.LocalWorkbenchCorners
+import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.ui.common.PaidBadge
 import androidx.compose.ui.unit.dp
 
