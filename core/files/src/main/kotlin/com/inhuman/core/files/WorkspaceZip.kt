@@ -52,7 +52,18 @@ object WorkspaceZip {
 	 */
 	data class Result(val files: Int, val bytes: Long, val skipped: Int)
 
-	fun write(workspace: SessionWorkspace, output: OutputStream): Result {
+	/**
+	 * [prefix] puts every workspace entry under a directory (a workspace archive
+	 * keeps its files under `files/`), and [extra] writes additional entries
+	 * beside them (a manifest, one JSON per conversation). Both default to "no",
+	 * so an ordinary workspace export is byte-for-byte what it always was.
+	 */
+	fun write(
+		workspace: SessionWorkspace,
+		output: OutputStream,
+		prefix: String = "",
+		extra: List<Pair<String, ByteArray>> = emptyList(),
+	): Result {
 		val root = workspace.rootPath().toPath()
 		val realRoot = root.toRealPath()
 		val entries = ArrayList<Entry>()
@@ -114,9 +125,19 @@ object WorkspaceZip {
 		// Closing the ZipOutputStream closes `output`; the caller opened it for
 		// exactly this one write, and a half-closed stream is not useful to it.
 		ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+			// Extras first (a manifest, one JSON per conversation): they are what
+			// makes the archive self-describing, so a reader that stops at the
+			// first entry still knows what it has.
+			for ((name, data) in extra) {
+				zip.putNextEntry(ZipEntry(name))
+				zip.write(data)
+				zip.closeEntry()
+				files++
+				bytes += data.size
+			}
 			for (entry in entries.sortedBy { it.name }) {
 				if (entry.directory) {
-					zip.putNextEntry(ZipEntry(entry.name + "/"))
+					zip.putNextEntry(ZipEntry(prefix + entry.name + "/"))
 					zip.closeEntry()
 					continue
 				}
@@ -127,7 +148,7 @@ object WorkspaceZip {
 					skipped++
 					continue
 				}
-				zip.putNextEntry(ZipEntry(entry.name))
+				zip.putNextEntry(ZipEntry(prefix + entry.name))
 				Files.newInputStream(entry.path).use { input ->
 					bytes += input.copyTo(zip, 64 * 1024)
 				}
