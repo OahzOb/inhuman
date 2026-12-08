@@ -1,5 +1,8 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.inhuman.ui.page.ConsoleMessageGutter
 import androidx.compose.ui.focus.focusRequester
 import android.Manifest
 import android.content.ClipData
@@ -2165,7 +2168,7 @@ fun ChatScreen(
 							)
 						}
 					}
-					items(messages, key = { it.id }) { message ->
+					itemsIndexed(messages, key = { _, m -> m.id }) { index, message ->
 						// The callbacks below run when the user taps, long after
 						// this composition. Reading `messages` directly made them
 						// new instances on every streamed tick, and a row whose
@@ -2246,6 +2249,33 @@ fun ChatScreen(
 							null
 						}
 						val speakerLabel = if (message.fromUser) youLabel else assistantLabel
+						val consoleRow = LocalWorkbenchComposition.current == WorkbenchComposition.Console
+						Row(
+							modifier = Modifier
+								.fillMaxWidth()
+								.height(IntrinsicSize.Min),
+							verticalAlignment = Alignment.Top,
+						) {
+							if (consoleRow) {
+								ConsoleMessageGutter(
+									index = index + 1,
+									createdAt = message.createdAt,
+									fromUser = message.fromUser,
+								)
+								Box(
+									modifier = Modifier
+										.fillMaxHeight()
+										.width(1.dp)
+										.background(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)),
+								)
+							}
+							Box(
+								modifier = if (consoleRow) {
+									Modifier.weight(1f)
+								} else {
+									Modifier.fillMaxWidth()
+								},
+							) {
 						MessageBubble(
 							message = message,
 							parsedMarkdown = parsedMarkdown,
@@ -2385,6 +2415,9 @@ fun ChatScreen(
 								}
 							},
 						)
+							}
+						}
+
 					}
 				}
 
@@ -8351,7 +8384,7 @@ private fun Composer(
 								(value.isNotBlank() || attachments.isNotEmpty()),
 						) {
 							Text(
-								text = stringResource(R.string.chat_send),
+								text = if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) { "[ SEND ]" } else { stringResource(R.string.chat_send) },
 								style = MaterialTheme.typography.labelMedium,
 								color = MaterialTheme.colorScheme.primary,
 							)

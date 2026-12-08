@@ -373,22 +373,29 @@ Moments 的既有语言不属纸页范围。B Console 仍是 P1。
   分支）；开关不再画轨道，直接读成 `[ ON ]` / `[ OFF ]`（`WorkbenchSwitch`
   的 console 分支，`BenchSwitch` 对两个构图世界都委托它）；提示条与分线都是
   仪表级的 0.80 硬线。
+- **日志栏**：对话列表改用 `itemsIndexed`，每行左侧增加 `#001 / 11:59 / USR`
+  或 `AI` 的仪表槽与一条连续竖线，正文悬挂在竖线右侧；行号来自列表现有顺序，
+  时间来自 `messages.createdAt`，不改变任何分组或存储。
+- **输入区仪表化**：书写线上方一条 `> INPUT // READY` 提示条；发送在纸页的
+  “字按钮”基础上改为 `[ SEND ]`；Console 下附件入口是 `[+]`。
+- **裁切标记**：Console 的对话框（`BenchAlertDialog` 与 `WideDialog`）四角画
+  L 形 crop marks（新的 `Modifier.consoleCropMarks`，core/design 共享），
+  像压印纸的裁切线/仪表面板的安装爪。
 - **不影响默认世界**：工作台与手稿仍在 `WorkbenchComposition.Workbench`；
   纸页回归截图 `build/page-proto/page-regression-home.png` 与实际入口动作
   一致。证据（原型，可复现）：`console-home.png`、`console-chat.png`、
-  `console-settings.png`、`console-toggle.png`（本目录，与 §8.2 同一规则）。
+  `console-settings.png`、`console-toggle.png`、`console-dialog.png`（本目录，
+  与 §8.2 同一规则）。
 
 **下一轮收尾（Console）**：
 
-1. 首页的「场景/工坊/对话」区块标题仍是纸页的内容语法，应改成控制台自己的
-   `SCENES / WORKSHOP / SESSIONS` 索引；搜索行也应紧贴状态栏，而不是落在
-   内容块之后；
-2. 对话的用户轮仍是纸页的引文竖线，应改为日志行（`USR >` + 上下发丝线，
-   无竖线）；
-3. 输入区还共用纸页的书写线入口，Console 想要 `> ` 提示符 + 方括号动作；
+1. ✓ 日志栏（行号/时间/频道槽 + 连续竖线）、`> INPUT // READY` 提示条、
+   `[ SEND ]` 与 `[+]` 方括号动作、对话框四角裁切标记均已落地；
+2. 首页的「场景/工坊/对话」区块仍是纸页的内容语法，应改成控制台自己的
+   `SCENES / WORKSHOP / SESSIONS` 索引表；搜索行也应紧贴状态栏；
+3. 对话的用户轮仍是纸页的引文竖线，应改为纯日志行（无竖线、标签进槽）；
 4. `verify-skins.ps1` 的 instrument 指纹需重测，四皮肤矩阵在 Console 下再跑；
-5. 全量 app 单测当前被主人的 ComfyUI WIP 挡住（`ComfyTemplatesTest` 两条），
-   与本改动无关；`:core:design` 全套与 `WorkbenchIconsTest` 已绿。
+5. 全量测试恢复绿（主人的 Comfy 提交已落地）；`:core:design` + `:app` 全套通过。
 
 ## 10. C「抄本」与纸页的差异化（为什么不会重复）
 

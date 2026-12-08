@@ -124,6 +124,15 @@ fun WideDialog(
 					} else {
 						Modifier
 					},
+				)
+				.then(
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						Modifier.consoleCropMarks(
+							MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+						)
+					} else {
+						Modifier
+					},
 				),
 			shape = if (page) {
 				RoundedCornerShape(LocalWorkbenchCorners.current.sheet)

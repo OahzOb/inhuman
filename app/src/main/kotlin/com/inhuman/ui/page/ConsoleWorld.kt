@@ -394,3 +394,53 @@ fun ConsoleSpeakerLabel(text: String, accent: Boolean, modifier: Modifier = Modi
 /** True when the active world is the console rather than the printed page. */
 val consoleWorld: Boolean
 	@Composable get() = LocalWorkbenchComposition.current == WorkbenchComposition.Console
+/** `HH:mm` for a stored row, or blank when the row has no timestamp. */
+fun consoleTime(createdAt: Long): String {
+	if (createdAt <= 0L) return ""
+	return java.time.Instant.ofEpochMilli(createdAt)
+		.atZone(java.time.ZoneId.systemDefault())
+		.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+}
+
+/**
+ * The transcript's left gutter: `#001`, the time, and the channel tag.
+ *
+ * A log line starts with what produced it and when; the message body then reads
+ * as output rather than as a bubble. The rule to the right is drawn by the row,
+ * so the gutter and the body share one continuous edge.
+ */
+@Composable
+fun ConsoleMessageGutter(index: Int, createdAt: Long, fromUser: Boolean) {
+	Column(
+		modifier = Modifier
+			.width(58.dp)
+			.padding(top = 2.dp, end = 10.dp),
+		horizontalAlignment = Alignment.End,
+	) {
+		Text(
+			text = "#%03d".format(index),
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+			maxLines = 1,
+		)
+		val time = consoleTime(createdAt)
+		if (time.isNotEmpty()) {
+			Text(
+				text = time,
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+				maxLines = 1,
+			)
+		}
+		Text(
+			text = if (fromUser) "USR" else "AI",
+			style = MaterialTheme.typography.labelSmall,
+			color = if (fromUser) {
+				MaterialTheme.colorScheme.primary
+			} else {
+				MaterialTheme.colorScheme.onSurfaceVariant
+			},
+			maxLines = 1,
+		)
+	}
+}

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.inhuman.core.design.LocalWorkbenchComposition
+import com.inhuman.core.design.consoleCropMarks
 import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.LocalWorkbenchSkin
 import com.inhuman.core.design.WorkbenchComposition
@@ -107,6 +108,15 @@ fun BenchAlertDialog(
 					1.dp,
 					workbenchHairline(LocalWorkbenchSkin.current, MaterialTheme.colorScheme.outline),
 					pageShape,
+				)
+				.then(
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						Modifier.consoleCropMarks(
+							MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+						)
+					} else {
+						Modifier
+					},
 				),
 		) {
 			Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
