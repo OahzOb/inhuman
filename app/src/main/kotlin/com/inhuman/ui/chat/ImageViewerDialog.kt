@@ -192,7 +192,10 @@ internal fun ReplyMarkdown(
 	allPaths: List<String>,
 ) {
 	var viewing by remember(text) { mutableStateOf<String?>(null) }
-	if (isStreaming || deltas != null) {
+	// Only while streaming. `deltas` can still be non-null on a stored message,
+	// and keying this on it kept every finished reply on the library renderer --
+	// which is where the pictures were drawn without a clickable.
+	if (isStreaming) {
 		// Mid-reply the text is one growing document, so it stays one renderer.
 		// Pictures arrive with the split below once the reply is stored, which is
 		// also when their files are certain to exist.

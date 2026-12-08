@@ -6419,12 +6419,20 @@ private fun MessageBubble(
 								cast = sceneCast,
 							)
 						} else {
-							MarkdownText(
+							// `ReplyMarkdown`, not `MarkdownText`: the library draws an
+							// image link itself and never calls the component slot, so a
+							// picture it draws cannot be tapped (verified on a tablet --
+							// the picture rendered and the tap fell through to the
+							// bubble's own gesture). This splitter hands each picture to
+							// the app's own Image with its own clickable.
+							ReplyMarkdown(
 								text = text,
 								parsed = parsedMarkdown[text],
 								deltas = message.deltas,
 								isStreaming = message.isStreaming,
+								workspaceId = workspaceId,
 								workspaceImages = rememberReplyImages(workspaceId, text),
+								allPaths = ReplyImages.paths(text),
 							)
 						}
 					}

@@ -3408,3 +3408,27 @@ picker is opened with `application/octet-stream`, which appends nothing. Also
 name an archive from the **workspace** and a timestamp
 (`WorkspaceArchive.fileName`), not from the conversation title: a title holds
 `:` and `/`, which the provider silently rewrites (`https---`).
+
+### A63. A renderer that is never called looks exactly like a renderer that is broken
+
+The reply image tap was "fixed" twice (0.56.1 and 0.56.5) and stayed broken on a
+real device. The 0.56.5 work built `ReplyMarkdown` and `ReplyImages.segments` --
+and **never called them**: the assistant body still used `MarkdownText`, so the
+markdown library drew the picture (fine) and the app's clickable never existed.
+A log line inside the new composable would have shown zero hits; what showed it
+was `git grep -n 'ReplyMarkdown(' app/src/main/kotlin`, which returned the
+definition only.
+
+Two rules from that:
+
+- a new renderer must land in the same commit as its call site, and the commit
+  message names the call site;
+- when a tap "does nothing", check the touch tree before the code:
+  `uiautomator dump` lists every `clickable="true"` node with bounds, and a
+  picture that is inside the bubble's node instead of its own is not tappable.
+  One `Diag.i("image", "tap url=…")` per tap then says whether the callback ever
+  ran.
+
+The guard `if (isStreaming || deltas != null)` was the second half of the bug:
+`deltas` can stay non-null on a stored message, so a finished reply kept the
+library renderer even after the wiring existed.
