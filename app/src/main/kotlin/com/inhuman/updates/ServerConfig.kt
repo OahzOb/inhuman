@@ -40,6 +40,16 @@ fun storeServerUrl(secure: SecureStore, key: String, raw: String) {
 	storeEndpoint(secure, key, normalizeServerUrl(raw))
 }
 
+/** Persist the update addresses as one newline-separated value. */
+fun storeUpdateServerUrl(secure: SecureStore, raw: String) {
+	val urls = normalizeUpdateServerUrls(raw)
+	storeEndpoint(
+		secure,
+		SecureStore.KEY_UPDATE_SERVER_URL,
+		if (urls.isEmpty()) null else joinUpdateServerUrls(urls),
+	)
+}
+
 /**
  * Persist the upload addresses as one newline-separated value.
  *

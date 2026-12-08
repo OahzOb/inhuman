@@ -63,8 +63,11 @@ import com.inhuman.updates.logUploadUrl
 import com.inhuman.updates.normalizeServerUrl
 import com.inhuman.updates.parseUpdateInfo
 import com.inhuman.updates.joinUploadServerUrls
+import com.inhuman.updates.joinUpdateServerUrls
+import com.inhuman.updates.normalizeUpdateServerUrls
 import com.inhuman.updates.normalizeUploadServerUrls
 import com.inhuman.updates.storeServerUrl
+import com.inhuman.updates.storeUpdateServerUrl
 import com.inhuman.updates.storeUploadServerUrl
 import com.inhuman.updates.updateManifestUrl
 import kotlinx.coroutines.Dispatchers
@@ -720,7 +723,7 @@ class SettingsViewModel(
 		// fully typed address look unset to the next screen. An invalid or
 		// cleared field removes the stored value rather than leaving a hidden
 		// target behind the visible one.
-		storeServerUrl(secure, SecureStore.KEY_UPDATE_SERVER_URL, value)
+		storeUpdateServerUrl(secure, value)
 	}
 
 	fun onUploadServerUrlChange(value: String) {
@@ -736,15 +739,17 @@ class SettingsViewModel(
 	 * Returning null means the field is not a usable URL. The caller decides
 	 * which status line to show.
 	 */
-	private fun requireUpdateServerUrl(): String? {
-		val normalized = normalizeServerUrl(_state.value.updateServerUrl) ?: return null
+	private fun requireUpdateServerUrls(): List<String> {
+		val normalized = normalizeUpdateServerUrls(_state.value.updateServerUrl)
+		if (normalized.isEmpty()) return emptyList()
 		// Write on every action, not only when the trailing slash changed. The
 		// previous version persisted only when normalization altered the text,
 		// so a perfectly typed URL was used for that check and then forgotten on
 		// the next process start.
-		secure.put(SecureStore.KEY_UPDATE_SERVER_URL, normalized)
-		if (normalized != _state.value.updateServerUrl) {
-			_state.value = _state.value.copy(updateServerUrl = normalized)
+		val joined = joinUpdateServerUrls(normalized)
+		secure.put(SecureStore.KEY_UPDATE_SERVER_URL, joined)
+		if (joined != _state.value.updateServerUrl) {
+			_state.value = _state.value.copy(updateServerUrl = joined)
 		}
 		return normalized
 	}
@@ -773,8 +778,8 @@ class SettingsViewModel(
 
 	fun checkForUpdates() {
 		if (_state.value.updateChecking) return
-		val base = requireUpdateServerUrl()
-		if (base == null) {
+		val bases = requireUpdateServerUrls()
+		if (bases.isEmpty()) {
 			_state.value = _state.value.copy(
 				updateStatus = context.getString(R.string.settings_local_invalid),
 				updateStatusIsError = true,
@@ -794,7 +799,20 @@ class SettingsViewModel(
 		viewModelScope.launch {
 			val result = withContext(Dispatchers.IO) {
 				runCatching {
-					val info = fetchUpdate(base)
+					// The first address that answers wins: the feed, a mirror, or the
+					// user's own server, in the order they wrote them.
+					var lastFailure: Throwable? = null
+					var info: UpdateInfo? = null
+					for (candidate in bases) {
+						try {
+							info = fetchUpdate(candidate)
+							break
+						} catch (failure: Throwable) {
+							lastFailure = failure
+						}
+					}
+					val resolved = info ?: throw (lastFailure ?: IllegalStateException("no update server"))
+					val info2 = resolved
 					val newer = isNewerVersion(
 						info.versionCode,
 						_state.value.currentVersionCode,
@@ -805,7 +823,7 @@ class SettingsViewModel(
 						// Hashing a 60 MB APK is not a main-thread job. Doing it
 						// here also means a stale file is removed before the UI
 						// is told the update is available again.
-						cached = if (newer) cachedApk(info) else null,
+						cached = if (newer) cachedApk(resolved) else null,
 					)
 				}
 			}

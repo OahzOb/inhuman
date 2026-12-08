@@ -2175,4 +2175,5 @@
 	<string name="chat_images_omitted">另有 %1$d 张图没有内联显示；它们在会话的工作区里，可从对应的工具结果那条记录看到。</string>
 	<string name="chat_images_missing">%1$d 张图读不到（可能已被移动或删除）：</string>
 	<string name="chat_images_missing_one">读不到这张图（可能已被移动或删除）：%1$s</string>
+	<string name="settings_update_server_multi">每行一个地址，按顺序尝试。只写地址/IP 时按你自己的服务器处理（http，端口 8787）；发布 feed 请保留完整的 https 地址。</string>
 </resources>

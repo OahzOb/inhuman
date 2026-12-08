@@ -82,6 +82,28 @@ fun normalizeUploadServerUrls(raw: String): List<String> =
 
 /** What is stored: one address per line, so a reloaded field reads as a list. */
 fun joinUploadServerUrls(urls: List<String>): String = urls.joinToString("\n")
+/**
+ * One update address.
+ *
+ * A feed needs no port and is always https. A **local** update server is typed
+ * the way the upload one is -- `192.168.71.14:8787`, no scheme -- so a bare
+ * address is read as the dev server: http, port 8787. Anything with a scheme
+ * goes through the ordinary rule, which is what keeps the GitHub mirrors exact.
+ */
+fun normalizeUpdateServerUrl(raw: String): String? {
+	val text = raw.trim()
+	if (text.isEmpty()) return null
+	return if (text.contains("://")) normalizeServerUrl(text) else normalizeUploadServerUrl(text)
+}
+
+/** Several update addresses, tried in the order they were written. */
+fun normalizeUpdateServerUrls(raw: String): List<String> =
+	raw.split(',', ';', ' ', '\n', '\r', '\t')
+		.mapNotNull { normalizeUpdateServerUrl(it) }
+		.distinct()
+
+/** What is stored: one address per line. */
+fun joinUpdateServerUrls(urls: List<String>): String = urls.joinToString("\n")
 fun updateManifestUrl(base: String): String = "$base/update.json"
 
 /**
@@ -120,6 +142,8 @@ data class ServerEndpoints(
 	val uploadBaseUrl: String?,
 	/** Every configured upload address, in the order the user wrote them. */
 	val uploadBaseUrls: List<String> = listOfNotNull(uploadBaseUrl),
+	/** Every configured update address, in the order the user wrote them. */
+	val updateBaseUrls: List<String> = listOfNotNull(updateBaseUrl),
 )
 
 /**
@@ -137,12 +161,13 @@ fun resolveServerEndpoints(
 	uploadRaw: String?,
 	legacyRaw: String?,
 ): ServerEndpoints {
-	val update = normalizeServerUrl(updateRaw.orEmpty())
+	val updates = normalizeUpdateServerUrls(updateRaw.orEmpty())
+	val update = updates.firstOrNull()
 	val uploads = normalizeUploadServerUrls(uploadRaw.orEmpty())
 	val upload = uploads.firstOrNull()
 	// Any stored new key means the split has happened. Falling back to the
 	// legacy value here would resurrect an address the user cleared.
-	if (update != null || upload != null) return ServerEndpoints(update, upload, uploads)
+	if (update != null || upload != null) return ServerEndpoints(update, upload, uploads, updates)
 	val legacy = normalizeServerUrl(legacyRaw.orEmpty())
 		?: return ServerEndpoints(null, null)
 	val legacyUpload = legacy.takeUnless { isReleaseFeedUrl(it) }
@@ -150,6 +175,7 @@ fun resolveServerEndpoints(
 		updateBaseUrl = legacy,
 		uploadBaseUrl = legacyUpload,
 		uploadBaseUrls = listOfNotNull(legacyUpload),
+		updateBaseUrls = listOfNotNull(legacy),
 	)
 }
 

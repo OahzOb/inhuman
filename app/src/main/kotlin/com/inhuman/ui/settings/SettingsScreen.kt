@@ -3469,7 +3469,12 @@ private fun LocalNetworkSection(
 			onValueChange = onUpdateServerUrlChange,
 			label = { Text(stringResource(R.string.settings_update_server)) },
 			placeholder = { Text(stringResource(R.string.settings_update_server_hint)) },
-			singleLine = true,
+			// Several addresses, one per line: the feed works anywhere, a mirror
+			// may be faster, and the user's own dev server is the only one that
+			// can answer on the LAN. The check tries them in order.
+			minLines = 1,
+			maxLines = 4,
+			supportingText = { Text(stringResource(R.string.settings_update_server_multi)) },
 			modifier = Modifier.fillMaxWidth(),
 		)
 		// One tap instead of typing a 70+ character URL. Choosing a chip is

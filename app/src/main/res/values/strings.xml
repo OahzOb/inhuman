@@ -2209,4 +2209,5 @@
 	<string name="chat_images_omitted">另有 %1$d 张图没有内联显示；它们在会话的工作区里，可从对应的工具结果那条记录看到。</string>
 	<string name="chat_images_missing">%1$d 张图读不到（可能已被移动或删除）：</string>
 	<string name="chat_images_missing_one">读不到这张图（可能已被移动或删除）：%1$s</string>
+	<string name="settings_update_server_multi">One address per line, tried in order. A bare address means your own server (http, port 8787); release feeds keep their full https URL.</string>
 </resources>
