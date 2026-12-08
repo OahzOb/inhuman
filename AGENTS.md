@@ -912,8 +912,9 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   and what `toUi` re-parses after a reload; the posts are read from the workspace
   by the separate Moments page, never from the reply text, the system prompt or a
   database table. It is a host-attached workshop helper, not a catalogue tool: it does not appear in any picker, is absent outside the workshop and in scenes, and attaches only when the conversation already has a write tool. The page scans `moments/` on open (bounded), draws text / photo
-  grid / link card / quote panel / frozen poll results / long-form article (title, up to
-  nine pictures drawn between the title and the prose, then the body; a single photo keeps its own aspect ratio, a grid letterboxes rather than
+  grid / link card / quote panel / frozen poll results / long-form article (title, an
+  optional lead gallery, then the prose with its inline `![alt](path)` pictures drawn
+  where the paragraphs put them; there is no picture-count cap, and a single photo keeps its own aspect ratio, a grid letterboxes rather than
   crops; pinned posts get their own section), loads images and avatars through `loadWorkspaceImage` (workspace-relative
   only -- no URLs, no network) and opens them in `ImageViewerDialog`. Keep the
   format parser and the tool's validation in the same place (`Moments.kt`).

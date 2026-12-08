@@ -120,6 +120,15 @@ object Moments {
     private val SLUG = Regex("^[a-z0-9][a-z0-9_-]*$")
     private val FILE_SLUG = Regex("^[a-z0-9][a-z0-9_-]*\\.json$")
 
+    /**
+     * An inline picture in a long-form body: ordinary Markdown image syntax.
+     *
+     * Only the path is captured; alt text is display-only and the page never
+     * renders it. A URL or an absolute path fails `isWorkspaceImagePath` and is
+     * reported by the parser, so the page can only ever load workspace files.
+     */
+    private val INLINE_IMAGE = Regex("""!\[[^\]]*]\(([^)\s]+)\)""")
+
     private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif")
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -420,7 +429,7 @@ object Moments {
         return MomentsPoll(question = question, options = options, votes = votes)
     }
 
-    /** A long-form post: a title, prose and its pictures, the Qzone 日志 shape. */
+    /** A long-form post: a title, prose, and pictures placed by the prose. */
     private fun parseArticle(value: kotlinx.serialization.json.JsonElement?, subject: String, problems: MutableList<String>): MomentsArticle? {
         if (value == null) return null
         val obj = value as? JsonObject ?: run {
@@ -429,7 +438,15 @@ object Moments {
         }
         val title = obj.text("title")
         val body = obj.text("body")
-        val images = imageList(obj["images"], "$subject.images", MAX_IMAGES, problems)
+        // No picture-count cap: a long-form post is bounded by its body text and
+        // by the file ceiling, not by an arbitrary number of illustrations.
+        val images = imageList(obj["images"], "$subject.images", Int.MAX_VALUE, problems)
+        inlineImageRefs(body).forEachIndexed { imageIndex, path ->
+            if (!isWorkspaceImagePath(path)) {
+                problems += "$subject.body image[$imageIndex] is not a workspace image path " +
+                    "(relative to the workspace, one of ${IMAGE_EXTENSIONS.joinToString("/")})"
+            }
+        }
         if (title.isBlank()) problems += "$subject.title is required"
         if (title.length > MAX_ARTICLE_TITLE) {
             problems += "$subject.title is over the $MAX_ARTICLE_TITLE-character limit"
@@ -494,6 +511,62 @@ object Moments {
     }
 
     /**
+     * Pictures written inline in a long-form body, in reading order.
+     *
+     * The syntax is ordinary Markdown, `![alt](path)`, because that is what the
+     * model already writes and what the transcript accepts for reply images. A
+     * long-form post places its pictures where the paragraphs need them instead
+     * of in one block under the title, and there is no count cap: the body text
+     * ceiling and the file ceiling bound it.
+     */
+    fun inlineImageRefs(body: String): List<String> =
+        INLINE_IMAGE.findAll(body)
+            .mapNotNull { match -> match.groupValues[1].trim().takeIf { it.isNotEmpty() } }
+            .toList()
+
+    /** Every picture one article shows, title gallery first then inline, in reading order. */
+    fun articleImages(article: MomentsArticle): List<String> = buildList {
+        addAll(article.images)
+        addAll(inlineImageRefs(article.body))
+    }
+
+    /**
+     * A long-form body split at its inline pictures.
+     *
+     * Consecutive image refs become one picture block so a pasted gallery keeps
+     * the grid the rest of the page uses; the text blocks are what the readers
+     * see between them. Markdown syntax is removed only from the display copy --
+     * the stored body is never rewritten.
+     */
+    fun articleBlocks(body: String): List<MomentsArticleBlock> {
+        val blocks = mutableListOf<MomentsArticleBlock>()
+        val pictures = mutableListOf<String>()
+        fun flushPictures() {
+            if (pictures.isEmpty()) return
+            blocks += MomentsArticleBlock.Pictures(pictures.toList())
+            pictures.clear()
+        }
+        var cursor = 0
+        for (match in INLINE_IMAGE.findAll(body)) {
+            val text = body.substring(cursor, match.range.first).trim()
+            if (text.isNotEmpty()) {
+                flushPictures()
+                blocks += MomentsArticleBlock.Text(text)
+            }
+            pictures += match.groupValues[1].trim()
+            cursor = match.range.last + 1
+        }
+        val tail = body.substring(cursor).trim()
+        if (tail.isNotEmpty()) {
+            flushPictures()
+            blocks += MomentsArticleBlock.Text(tail)
+        } else {
+            flushPictures()
+        }
+        return blocks
+    }
+
+    /**
      * The tool result's persisted form: where the posts are and how many.
      *
      * The chat card needs only this; the page reads the file itself. Keeping the
@@ -507,7 +580,7 @@ object Moments {
             "images",
             file.posts.sumOf { post ->
                 post.images.size + (post.quote?.images?.size ?: 0) +
-                    (post.article?.images?.size ?: 0)
+                    (post.article?.let { articleImages(it).size } ?: 0)
             },
         )
     }.toString()
@@ -654,16 +727,25 @@ data class MomentsArticle(
     val title: String,
     val body: String,
     /**
-     * Workspace images drawn between the title and the prose.
+     * Optional gallery drawn between the title and the prose.
      *
-     * Attached illustrations belong to the article, not to the post: a long-form
-     * post is one piece of writing, and its pictures are part of that piece. The
-     * page shows them under the title (one keeps its own ratio, several form the
-     * usual grid) and opens the full-screen viewer on tap; display only, never an
-     * upload or edit control.
+     * A long-form post is one piece of writing, and its pictures are part of that
+     * piece: most of them live inline in [body] as `![alt](path)` and are drawn
+     * where the paragraphs need them. This list is the lead gallery for a post
+     * that wants pictures before the first paragraph; there is no count cap on
+     * either place (the body text and file ceilings are the bounds). One picture
+     * keeps its own ratio, several form the usual grid, and a tap opens the
+     * full-screen viewer over the whole article.
      */
     val images: List<String> = emptyList(),
 )
+
+/** One block of a long-form body: a run of prose or a run of pictures. */
+sealed interface MomentsArticleBlock {
+    data class Text(val text: String) : MomentsArticleBlock
+
+    data class Pictures(val paths: List<String>) : MomentsArticleBlock
+}
 
 /** One parsed post. Only the fields its [kind] uses are meaningful. */
 data class MomentsPost(
@@ -728,7 +810,7 @@ data class MomentsScan(
         get() = groups.sumOf { group ->
             group.posts.sumOf { post ->
                 post.images.size + (post.quote?.images?.size ?: 0) +
-                    (post.article?.images?.size ?: 0)
+                    (post.article?.let { Moments.articleImages(it).size } ?: 0)
             }
         }
 }

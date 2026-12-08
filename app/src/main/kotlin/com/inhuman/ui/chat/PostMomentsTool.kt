@@ -61,13 +61,16 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
             "poll {\"poll\":{\"question\",\"options\":[{\"label\",\"percent\"}] " +
             "(${Moments.MIN_POLL_OPTIONS}-${Moments.MAX_POLL_OPTIONS}),\"votes\"}} -- the percentages " +
             "are generated content, the page never shows a voting control; " +
-            "article {\"article\":{\"title\",\"body\",\"images\":[optional up to " +
-            "${Moments.MAX_IMAGES} workspace paths]}} for a long-form post (body up to " +
-            "${Moments.MAX_ARTICLE_BODY} characters; its pictures are drawn under the title and " +
-            "belong to the article, not to the post). Every image path (post images, article " +
-            "pictures, avatars, quoted images) must be a workspace file (for example what " +
-            "generate_image/comfy_image returned), never a URL. Generate images only when the " +
-            "user asked for pictures; each generation spends the selected backend's budget."
+            "article {\"article\":{\"title\",\"body\",\"images\":[optional workspace paths]}} for a " +
+            "long-form post (body up to ${Moments.MAX_ARTICLE_BODY} characters). Put a picture " +
+            "where the prose needs it with ordinary Markdown image syntax inside the body: " +
+            "\"第一段\\n\\n![说明](generated/one.png)\\n\\n第二段\". There is no picture-count " +
+            "limit; the body and file ceilings are the bounds. The optional article \"images\" " +
+            "array is a lead gallery drawn before the first paragraph. Every image path (post " +
+            "images, article pictures, avatars, quoted images) must be a workspace file (for " +
+            "example what generate_image/comfy_image returned), never a URL. Generate images " +
+            "only when the user asked for pictures; each generation spends the selected " +
+            "backend's budget."
 
     override val parameters: Map<String, Any?> = mapOf(
         "type" to "object",
@@ -142,9 +145,16 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
                         }
                     }
                 }
-                post.article?.images?.forEachIndexed { imageIndex, image ->
-                    Moments.imageProblem(workspace, image)?.let { problem ->
-                        add("posts[$postIndex].article.images[$imageIndex]: $problem")
+                post.article?.let { article ->
+                    article.images.forEachIndexed { imageIndex, image ->
+                        Moments.imageProblem(workspace, image)?.let { problem ->
+                            add("posts[$postIndex].article.images[$imageIndex]: $problem")
+                        }
+                    }
+                    Moments.inlineImageRefs(article.body).forEachIndexed { imageIndex, image ->
+                        Moments.imageProblem(workspace, image)?.let { problem ->
+                            add("posts[$postIndex].article.body image[$imageIndex]: $problem")
+                        }
                     }
                 }
                 post.comments.forEachIndexed { commentIndex, comment ->
@@ -164,7 +174,7 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
         }
         val images = parsed.posts.sumOf { post ->
             post.images.size + (post.quote?.images?.size ?: 0) +
-                (post.article?.images?.size ?: 0)
+                (post.article?.let { Moments.articleImages(it).size } ?: 0)
         }
         return ToolResult.ok(
             content = "Published $path: ${parsed.posts.size} post(s), $images image(s). " +

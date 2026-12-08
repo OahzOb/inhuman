@@ -754,12 +754,13 @@ private fun MomentPollCard(poll: MomentsPoll) {
 }
 
 /**
- * A long-form post: the diary shape, title, its illustrations, then the prose.
+ * A long-form post: the diary shape, title, optional lead gallery, then the
+ * prose with its inline pictures where the author put them.
  *
- * The pictures sit under the title because a 日志 reads as one piece: the
- * illustrations open it, and the body keeps its reading width. They are content
- * in the post file, drawn from the same workspace as every other post image;
- * tapping one opens the viewer over the article's own pictures.
+ * The pictures sit inside the article at the paragraph the author wrote them
+ * after, because a 日志 with a dozen illustrations reads as one piece, not as a
+ * text block followed by a separate album. Markdown syntax is stripped only for
+ * display -- the stored body keeps it, so a rewind or a copy sees the source.
  */
 @Composable
 private fun MomentArticleCard(
@@ -767,6 +768,8 @@ private fun MomentArticleCard(
 	workspaceId: String?,
 	onImageClick: (List<String>, String) -> Unit,
 ) {
+	val allImages = remember(article) { Moments.articleImages(article) }
+	val blocks = remember(article) { Moments.articleBlocks(article.body) }
 	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 		Text(
 			text = article.title,
@@ -777,14 +780,24 @@ private fun MomentArticleCard(
 			MomentPhotos(
 				paths = article.images,
 				workspaceId = workspaceId,
-				onClick = { path -> onImageClick(article.images, path) },
+				onClick = { path -> onImageClick(allImages, path) },
 			)
 		}
-		RichText(
-			text = article.body,
-			style = MaterialTheme.typography.bodyMedium,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
-		)
+		blocks.forEach { block ->
+			when (block) {
+				is MomentsArticleBlock.Text -> RichText(
+					text = block.text,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+
+				is MomentsArticleBlock.Pictures -> MomentPhotos(
+					paths = block.paths,
+					workspaceId = workspaceId,
+					onClick = { path -> onImageClick(allImages, path) },
+				)
+			}
+		}
 	}
 }
 

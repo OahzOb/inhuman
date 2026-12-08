@@ -337,6 +337,83 @@ class MomentsTest {
     }
 
     @Test
+    fun `an article places pictures between paragraphs and has no picture-count cap`() {
+        val gallery = (1..12).joinToString(",") { "\"generated/g$it.png\"" }
+        val check = Moments.parse(
+            """{"posts":[{"type":"article","article":{"title":"t",
+              "body":"第一段\n\n![图](generated/a.png)\n![图](generated/b.png)\n\n第二段\n\n![](generated/c.png)",
+              "images":[$gallery]}}]}""",
+        )
+
+        assertTrue(check.issues(), check.ok)
+        val article = check.file!!.posts.single().article!!
+        assertEquals(12, article.images.size)
+        assertEquals(
+            listOf("generated/a.png", "generated/b.png", "generated/c.png"),
+            Moments.inlineImageRefs(article.body),
+        )
+        assertEquals(15, Moments.articleImages(article).size)
+
+        val blocks = Moments.articleBlocks(article.body)
+        assertEquals(4, blocks.size)
+        assertEquals("第一段", (blocks[0] as MomentsArticleBlock.Text).text)
+        assertEquals(
+            listOf("generated/a.png", "generated/b.png"),
+            (blocks[1] as MomentsArticleBlock.Pictures).paths,
+        )
+        assertEquals("第二段", (blocks[2] as MomentsArticleBlock.Text).text)
+        assertEquals(
+            listOf("generated/c.png"),
+            (blocks[3] as MomentsArticleBlock.Pictures).paths,
+        )
+
+        val bad = Moments.parse(
+            """{"posts":[{"type":"article","article":{"title":"t",
+              "body":"x\n\n![](https://example.com/a.png)"}}]}""",
+        )
+        assertFalse(bad.ok)
+        assertTrue(bad.problems.any { it.contains("body image[0] is not a workspace image path") })
+    }
+
+    @Test
+    fun `the tool publishes inline article pictures and refuses a missing one`() {
+        val (workspace, root) = workspace()
+        val png = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        )
+        File(root, "generated").mkdirs()
+        File(root, "generated/inline.png").writeBytes(png)
+        write(
+            root,
+            "moments/inline.json",
+            """{"posts":[{"type":"article","article":{"title":"t",
+              "body":"第一段\n\n![](generated/inline.png)\n\n第二段"}}]}""",
+        )
+
+        val result = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/inline.json"}"""))
+        }
+        assertFalse("an inline picture must publish: ${result.content}", result.isError)
+        val manifest = Moments.parseManifest(result.persistedContent)
+        assertNotNull(manifest)
+        assertEquals(1, manifest!!.images)
+
+        write(
+            root,
+            "moments/inline-missing.json",
+            """{"posts":[{"type":"article","article":{"title":"t",
+              "body":"x\n\n![](generated/missing.png)"}}]}""",
+        )
+        val missing = runBlocking {
+            PostMomentsTool(workspace).execute(
+                arguments("""{"path":"moments/inline-missing.json"}"""),
+            )
+        }
+        assertTrue(missing.isError)
+        assertTrue(missing.content.contains("posts[0].article.body image[0]: no such file"))
+    }
+
+    @Test
     fun `an invalid file comes back as a list of fields to fix`() {
         val (workspace, root) = workspace()
         write(root, "moments/bad.json", """{"posts":[{"type":"link","summary":"no title"}]}""")
