@@ -47,7 +47,7 @@ core/data                Android adapters: Keystore secrets, Database.open, back
 core/db                  Room schema + platform-free repositories       (plain JVM)
 core/engine              the turn loop (plain JVM)
 core/ai                  provider + streaming + tools                (plain JVM)
-core/files               the workspace sandbox and the 11 file/document tools (plain JVM)
+core/files               the workspace sandbox and the 12 file/document tools (plain JVM)
 core/documents           CSV/TXT/DOCX/XLSX read/write, neutral model, loss report (plain JVM)
 _research/               background investigations, kept as evidence — not compiled
 tools/                   PowerShell device-driving and verification scripts

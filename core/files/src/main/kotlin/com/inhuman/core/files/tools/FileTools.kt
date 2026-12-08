@@ -85,6 +85,10 @@ object FileTools {
 		MoveFileTool(workspace, freeSpaceBytes),
 		DeleteFileTool(workspace, freeSpaceBytes),
 		FileInfoTool(workspace, freeSpaceBytes),
+		// Unpacking is a workspace write like the rest, but it writes a whole
+		// archive's worth of files in one call: the tool refuses the root, an
+		// existing non-empty destination, and anything that is not a zip.
+		ExtractArchiveTool(workspace),
 	) + DocumentTools.all(workspace, documentBackends)
 }
 

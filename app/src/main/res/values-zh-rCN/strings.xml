@@ -1220,6 +1220,7 @@
 	<string name="tool_blurb_write_file">创建或替换文件</string>
 	<string name="tool_blurb_write_document">创建或替换 CSV、TXT、DOCX、XLSX、PDF 或 XLS 文档</string>
 	<string name="tool_blurb_convert_document">转换文档并报告丢失的内容</string>
+	<string name="tool_blurb_extract_archive">把压缩包解压到新文件夹</string>
 	<string name="tool_blurb_append_file">在文件末尾追加内容</string>
 	<string name="tool_blurb_create_directory">在文件夹里创建子文件夹</string>
 	<string name="tool_blurb_move_file">移动或重命名文件夹里的内容</string>

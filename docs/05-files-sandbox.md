@@ -64,7 +64,7 @@ anything running as the same UID can read the same files regardless. Do not cite
 `resolve()` as an OS-grade boundary — the research notes in
 `_research/android-sandbox/README.md` describe the boundary that *would* be one
 (SELinux/kernel, `isolatedProcess`), and none of it is implemented. There is no
-QuickJS, no `libqjssandbox`, and no shell `run_code`; the closed set of eleven
+QuickJS, no `libqjssandbox`, and no shell `run_code`; the closed set of twelve
 workspace tools is asserted by `ToolMutationClassificationTest`. `run_javascript`
 is a separate tool with no `SessionWorkspace`: it runs in the platform's V8
 isolated process, is offered only after its own device probe, and can return a
@@ -254,7 +254,7 @@ The details that matter, all in `WorkspaceTool.kt`:
 - **No caching and no locking**, so two concurrent writes can both pass the same
   check.
 
-## The eight file tools and three document tools
+## The nine file tools and three document tools
 
 `FileTools.all` (`core/files/src/main/kotlin/com/inhuman/core/files/tools/FileTools.kt:54-69`),
 in registry order:
@@ -269,6 +269,42 @@ in registry order:
 | `move_file` | yes | no | Refuses moving a directory inside itself (canonical prefix) and refuses an existing destination rather than clobbering. |
 | `delete_file` | yes | **no** | The one irreversible operation — and it no longer asks. Structure is the argument, not permission: what is inside a workspace is a *copy* of what the user handed over, so deleting it is reversible at the level that matters. See [09-approvals.md](09-approvals.md). |
 | `file_info` | no | no | With no path, reports the workspace totals against their two ceilings plus the per-file read and write limits — four of the six, not all of them. |
+| `extract_archive` | yes | no | Unpacks a zip that is already in the workspace into a **new or empty subdirectory**. Refuses the workspace root and a non-empty destination; zip only (a non-zip is refused rather than reported as "0 files"); all-or-nothing, so a failure deletes exactly what the call wrote. The loop is `WorkspaceArchive.importZip`, shared with the user's workspace import — see below. |
+
+### Agent unpacking: `extract_archive`
+
+One tool was added for the case `download_url` cannot finish: a download is one
+file, and a repository zip is one file holding thousands. The tool is not a new
+capability — the archive is already in the workspace, the bytes land through
+`WorkspaceTransfer`, and it takes no URL, so it cannot reach the network or run
+anything. It is deliberately **not** `optIn` or gated, because it is an ordinary
+workspace write (the same class as `write_file`), not an external path.
+
+The rules that matter:
+
+- **The destination must be new or empty, and is never the root.** All-or-nothing
+  is the reason: the call can then delete exactly the tree it wrote on a quota or
+  corrupt-archive failure, and a half-extracted repository cannot look complete.
+  The root is refused for a sharper reason — a root `AGENTS.md` is pinned as the
+  conversation's standing instruction on its first request, and an archive is
+  attacker-controlled content.
+- **Zip only.** `java.util.zip` needs no second attacker-facing parser; GitHub and
+  most exporters offer a zip. `tar`/`7z`/`rar` are refused by name.
+- **Every entry goes through the ordinary import path**, so the per-entry ceiling
+  (`maxImportBytes`, the import size class rather than the 4 MiB model-write
+  class), the workspace quota, the file-count ceiling and the free-space reserve
+  are unchanged. Names that traverse, duplicate, or exceed the ceiling are
+  skipped and listed; quota/corrupt-archive failures stop the call.
+- **One workspace walk per archive, not one per entry.** `WorkspaceTransfer.Batch`
+  (see `WorkspaceTransfer.Batch`) carries the running totals, because a
+  2,000-file archive through the per-import walk would take minutes.
+- **Nothing is executed**, nested archives are not opened, and a symlink entry
+  cannot be created: `java.util.zip` exposes no Unix mode, so it lands as a
+  regular file. An archive carries no git history; there is no `.git` to
+  inspect or push.
+
+`git clone`/`pull`/`push` are not implemented and are deliberately deferred with
+their problems recorded in [proposals/git-tools.md](proposals/git-tools.md).
 
 ### `AGENTS.md`: the one file that becomes a prompt
 
@@ -489,13 +525,18 @@ it:
 - Entries are read with `ZipInputStream`, never loaded whole. Each file goes
   through the ordinary `WorkspaceTransfer.import`, so the per-file ceiling,
   workspace quota, free-space reserve, atomic staging-and-rename and overwrite
-  rules are the same as any other user import. `importInto` does not add a
-  second quota.
+  rules are the same as any other user import. The per-entry ceiling is
+  `maxImportBytes` (the import size class — an archive is user material, not
+  model-authored text); the loop lives in `WorkspaceArchive.importZip` and is
+  shared with the agent's `extract_archive`. `importInto` does not add a second
+  quota, and the whole archive costs one workspace walk rather than one per
+  entry (`WorkspaceTransfer.Batch`).
 - Before a name reaches the workspace it is normalised: `\` becomes `/`, and
-  empty names, absolute paths, drive prefixes, `.`/`..`/empty segments and
-  control characters are refused. Directory entries are skipped, and a repeated
-  file name is skipped rather than silently replacing the first one. The
-  workspace's own `resolve()` remains the last fence.
+  empty names, absolute paths, drive prefixes, `.`/`..`/empty segments and null
+  bytes are refused. A directory entry carries no bytes and is dropped without
+  being reported as a loss; a repeated file name is skipped rather than silently
+  replacing the first one. The workspace's own `resolve()` remains the last
+  fence.
 - At most 2,000 file entries are accepted; a quota/IO/corrupt-archive failure
   stops the import. Files already written are kept and counted, and the UI
   reports the failure. An import that wrote nothing deletes the just-created

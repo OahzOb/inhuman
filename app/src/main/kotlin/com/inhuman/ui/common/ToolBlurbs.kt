@@ -24,6 +24,7 @@ fun toolBlurb(entry: ToolCatalog.Entry): String = when (entry.name) {
 	"read_scanned" -> stringResource(R.string.tool_blurb_read_scanned)
 	"write_document" -> stringResource(R.string.tool_blurb_write_document)
 	"convert_document" -> stringResource(R.string.tool_blurb_convert_document)
+	"extract_archive" -> stringResource(R.string.tool_blurb_extract_archive)
 	"read_time" -> stringResource(R.string.tool_blurb_read_time)
 	"unavailable_tools" -> stringResource(R.string.tool_blurb_unavailable_tools)
 	"web_search" -> stringResource(R.string.tool_blurb_web_search)

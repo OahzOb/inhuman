@@ -326,6 +326,18 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   skipped, so a junction cannot loop or write the same bytes twice. The result
   carries `skipped` and the UI shows it; a zip that dropped a file must not look
   complete.
+- **An archive is unpacked into a fresh, non-root directory, through the one
+  unzip loop.** `extract_archive` writes a whole zip in one call: its destination
+  must be new or empty and never the workspace root (a root `AGENTS.md` is pinned
+  as the conversation's standing instruction, and an archive is
+  attacker-controlled), and a failure deletes exactly the tree that call created.
+  The loop is `WorkspaceArchive.importZip`, shared with `WorkspaceZip.importInto`
+  -- entry-name checks, the per-entry ceiling (`maxImportBytes`) and the stop
+  conditions exist once, and every entry still goes through
+  `WorkspaceTransfer.import`. `WorkspaceTransfer.Batch` carries the quota totals
+  because one walk per entry would be minutes on a 2,000-file archive. Zip only,
+  nothing executed, no `.git`; `docs/07-gotchas.md` A61 is the invariant and
+  `docs/proposals/git-tools.md` records what real git would need.
 - **A cross-workspace import is a copy, never a reference.** `WorkspaceCopy`
   re-resolves the source path through the *source* workspace (only a regular
   file), then hands the bytes to `WorkspaceTransfer.import` on the target, so

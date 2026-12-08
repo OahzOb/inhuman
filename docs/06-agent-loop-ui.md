@@ -1456,12 +1456,12 @@ this, "why is it asking?" and "how long will it wait?" had no answer on screen;
 a user who walked away came back to a turn that had been spinning for as long as
 the process lived.
 
-`describeCall` special-cases `delete_file`, `write_file`, `web_search`,
-`web_fetch`, `ssh_exec`, `ssh_upload` and `ssh_download`; the web tools also say
-"(paid search/fetch API)", because an approval prompt is exactly the moment the
-cost is worth repeating, and SSH names the host and first 160 characters of the
-command or the source/destination paths. Everything else falls back to "Run
-<name>?".
+`describeCall` special-cases `delete_file`, `write_file`, `extract_archive`,
+`web_search`, `web_fetch`, `ssh_exec`, `ssh_upload` and `ssh_download`; the web
+tools also say "(paid search/fetch API)", because an approval prompt is exactly
+the moment the cost is worth repeating, and SSH names the host and first 160
+characters of the command or the source/destination paths. Everything else falls
+back to "Run <name>?".
 
 The arguments block is capped at 40% of the window height and scrolls. It was
 unbounded, and a `write_file` call carries the whole file in `content`: on a

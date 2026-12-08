@@ -195,4 +195,40 @@ class WorkspaceTransferTest {
 		assertTrue(outcome is WorkspaceTransfer.Outcome.Failed)
 		assertTrue((outcome as WorkspaceTransfer.Outcome.Failed).reason.contains("free space"))
 	}
+
+	@Test
+	fun `a batch arrives at the same quota answer as separate imports`() {
+		// A batch exists only to avoid one workspace walk per file. The answer
+		// must be the one a fresh walk would give: importing two 2 KB files into
+		// a 3 KB workspace is refused on the second, counted or not.
+		val ws = openWorkspace(WorkspaceLimits(maxTotalBytes = 3_000))
+		val transfer = transfer(ws)
+		val batch = WorkspaceTransfer.Batch(ws)
+
+		assertTrue(
+			transfer.import("a.bin", batch = batch) { bytes(2_000) }
+				is WorkspaceTransfer.Outcome.Ok,
+		)
+		val second = transfer.import("b.bin", batch = batch) { bytes(2_000) }
+
+		assertTrue("the second import must be refused", second is WorkspaceTransfer.Outcome.Failed)
+		assertTrue((second as WorkspaceTransfer.Outcome.Failed).reason.contains("full"))
+	}
+
+	@Test
+	fun `a batch charges a replacement by its growth`() {
+		// 800, then replaced by 400: the workspace is at 400, not 1,200. If the
+		// batch added the whole replacement, the 500-byte file below would look
+		// like it overflows a 1,000-byte ceiling.
+		val ws = openWorkspace(WorkspaceLimits(maxTotalBytes = 1_000))
+		val transfer = transfer(ws)
+		val batch = WorkspaceTransfer.Batch(ws)
+
+		assertTrue(transfer.import("a.bin", batch = batch) { bytes(800) } is WorkspaceTransfer.Outcome.Ok)
+		assertTrue(transfer.import("a.bin", batch = batch) { bytes(400) } is WorkspaceTransfer.Outcome.Ok)
+		assertTrue(
+			"400 + 500 fits under the 1,000-byte ceiling",
+			transfer.import("b.bin", batch = batch) { bytes(500) } is WorkspaceTransfer.Outcome.Ok,
+		)
+	}
 }

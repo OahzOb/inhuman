@@ -3348,3 +3348,50 @@ neutral on it. `MIN_SPEED_WINDOW_MS = 100` still withholds jitter, and "too shor
 to measure" appears only when there *were* visible tokens. Rows stored before this
 keep the numbers they were written with; the footer re-aggregates stored rows, so
 only turns answered after the fix are measured this way.
+
+### A61. An archive may only be unpacked into a fresh, non-root directory
+
+`extract_archive` is the first tool that can write thousands of files in one
+call, and the rules that make that safe are not obvious. Each of them was chosen
+against a concrete failure:
+
+- **The destination must be new or empty, and is never the workspace root.**
+  All-or-nothing is the reason: the call deletes exactly the tree it created on
+  a quota or corrupt-archive failure, so a half-extracted repository cannot look
+  complete. The root is separate: a root `AGENTS.md` is pinned as the
+  conversation's standing instruction on its first request, and an archive is
+  attacker-controlled content. A non-empty destination is refused rather than
+  merged, because "the user's file" and "the archive's file" cannot both win and
+  the tool cannot ask.
+- **There is one unzip loop, `WorkspaceArchive.importZip`.** The user's
+  `WorkspaceZip.importInto` and the tool both call it; a second implementation
+  would be a second set of entry-name rules, ceilings and stop conditions.
+  `WorkspaceArchive.checkName` is the cheap filter that turns bad names into a
+  skip list; `SessionWorkspace.resolve` (through `WorkspaceTransfer`) is still
+  the boundary, and an entry that survives the filter is resolved again.
+- **The per-entry ceiling is `maxImportBytes`, not `maxWriteBytes`.** Archive
+  bytes are user material; the 4 MiB class is what the *model* may author. A zip
+  entry is neither text nor a captured exception: it is a file the user asked to
+  unpack.
+- **An archive costs one workspace walk, not one per entry.**
+  `WorkspaceTransfer.import` asks the workspace for `usage()` on every call —
+  measured at ~86 ms on a 2,000-file workspace — so a repository archive through
+  the per-import path would take minutes. `WorkspaceTransfer.Batch` carries the
+  running totals: its totals do not include the in-flight staging file, a
+  replacement is charged by its growth, and only successful imports commit. A
+  batch is valid only while nothing else writes that workspace; never keep one
+  across turns.
+- **It is not a capability.** The tool takes no URL, opens no socket, executes
+  nothing and does not recurse into nested archives. `java.util.zip` exposes no
+  Unix mode, so a symlink entry lands as a regular file — nothing on this path
+  can create a link. Do not add tar/7z/rar, URL import or "extract and run" here
+  without a product decision; `docs/proposals/git-tools.md` records what a real
+  git implementation would additionally need.
+- **A directory entry is not a loss.** `ImportResult.skipped` means something the
+  archive carried did not make it; directory entries carry no bytes and are
+  dropped silently. Reporting them as skipped made an ordinary archive look like
+  a partial import.
+- **Nothing extracted is git.** There is no `.git`, so an unpacked repository has
+  no history and nothing can be pushed. That is the deliberate v1 shape; what a
+  real git implementation would additionally need is
+  `docs/proposals/git-tools.md`.

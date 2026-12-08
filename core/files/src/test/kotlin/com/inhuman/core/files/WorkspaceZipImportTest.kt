@@ -51,7 +51,7 @@ class WorkspaceZipImportTest {
 	}
 
 	@Test
-	fun `directory entries are skipped, not written as files`() {
+	fun `directory entries are not content and are not reported as skipped`() {
 		val result = WorkspaceZip.importInto(
 			workspace,
 			ByteArrayInputStream(
@@ -66,8 +66,9 @@ class WorkspaceZipImportTest {
 
 		assertEquals(1, result.files)
 		assertEquals(5L, result.bytes)
-		assertEquals(1, result.skipped.size)
-		assertTrue(result.skipped.single().contains("directory"))
+		// A directory entry carries no bytes, so nothing was lost; reporting it
+		// as "skipped" made an ordinary archive look like a partial import.
+		assertTrue(result.skipped.isEmpty())
 		assertTrue(File(root, "notes/a.txt").isFile)
 	}
 
@@ -122,7 +123,9 @@ class WorkspaceZipImportTest {
 
 	@Test
 	fun `a file over the per-file ceiling is skipped and the rest continues`() {
-		val small = workspaceWith("small", WorkspaceLimits(maxWriteBytes = 4))
+		// The archive path uses the import size class (`maxImportBytes`), not
+		// the 4 MiB model-write class: a zip is user material, not model text.
+		val small = workspaceWith("small", WorkspaceLimits(maxImportBytes = 4))
 
 		val result = import(zip("big.txt" to "12345", "ok.txt" to "1234"), into = small)
 

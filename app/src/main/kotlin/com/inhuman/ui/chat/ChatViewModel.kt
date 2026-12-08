@@ -9064,6 +9064,9 @@ class ChatViewModel(
 	private fun describeCall(call: ToolCallUi, args: JsonObject): String = when (call.displayName) {
 		"delete_file" -> "Delete ${stringArg(args, "path") ?: "a path"} from this conversation's folder?"
 		"write_file" -> "Write to ${stringArg(args, "path") ?: "a file"} in this conversation's folder?"
+		"extract_archive" -> "Extract ${stringArg(args, "path") ?: "a zip"} into ${
+			stringArg(args, "destination") ?: "a new folder"
+		}?"
 		// Both spend money at the configured web backend. This sentence is shown
 		// only when a rule makes them ask -- which is exactly the moment the cost
 		// is worth repeating.

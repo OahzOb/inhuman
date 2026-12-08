@@ -151,7 +151,7 @@ a half-written file.
 
 ## 5. Tools and model-facing contract
 
-Three workspace-bound tools, in addition to the eight file tools:
+Three workspace-bound tools, in addition to the nine file tools:
 
 - `read_document(path, pages?, range?)` — text/content plus warnings; no binary
   dump, no base64.

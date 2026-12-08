@@ -608,6 +608,17 @@ object ToolCatalog {
 			mutates = true,
 			workspaceBound = true,
 		),
+		// Unpacking is an ordinary workspace write: the archive is already in
+		// the folder, the bytes go through the same quota and per-file rules as
+		// an import, and it reaches nothing outside the device. That is why it
+		// is neither opt-in nor gated: it adds no capability, only the step
+		// between download_url's one file and the files inside it.
+		Entry(
+			"extract_archive",
+			"Unpack a zip from the folder into a new folder",
+			mutates = true,
+			workspaceBound = true,
+		),
 	)
 
 	val names: List<String> = all.map { it.name }

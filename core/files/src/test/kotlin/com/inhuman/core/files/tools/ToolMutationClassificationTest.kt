@@ -42,7 +42,7 @@ class ToolMutationClassificationTest {
 			setOf(
 				"list_files", "read_file", "file_info", "read_document",
 				"write_file", "append_file", "create_directory", "move_file", "delete_file",
-				"write_document", "convert_document",
+				"write_document", "convert_document", "extract_archive",
 			),
 			tools.keys,
 		)
@@ -73,6 +73,7 @@ class ToolMutationClassificationTest {
 			"delete_file",
 			"write_document",
 			"convert_document",
+			"extract_archive",
 		).forEach { name ->
 			assertTrue("$name must be marked as mutating", tools.getValue(name).mutates)
 		}

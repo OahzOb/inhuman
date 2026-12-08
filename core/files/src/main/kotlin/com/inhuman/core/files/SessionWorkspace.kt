@@ -250,8 +250,38 @@ class SessionWorkspace private constructor(
 		replacedBytes: Long,
 		addsFiles: Int,
 		newBytes: Long,
+	): String? = quotaRefusal(
+		usage = usage(),
+		stagingBytes = stagingBytes,
+		stagingFiles = stagingFiles,
+		replacedBytes = replacedBytes,
+		addsFiles = addsFiles,
+		newBytes = newBytes,
+	)
+
+	/**
+	 * The same rule against totals the caller already holds.
+	 *
+	 * ## Why this exists
+	 *
+	 * [quotaRefusal] walks the whole workspace to answer, which is fine for one
+	 * write and wrong for a batch: `WorkspaceTransfer.Batch` keeps the totals
+	 * for a sequence of imports, so extracting two thousand zip entries costs
+	 * one walk instead of two thousand. The arithmetic is deliberately the same
+	 * function -- a second copy of the rule is how one of the two comes to be
+	 * missing (see the staging parameters above).
+	 *
+	 * The caller owns the totals, so it also owns their freshness: [usage] from
+	 * a batch is only valid while nothing else is writing this workspace.
+	 */
+	fun quotaRefusal(
+		usage: Usage,
+		stagingBytes: Long,
+		stagingFiles: Int,
+		replacedBytes: Long,
+		addsFiles: Int,
+		newBytes: Long,
 	): String? {
-		val usage = usage()
 		// A staged replacement is still counted as the file it replaces, so the
 		// current total drops only by the part that is genuinely extra.
 		val currentBytes = usage.bytes - stagingBytes

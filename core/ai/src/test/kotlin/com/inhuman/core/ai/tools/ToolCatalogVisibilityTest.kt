@@ -89,6 +89,7 @@ class ToolCatalogVisibilityTest {
 			"list_files",
 			"read_file",
 			"write_file",
+			"extract_archive",
 			"read_pdf_vision",
 			"transcribe",
 			"audio_info",

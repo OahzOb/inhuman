@@ -1242,6 +1242,7 @@
 	<string name="tool_blurb_write_file">Create or replace a file</string>
 	<string name="tool_blurb_write_document">Create or replace a CSV, TXT, DOCX, XLSX, PDF or XLS document</string>
 	<string name="tool_blurb_convert_document">Convert a document and report what was lost</string>
+	<string name="tool_blurb_extract_archive">Unpack a zip from the folder into a new folder</string>
 	<string name="tool_blurb_append_file">Add to the end of a file</string>
 	<string name="tool_blurb_create_directory">Make a folder inside the folder</string>
 	<string name="tool_blurb_move_file">Move or rename something in the folder</string>

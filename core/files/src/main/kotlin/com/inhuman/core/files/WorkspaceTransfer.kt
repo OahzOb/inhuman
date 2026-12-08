@@ -42,6 +42,49 @@ class WorkspaceTransfer(
 	}
 
 	/**
+	 * Running totals for a sequence of imports into one workspace.
+	 *
+	 * ## Why this is not just an optimisation
+	 *
+	 * Every [import] asks the workspace for its whole usage, and that is a full
+	 * recursive walk (`SessionWorkspace.usage`). One user gesture pays it once
+	 * and that is correct. An archive is not one gesture: extracting a repository
+	 * zip is thousands of files, and a walk of a 2,000-file workspace was
+	 * measured at roughly 86 ms -- so a 2,000-entry archive would spend minutes
+	 * walking the workspace it is itself growing.
+	 *
+	 * A batch reads the totals once and records what the imports it has already
+	 * committed added. The quota arithmetic is unchanged: the caller still goes
+	 * through [SessionWorkspace.quotaRefusal], with the batch's totals instead
+	 * of a fresh walk.
+	 *
+	 * **The totals are only valid while nothing else writes this workspace.**
+	 * A batch is created and used inside one tool call / one user gesture, so
+	 * that holds by construction; do not keep one across turns.
+	 */
+	class Batch internal constructor(private val workspace: SessionWorkspace) {
+		private val initial = workspace.usage()
+		private var addedBytes = 0L
+		private var addedFiles = 0
+
+		/** What the workspace holds now, as far as this batch has seen. */
+		internal fun usage(): SessionWorkspace.Usage =
+			SessionWorkspace.Usage(
+				bytes = initial.bytes + addedBytes,
+				files = initial.files + addedFiles,
+			)
+
+		/** Record an import that has landed. Only successful ones count. */
+		internal fun commit(bytes: Long, replacedBytes: Long, isNewFile: Boolean) {
+			// A replacement is charged by its growth, exactly like the quota
+			// check above: adding the whole file would count the bytes it
+			// replaced twice.
+			addedBytes += bytes - replacedBytes
+			if (isNewFile) addedFiles++
+		}
+	}
+
+	/**
 	 * Copy a stream into the workspace.
 	 *
 	 * @param destinationPath where to put it, relative to the workspace root.
@@ -52,10 +95,14 @@ class WorkspaceTransfer(
 	 *   a user-initiated download passes the space left in the quota so it is
 	 *   not artificially limited to 4 MiB, while still not being able to walk
 	 *   past the workspace's own ceiling.
+	 * @param batch totals for a sequence of imports, or null to walk the
+	 *   workspace for this one. Batch callers must commit every success and no
+	 *   failures -- see [Batch].
 	 */
 	fun import(
 		destinationPath: String,
 		maxBytes: Long? = workspace.limits.maxWriteBytes,
+		batch: Batch? = null,
 		open: () -> InputStream,
 	): Outcome {
 		val target = when (val r = workspace.resolve(destinationPath)) {
@@ -114,15 +161,18 @@ class WorkspaceTransfer(
 			// time respected `maxWriteBytes` and nothing else, so the total and
 			// the count could be walked straight past.
 			//
-			// The staging file is inside the workspace, so `usage()` is already
-			// counting it, and an existing target is counted too even though it
-			// is about to go. Both are declared here; see the note on
-			// `quotaRefusal` for why the first version of this got it wrong.
+			// A fresh walk counts the staging file (it is inside the workspace),
+			// so the caller declares it and the existing target, which is
+			// counted too even though it is about to go. A batch's totals
+			// already exclude the staging file by construction, so there is
+			// nothing to declare on that path; see the note on `quotaRefusal`
+			// for why the first version of this got it wrong.
 			val replacing = target.isFile
 			val existing = if (replacing) target.length() else 0L
 			workspace.quotaRefusal(
-				stagingBytes = total,
-				stagingFiles = 1,
+				usage = batch?.usage() ?: workspace.usage(),
+				stagingBytes = if (batch == null) total else 0L,
+				stagingFiles = if (batch == null) 1 else 0,
 				replacedBytes = existing,
 				addsFiles = if (replacing) 0 else 1,
 				newBytes = total,
@@ -142,6 +192,9 @@ class WorkspaceTransfer(
 			if (!staging.renameTo(target)) {
 				return Outcome.Failed("could not finish importing $destinationPath")
 			}
+			// Only now is the file part of the workspace, so only now may a
+			// batch count it. A failed path above returned without committing.
+			batch?.commit(bytes = total, replacedBytes = existing, isNewFile = !replacing)
 			Outcome.Ok(workspace.relativize(target), total)
 		} catch (e: Exception) {
 			// Only ever the staging file. Whatever was at the destination is
