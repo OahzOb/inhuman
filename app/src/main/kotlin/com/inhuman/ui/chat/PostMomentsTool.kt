@@ -109,7 +109,7 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
         }
         val imageProblems = parsed.posts
             .flatMapIndexed { postIndex, post ->
-                post.images.mapIndexed { imageIndex, image ->
+                post.images.mapIndexedNotNull { imageIndex, image ->
                     Moments.imageProblem(workspace, image)?.let { problem ->
                         "posts[$postIndex].images[$imageIndex]: $problem"
                     }
