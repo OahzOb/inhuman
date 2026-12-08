@@ -40,6 +40,11 @@ function Get-UiNodes {
             Text = (Get-Attr $t 'text')
             Desc = (Get-Attr $t 'content-desc')
             Cls  = (Get-Attr $t 'class')
+            # `selected` is how a Compose FilterChip reports its on state; a
+            # driver that taps a chip must read this back, because HyperOS
+            # drops synthetic input events intermittently and a dropped tap
+            # otherwise produces a screenshot labelled with a lie.
+            Selected = (Get-Attr $t 'selected') -eq 'true'
             Clickable = (Get-Attr $t 'clickable') -eq 'true'
             X1 = [int]$b.Groups[1].Value; Y1 = [int]$b.Groups[2].Value
             X2 = [int]$b.Groups[3].Value; Y2 = [int]$b.Groups[4].Value
