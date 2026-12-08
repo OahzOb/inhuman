@@ -523,7 +523,13 @@ private fun MomentCard(
 
 			MomentsKind.Poll -> post.poll?.let { poll -> MomentPollCard(poll = poll) }
 
-			MomentsKind.Article -> post.article?.let { article -> MomentArticleCard(article = article) }
+			MomentsKind.Article -> post.article?.let { article ->
+				MomentArticleCard(
+					article = article,
+					workspaceId = workspaceId,
+					onImageClick = onImageClick,
+				)
+			}
 
 			else -> Unit
 		}
@@ -747,15 +753,33 @@ private fun MomentPollCard(poll: MomentsPoll) {
 	}
 }
 
-/** A long-form post: the diary shape, title plus prose. */
+/**
+ * A long-form post: the diary shape, title, its illustrations, then the prose.
+ *
+ * The pictures sit under the title because a 日志 reads as one piece: the
+ * illustrations open it, and the body keeps its reading width. They are content
+ * in the post file, drawn from the same workspace as every other post image;
+ * tapping one opens the viewer over the article's own pictures.
+ */
 @Composable
-private fun MomentArticleCard(article: MomentsArticle) {
+private fun MomentArticleCard(
+	article: MomentsArticle,
+	workspaceId: String?,
+	onImageClick: (List<String>, String) -> Unit,
+) {
 	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 		Text(
 			text = article.title,
 			style = MaterialTheme.typography.titleMedium,
 			color = MaterialTheme.colorScheme.onSurface,
 		)
+		if (article.images.isNotEmpty()) {
+			MomentPhotos(
+				paths = article.images,
+				workspaceId = workspaceId,
+				onClick = { path -> onImageClick(article.images, path) },
+			)
+		}
 		RichText(
 			text = article.body,
 			style = MaterialTheme.typography.bodyMedium,

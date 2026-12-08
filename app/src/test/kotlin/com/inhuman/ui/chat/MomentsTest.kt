@@ -288,6 +288,55 @@ class MomentsTest {
     }
 
     @Test
+    fun `an article can carry pictures and the tool counts them`() {
+        val (workspace, root) = workspace()
+        val png = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        )
+        File(root, "generated").mkdirs()
+        File(root, "generated/story.png").writeBytes(png)
+        write(
+            root,
+            "moments/article.json",
+            """{"posts":[{"type":"article","article":{"title":"那一晚",
+              "body":"凌晨的电台只剩电流声。","images":["generated/story.png"]}}]}""",
+        )
+
+        val result = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/article.json"}"""))
+        }
+
+        assertFalse("an article picture must publish: ${result.content}", result.isError)
+        val manifest = Moments.parseManifest(result.persistedContent)
+        assertNotNull(manifest)
+        assertEquals(1, manifest!!.images)
+    }
+
+    @Test
+    fun `an article picture must exist and images belong inside the article`() {
+        val (workspace, root) = workspace()
+        write(
+            root,
+            "moments/article.json",
+            """{"posts":[{"type":"article","article":{"title":"t","body":"b",
+              "images":["generated/missing.png"]}}]}""",
+        )
+
+        val missing = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/article.json"}"""))
+        }
+        assertTrue(missing.isError)
+        assertTrue(missing.content.contains("posts[0].article.images[0]: no such file"))
+
+        val check = Moments.parse(
+            """{"posts":[{"type":"article","article":{"title":"t","body":"b"},
+              "images":["generated/cover.png"]}]}""",
+        )
+        assertFalse(check.ok)
+        assertTrue(check.problems.any { it.contains("put images inside \"article\"") })
+    }
+
+    @Test
     fun `an invalid file comes back as a list of fields to fix`() {
         val (workspace, root) = workspace()
         write(root, "moments/bad.json", """{"posts":[{"type":"link","summary":"no title"}]}""")
@@ -366,7 +415,8 @@ class MomentsTest {
               {"type":"poll","poll":{"question":"听哪一段？","options":[
                 {"label":"电流声","percent":52},{"label":"那首歌","percent":31},{"label":"只留灯","percent":17}
               ],"votes":1284}},
-              {"type":"article","article":{"title":"那一晚","body":"凌晨的电台只剩电流声。"},"comments":[
+              {"type":"article","article":{"title":"那一晚","body":"凌晨的电台只剩电流声。",
+                "images":["generated/cover.png"]},"comments":[
                 {"author":"白露","text":"嗯"}
               ]}
             ]}
@@ -388,6 +438,7 @@ class MomentsTest {
         assertEquals(52, posts[1].poll?.options?.first()?.percent)
         assertEquals(1284, posts[1].poll?.votes)
         assertEquals("那一晚", posts[2].article?.title)
+        assertEquals(listOf("generated/cover.png"), posts[2].article?.images)
         // Comments count is derived, not a second field the model has to write.
         assertEquals(1, posts[2].comments.size)
     }

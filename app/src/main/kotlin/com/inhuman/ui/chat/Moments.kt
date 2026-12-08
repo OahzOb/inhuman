@@ -285,7 +285,7 @@ object Moments {
                 if (article == null && obj["article"] == null) {
                     problems += "$subject.article is required for an article post"
                 }
-                if (images.isNotEmpty()) problems += "$subject is an article post but sets images"
+                if (images.isNotEmpty()) problems += "$subject is an article post; put images inside \"article\""
             }
         }
         return MomentsPost(
@@ -420,7 +420,7 @@ object Moments {
         return MomentsPoll(question = question, options = options, votes = votes)
     }
 
-    /** A long-form post: a title and prose, the Qzone 日志 shape. */
+    /** A long-form post: a title, prose and its pictures, the Qzone 日志 shape. */
     private fun parseArticle(value: kotlinx.serialization.json.JsonElement?, subject: String, problems: MutableList<String>): MomentsArticle? {
         if (value == null) return null
         val obj = value as? JsonObject ?: run {
@@ -429,6 +429,7 @@ object Moments {
         }
         val title = obj.text("title")
         val body = obj.text("body")
+        val images = imageList(obj["images"], "$subject.images", MAX_IMAGES, problems)
         if (title.isBlank()) problems += "$subject.title is required"
         if (title.length > MAX_ARTICLE_TITLE) {
             problems += "$subject.title is over the $MAX_ARTICLE_TITLE-character limit"
@@ -437,7 +438,7 @@ object Moments {
         if (body.length > MAX_ARTICLE_BODY) {
             problems += "$subject.body is ${body.length} characters, over the $MAX_ARTICLE_BODY limit"
         }
-        return MomentsArticle(title = title, body = body)
+        return MomentsArticle(title = title, body = body, images = images)
     }
 
     /**
@@ -502,7 +503,13 @@ object Moments {
     fun manifest(path: String, file: MomentsFile): String = buildJsonObject {
         put("path", path)
         put("posts", file.posts.size)
-        put("images", file.posts.sumOf { post -> post.images.size + (post.quote?.images?.size ?: 0) })
+        put(
+            "images",
+            file.posts.sumOf { post ->
+                post.images.size + (post.quote?.images?.size ?: 0) +
+                    (post.article?.images?.size ?: 0)
+            },
+        )
     }.toString()
 
     fun parseManifest(raw: String?): MomentsManifest? {
@@ -642,10 +649,20 @@ data class MomentsPoll(
     val votes: Int,
 )
 
-/** A long-form post, drawn as a title and its prose. */
+/** A long-form post: title, prose, and up to [Moments.MAX_IMAGES] illustrations. */
 data class MomentsArticle(
     val title: String,
     val body: String,
+    /**
+     * Workspace images drawn between the title and the prose.
+     *
+     * Attached illustrations belong to the article, not to the post: a long-form
+     * post is one piece of writing, and its pictures are part of that piece. The
+     * page shows them under the title (one keeps its own ratio, several form the
+     * usual grid) and opens the full-screen viewer on tap; display only, never an
+     * upload or edit control.
+     */
+    val images: List<String> = emptyList(),
 )
 
 /** One parsed post. Only the fields its [kind] uses are meaningful. */
@@ -709,7 +726,10 @@ data class MomentsScan(
     val postCount: Int get() = groups.sumOf { it.posts.size }
     val imageCount: Int
         get() = groups.sumOf { group ->
-            group.posts.sumOf { post -> post.images.size + (post.quote?.images?.size ?: 0) }
+            group.posts.sumOf { post ->
+                post.images.size + (post.quote?.images?.size ?: 0) +
+                    (post.article?.images?.size ?: 0)
+            }
         }
 }
 

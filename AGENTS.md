@@ -906,12 +906,14 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   wrote with `write_file`/`append_file`, validates the closed post types and caps
   (`text`/`photo`/`link`/`quote`/`poll`/`article`, plus `pinned`, `likes`/`reposts`/`views` counts,
   `location`/`mood`/`device` and `#topic#` display runs),
-  proves every image, `avatar` and quoted image is a real workspace image, and returns
+  proves every image, `avatar`, quoted image and article picture is a real
+  workspace image, and returns
   `{"path":...,"posts":N,"images":M}`. That manifest is what the chat card renders
   and what `toUi` re-parses after a reload; the posts are read from the workspace
   by the separate Moments page, never from the reply text, the system prompt or a
   database table. It is a host-attached workshop helper, not a catalogue tool: it does not appear in any picker, is absent outside the workshop and in scenes, and attaches only when the conversation already has a write tool. The page scans `moments/` on open (bounded), draws text / photo
-  grid / link card / quote panel / frozen poll results / long-form article (a single photo keeps its own aspect ratio, a grid letterboxes rather than
+  grid / link card / quote panel / frozen poll results / long-form article (title, up to
+  nine pictures drawn between the title and the prose, then the body; a single photo keeps its own aspect ratio, a grid letterboxes rather than
   crops; pinned posts get their own section), loads images and avatars through `loadWorkspaceImage` (workspace-relative
   only -- no URLs, no network) and opens them in `ImageViewerDialog`. Keep the
   format parser and the tool's validation in the same place (`Moments.kt`).

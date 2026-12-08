@@ -61,11 +61,13 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
             "poll {\"poll\":{\"question\",\"options\":[{\"label\",\"percent\"}] " +
             "(${Moments.MIN_POLL_OPTIONS}-${Moments.MAX_POLL_OPTIONS}),\"votes\"}} -- the percentages " +
             "are generated content, the page never shows a voting control; " +
-            "article {\"article\":{\"title\",\"body\"}} for a long-form post (body up to " +
-            "${Moments.MAX_ARTICLE_BODY} characters). Every image path (images, avatars, quoted " +
-            "images) must be a workspace file (for example what generate_image/comfy_image " +
-            "returned), never a URL. Generate images only when the user asked for pictures; each " +
-            "generation spends the selected backend's budget."
+            "article {\"article\":{\"title\",\"body\",\"images\":[optional up to " +
+            "${Moments.MAX_IMAGES} workspace paths]}} for a long-form post (body up to " +
+            "${Moments.MAX_ARTICLE_BODY} characters; its pictures are drawn under the title and " +
+            "belong to the article, not to the post). Every image path (post images, article " +
+            "pictures, avatars, quoted images) must be a workspace file (for example what " +
+            "generate_image/comfy_image returned), never a URL. Generate images only when the " +
+            "user asked for pictures; each generation spends the selected backend's budget."
 
     override val parameters: Map<String, Any?> = mapOf(
         "type" to "object",
@@ -140,6 +142,11 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
                         }
                     }
                 }
+                post.article?.images?.forEachIndexed { imageIndex, image ->
+                    Moments.imageProblem(workspace, image)?.let { problem ->
+                        add("posts[$postIndex].article.images[$imageIndex]: $problem")
+                    }
+                }
                 post.comments.forEachIndexed { commentIndex, comment ->
                     if (comment.avatar.isNotBlank()) {
                         Moments.imageProblem(workspace, comment.avatar)?.let { problem ->
@@ -155,7 +162,10 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
                     imageProblems.distinct().joinToString("\n") { "- $it" },
             )
         }
-        val images = parsed.posts.sumOf { post -> post.images.size + (post.quote?.images?.size ?: 0) }
+        val images = parsed.posts.sumOf { post ->
+            post.images.size + (post.quote?.images?.size ?: 0) +
+                (post.article?.images?.size ?: 0)
+        }
         return ToolResult.ok(
             content = "Published $path: ${parsed.posts.size} post(s), $images image(s). " +
                 "The user reads them on the Moments page, which the chat links to; " +

@@ -1742,7 +1742,8 @@ monogram, author (`post.author`, falling back to the conversation title), time
 (`post.time`, falling back to the file mtime), body text with `#topic#` runs in the
 accent colour, a 1/2/3-column photo grid, a link card (title/source/summary, never
 fetched), a quote panel (the embedded voice's name, avatar, text and pictures), frozen
-poll result bars, or a long-form article; generated likes/reposts/views counts sit
+poll result bars, or a long-form article (its title, up to nine illustrations drawn
+between the title and the prose, then the body); generated likes/reposts/views counts sit
 under the post and tapping a quote with a resolvable `ref` jumps to the original. Pinned posts get their own section above the feed; a post may carry
 a `location`/`mood`/`device` line. Images load through
 `loadWorkspaceImage`; a single photo keeps its own aspect ratio and a grid letterboxes instead of cropping. A post may also carry up to five generated comments (author + text) drawn under it, and a post or a comment may name an `avatar` workspace image (drawn as a round avatar; otherwise a monogram). Comments are content in the same file, not a user reply surface. Images load from the same workspace (`generated/...` files the image tools
