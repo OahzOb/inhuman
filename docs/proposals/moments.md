@@ -15,7 +15,7 @@
 1. **聊天一页**：用户和 agent 正常聊天，让它在**一轮里出几个帖子**；
 2. **帖子一页**：帖子有自己的页面，按朋友圈的样子读。
 
-帖子要有类型和内容；agent 可以调用图像生成工具，所以帖子里要能放图片。
+帖子要有类型和内容；agent 可以调用图像生成工具，所以帖子里要能放图片。跟进一轮后，用户要求内容更丰富（参考 X 与 QQ 空间），但**只加内容形态，不加用户交互接口**：不出现点赞/转发/评论/投票等按钮，能点的只有"打开图片/打开页面"这类阅读动作。
 
 和 `rp-pages.md` 那轮讨论的区别是：这次**不是**给角色扮演场景加"第二个页面/第二套内容
 模型"，而是一个普通对话（工具可用）产出的**另一种消息渲染**。因此不需要多阶段回合、
@@ -37,6 +37,7 @@
   整页。图片只从工作区读（复用 `loadWorkspaceImage` 与 `ImageViewerDialog`），从不联网。
 - **图片按自己的比例显示，不裁切；作者和评论都可以有头像。** 单张照片按原图宽高比铺开（极端长图/宽图有上下限），多张图的方形格子用 letterbox 而不是裁切。帖子作者和每条评论都可以带一个可选的 `avatar`：工作区里的图片，圆形显示；不给就用名字首字。
 - **每条帖子可以带几条生成的评论。** 评论和帖子写在同一份文件里（`comments` 数组，每条有作者和正文），页面按顺序画在帖子下面；它是内容，不是用户回复入口——读者要说话仍在聊天里。
+- **内容形态更丰富，但没有交互按钮。** 除文字/图片/链接外，帖子还可以是**转发/引用**（`quote`，内嵌另一个声音的短帖与图片）、**投票**（`poll`，冻结的结果条，没有投票按钮）、**音乐**（`music`，封面+曲名+时长，不播放）、**视频**（`video`，封面+时长，不播放）、**长文**（`article`，日志式标题+正文）。所有帖子都可有 `location`/`mood`/`device` 一行小字、`pinned` 置顶、正文里的 `#话题#`（只染色，不是链接）；评论仍是内容。页面没有任何点赞/回复/转发/投票控件——这是显示层，不是社交客户端。
 - **一次请求，无第二循环。** 出图工具和 `post_moments` 都在同一回合的工具循环里；没有
   隐藏的第二次完成、没有每帖一次请求、没有 DB 表。Rewind/workspace 快照会连同帖子文件
   一起回退，页面自然跟着。
@@ -59,10 +60,15 @@
 {
   "version": 1,
   "posts": [
-    {"type": "text", "author": "雨夜电台", "avatar": "generated/me.png", "time": "23:40", "text": "..."},
+    {"type": "text", "author": "雨夜电台", "avatar": "generated/me.png", "time": "23:40",
+     "pinned": true, "location": "旧城区", "mood": "失眠", "device": "调音台",
+     "text": "凌晨的电台只剩电流声。#停播频道#", "comments": [{"author": "白露", "text": "算我一个。"}]},
     {"type": "photo", "text": "...", "images": ["generated/a.png", "generated/b.jpg"]},
-    {"type": "text", "text": "...", "comments": [{"author": "白露", "avatar": "generated/bai.png", "text": "算我一个。"}]},
-    {"type": "link", "title": "...", "source": "...", "summary": "..."}
+    {"type": "quote", "text": "把这句话留下。", "quoted": {"author": "旧档案", "text": "灯留着，人总会回来。", "images": ["generated/old.png"]}},
+    {"type": "poll", "poll": {"question": "听哪一段？", "options": [{"label": "电流声", "percent": 52}, {"label": "那首歌", "percent": 31}], "votes": 1284}},
+    {"type": "music", "music": {"title": "停播之后", "artist": "雨夜电台", "cover": "generated/cover.png", "duration": "04:12"}},
+    {"type": "video", "video": {"title": "导播间", "cover": "generated/room.png", "duration": "00:42"}},
+    {"type": "article", "article": {"title": "那一晚", "body": "..."}}
   ]
 }
 ```
@@ -74,14 +80,22 @@
 | author / time | ≤ 40 / 30 字符，都可省略（author 回退到对话角色名，time 回退到文件时间） |
 | photo 图片 | 1–9 张；工作区相对路径；png/jpg/jpeg/webp/gif |
 | link | title 必填 ≤ 80，source ≤ 60，summary ≤ 400；不抓取 URL |
-| 文件 | ≤ 64 KiB；路径必须是 `moments/<小写 slug>.json` |
 | 评论 | 0–5 条/帖子；正文 ≤ 300，作者 ≤ 40，时间 ≤ 30；可省略；没有用户回复或点赞 |
 | 头像 | 作者和每条评论都可带可选 `avatar`：一张工作区图片（png/jpg/jpeg/webp/gif）；圆形显示，缺省用名字首字 |
 | 图片 | 必须存在、≤ 24 MiB、文件头是真实图片（PNG/JPEG/GIF/WebP） |
+| quote | `quoted`: author 必填 ≤ 40，正文 ≤ 2000，图片 1–4 张，avatar 可选 |
+| poll | question 必填 ≤ 120，options 2–4 条（label ≤ 60、percent 0–100），votes 0–9,999,999；结果只展示 |
+| music | title 必填 ≤ 80，artist ≤ 60，cover 可选工作区图片，duration ≤ 12 字符；不播放 |
+| video | duration 必填 ≤ 12 字符，title/cover 可选；不播放 |
+| article | title 必填 ≤ 80，body 必填 ≤ 4000 字符 |
+| 小字与置顶 | location ≤ 40、mood ≤ 20、device ≤ 40、pinned 布尔；任意类型都可带 |
+| 文件 | 每文件帖子数 1–5；文件 ≤ 64 KiB；路径 `moments/<小写 slug>.json` |
 
-类型是封闭集合（text/photo/link），未知类型由工具报错返回给模型修；页面只读 app 校验过的
-文件。**帖子里没有可点击的 URL**：链接只是标题+来源+摘要的卡，和用户之前"不做内容型页面"
-的谨慎一致——页面不是浏览器。
+类型是封闭集合（`text`/`photo`/`link`/`quote`/`poll`/`music`/`video`/`article`），
+未知类型由工具报错返回给模型修；页面只读 app 校验过的文件。每种类型只接受自己的块：
+`quote.quoted`、`poll.poll`、`music.music`、`video.video`、`article.article`，块里的图片/
+封面和图片帖一样校验存在与文件头。**帖子里没有可点击的 URL，也没有投票/点赞/回复控件**：
+链接只是标题+来源+摘要的卡，投票只是生成好的结果条——页面不是浏览器，也不是社交客户端。
 
 ## 4. 工具与成本
 
@@ -97,11 +111,10 @@
 |---|---|
 | `app/.../ui/chat/Moments.kt`（新） | 格式模型、严格解析/校验、图片路径规则、清单编码/解析、`moments/` 有界扫描 |
 | `app/.../ui/chat/PostMomentsTool.kt`（新） | `post_moments`：只收路径、读文件、校验图片存在与文件头、返回清单 |
-| `app/.../ui/chat/MomentsPage.kt`（新） | 聊天卡片、独立页面（文字/九宫格/链接卡、缺图占位、图片查看器） |
+| `app/.../ui/chat/MomentsPage.kt`（新） | 聊天卡片、独立页面（文字/九宫格/链接卡/转发/投票/音乐/视频/长文、置顶区、话题染色、头像、缺图占位、图片查看器） |
 | `app/.../ui/chat/ChatUiState.kt` | `momentsProposal` 消息字段、`MomentsPageUi` 页面状态 |
 | `app/.../ui/chat/ChatViewModel.kt` | 注册工具；有结果时实时解析清单；历史加载时重建卡片；打开/关闭页面时读目录 |
 | `app/.../ui/chat/ChatScreen.kt` | 工具结果换成卡片；页面挂在聊天页顶层；卡片按钮回调 |
-| `app/.../ui/common/ToolGroups.kt`、`ToolGroupRows.kt` | 新增"创作"家族与标题 |
 | `app/.../ui/chat/WorkshopToolsPlan.kt`、`ChatViewModel.kt` | `post_moments` 作为工坊辅助附加（非场景、工坊、已有写工具），不进 `ToolCatalog` |
 | `core/ai/.../tools/ToolCatalog.kt` | 无条目（辅助不参与选择器/审批/缺口报告） |
 | `core/ai/.../provider/demo/DemoProvider.kt` | 演示脚本：写 `moments/demo.json` 再发布（仅当文件工具和该工具都被提供） |
@@ -112,9 +125,11 @@
 
 ## 6. 明确不做 / 未定
 
-- **不做点赞、转发、收藏，也没有用户回复框**：它们要定义"谁点的、存在哪、Rewind 怎么算"，
+- **不做点赞、转发按钮、收藏，也没有用户回复框**：它们要定义"谁点的、存在哪、Rewind 怎么算"，
   而且容易变成假按钮。**评论已做**，但只是帖子内容：agent 在同一份文件里写作者和正文，页面按顺序
-  列出；v1 的互动仍是聊天（用户说的话就是对 agent 说的）。
+  列出；互动仍是聊天（用户说的话就是对 agent 说的）。
+- **转发/引用只做内容**：`quote` 把被转发的声音写进同一份文件，没有"转发"按钮，也没有跨文件引用；
+  投票只展示生成好的百分比和参与人数，没有投票控件；音乐/视频只展示封面与时长，不播放。
 - **不做评论的再编辑/删除/点赞**：评论随帖子文件走，改文件或让 agent 重写。
 - **不做多作者/多角色 agent**：`author` 是每条帖子上的可选文本，页面按它画名字；没有每个
   角色一个 agent、没有多轮生成。

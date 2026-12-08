@@ -44,21 +44,26 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
         "Publish the Moments (朋友圈) posts the user reads on the separate Moments page. " +
             "Write the posts to a workspace file with write_file (or append_file) first, then call " +
             "this with that path. The chat only shows a small card; do not paste the posts " +
-            "into the reply, and do not write them into the message arguments. " +
-            "Path: moments/<lower-case-name>.json. File format: " +
-            "{\"version\":1,\"posts\":[...]}, 1-${Moments.MAX_POSTS} posts. A post is " +
-            "{\"type\":\"text\"|\"photo\"|\"link\",\"text\":...,\"author\":optional display name," +
-            "\"avatar\":optional workspace image path for the round avatar," +
-            "\"time\":optional display time,\"images\":[workspace paths] for photo, " +
-            "\"title\"/\"source\"/\"summary\" for link, and optional \"comments\":" +
-            "[{\"author\":...,\"text\":...,\"avatar\":optional workspace image path}] " +
-            "(1-${Moments.MAX_COMMENTS} generated comments " +
-            "from other voices under the post; comments are content, the user has no reply " +
-            "button). Body at most ${Moments.MAX_TEXT} " +
-            "characters; photo has 1-${Moments.MAX_IMAGES} images; images and avatars must be " +
-            "workspace files (for example the path a generate_image/comfy_image call returned), " +
-            "never URLs. Generate images with the image tools only when the user asked for " +
-            "pictures; each generation spends the selected backend's budget."
+            "into the reply. Path: moments/<lower-case-name>.json. File format: " +
+            "{\"version\":1,\"posts\":[...]}, 1-${Moments.MAX_POSTS} posts. Common fields: " +
+            "\"type\", \"author\" (the display name), \"avatar\" (optional workspace image for " +
+            "the round avatar), \"time\", optional \"location\"/\"mood\"/\"device\", " +
+            "\"pinned\": true to float it above the feed, and \"comments\": " +
+            "[{\"author\":...,\"text\":...,\"avatar\":optional path}] " +
+            "(1-${Moments.MAX_COMMENTS} generated comments; content only, the user has no reply button). " +
+            "Types: text {\"text\"}; photo {\"text\",\"images\":[1-${Moments.MAX_IMAGES} workspace paths]}; " +
+            "link {\"title\",\"source\",\"summary\"}; quote {\"text\",\"quoted\":" +
+            "{\"author\",\"avatar\",\"text\",\"images\":[1-${Moments.MAX_QUOTE_IMAGES}]}}; " +
+            "poll {\"poll\":{\"question\",\"options\":[{\"label\",\"percent\"}] " +
+            "(${Moments.MIN_POLL_OPTIONS}-${Moments.MAX_POLL_OPTIONS}),\"votes\"}} -- the percentages " +
+            "are generated content, the page never shows a voting control; " +
+            "music {\"music\":{\"title\",\"artist\",\"cover\",\"duration\"}}; " +
+            "video {\"video\":{\"title\",\"cover\",\"duration\"}}; " +
+            "article {\"article\":{\"title\",\"body\"}} for a long-form post (body up to " +
+            "${Moments.MAX_ARTICLE_BODY} characters). Every image path (images, avatars, covers, " +
+            "quoted images) must be a workspace file (for example what generate_image/comfy_image " +
+            "returned), never a URL. Generate images only when the user asked for pictures; each " +
+            "generation spends the selected backend's budget."
 
     override val parameters: Map<String, Any?> = mapOf(
         "type" to "object",
@@ -121,6 +126,28 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
                         add("posts[$postIndex].avatar: $problem")
                     }
                 }
+                post.quote?.let { quote ->
+                    quote.images.forEachIndexed { imageIndex, image ->
+                        Moments.imageProblem(workspace, image)?.let { problem ->
+                            add("posts[$postIndex].quoted.images[$imageIndex]: $problem")
+                        }
+                    }
+                    if (quote.avatar.isNotBlank()) {
+                        Moments.imageProblem(workspace, quote.avatar)?.let { problem ->
+                            add("posts[$postIndex].quoted.avatar: $problem")
+                        }
+                    }
+                }
+                if (post.music?.cover?.isNotBlank() == true) {
+                    Moments.imageProblem(workspace, post.music!!.cover)?.let { problem ->
+                        add("posts[$postIndex].music.cover: $problem")
+                    }
+                }
+                if (post.video?.cover?.isNotBlank() == true) {
+                    Moments.imageProblem(workspace, post.video!!.cover)?.let { problem ->
+                        add("posts[$postIndex].video.cover: $problem")
+                    }
+                }
                 post.comments.forEachIndexed { commentIndex, comment ->
                     if (comment.avatar.isNotBlank()) {
                         Moments.imageProblem(workspace, comment.avatar)?.let { problem ->
@@ -136,7 +163,7 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
                     imageProblems.distinct().joinToString("\n") { "- $it" },
             )
         }
-        val images = parsed.posts.sumOf { it.images.size }
+        val images = parsed.posts.sumOf { post -> post.images.size + (post.quote?.images?.size ?: 0) }
         return ToolResult.ok(
             content = "Published $path: ${parsed.posts.size} post(s), $images image(s). " +
                 "The user reads them on the Moments page, which the chat links to; " +

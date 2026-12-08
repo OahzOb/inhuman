@@ -225,22 +225,29 @@ hairlines not cards, grid at 12% only on empty canvases, shared components in
 **A skin moves everything colour is -- and carries its colour along.** Three
 built-in skins — Workbench (the default, which equals the pre-skin literals and
 the original Warm × Ember pairing, pinned by `WorkbenchSkinTest`), Manuscript
-(sepia parchment, serif reading face, round corners, airy rhythm, paper grain)
-and Instrument (cool slate, indigo signal, flat 0–4dp corners, tight rhythm,
-hard hairlines, scanlines) — are whole worlds in
-`core/design/.../WorkbenchSkin.kt`. **A skin's colour is chosen, never
-invented**: `WorkbenchIdentity` pairs only existing `SurfaceFamily` ×
-`ThemePalette` combinations, all already covered by `PaletteContrastTest`, and
-applying a skin writes the palette and surface keys alongside the skin key; the
-two rows stay live below it as the within-world fine-tune. The skin also moves
-the Material `Shapes` scale, the chrome corner tokens, the vertical rhythm,
-the hairline strength, the grid step, the empty-canvas material and — for
-Manuscript — the reading face (sizes untouched, labels stay monospace).
-`Layout.Space` is a composable read of `LocalWorkbenchSpacing`; chrome corners
-come from `LocalWorkbenchCorners`; a read outside composition fails to compile
-rather than freezing a value. Scene pages keep their own stage shapes and
-absolute density, and the workshop agent may never author a skin — free-form
-visual formats stay refused (`docs/proposals/app-skins.md` §7,
+(a deep antique parchment page, serif reading face, round corners, airy
+rhythm, paper grain) and Instrument (a blue-black night panel in both schemes,
+indigo signal, flat 0–4dp corners, tight rhythm, hard hairlines, scanlines) —
+are whole worlds in `core/design/.../WorkbenchSkin.kt`. **A skin's colour is
+chosen, never invented**: `WorkbenchIdentity` pairs only existing
+`SurfaceFamily` × `ThemePalette` combinations, all already covered by
+`PaletteContrastTest` (now five families -- warm, slate, sepia, parchment,
+night), and applying a skin writes the palette and surface keys alongside the
+skin key; the two rows stay live below it as the within-world fine-tune.
+Deep-ground families work because `SurfaceColors` carries two explicit ink
+slots -- `lightButtonInk` (cream on deep signal colours) and
+`lightContainerInk` (dark ink on the fixed light warn/error containers) --
+with the paper families keeping the page value for both, so the original look
+does not move; a family cannot ship a button it cannot label, because the
+test machine-checks every pairing. The skin also moves the Material `Shapes`
+scale, the chrome corner tokens, the vertical rhythm, the hairline strength,
+the grid step, the empty-canvas material and — for Manuscript — the reading
+face (sizes untouched, labels stay monospace). `Layout.Space` is a composable
+read of `LocalWorkbenchSpacing`; chrome corners come from
+`LocalWorkbenchCorners`; a read outside composition fails to compile rather
+than freezing a value. Scene pages keep their own stage shapes and absolute
+density, and the workshop agent may never author a skin — free-form visual
+formats stay refused (`docs/proposals/app-skins.md` §7,
 `docs/proposals/rp-stage-authoring.md` §9).
 
 The composer is one hairline-bounded surface — a full-width text area over a
@@ -877,18 +884,22 @@ Not style. Each of these was a bug, and undoing it silently restores the bug.
   `docs/07-gotchas.md` A56.
 - **A Moments post is a workspace file; the tool result is only a manifest.** The
   free, non-mutating `post_moments` tool reads `moments/<slug>.json` the agent
-  wrote with `write_file`/`append_file`, validates the closed post types and caps,
-  proves every image and every `avatar` is a real workspace image, and returns
+  wrote with `write_file`/`append_file`, validates the closed post types and caps
+  (`text`/`photo`/`link`/`quote`/`poll`/`music`/`video`/`article`, plus `pinned`,
+  `location`/`mood`/`device` and `#topic#` display runs),
+  proves every image, `avatar`, cover and quoted image is a real workspace image, and returns
   `{"path":...,"posts":N,"images":M}`. That manifest is what the chat card renders
   and what `toUi` re-parses after a reload; the posts are read from the workspace
   by the separate Moments page, never from the reply text, the system prompt or a
   database table. It is a host-attached workshop helper, not a catalogue tool: it does not appear in any picker, is absent outside the workshop and in scenes, and attaches only when the conversation already has a write tool. The page scans `moments/` on open (bounded), draws text / photo
-  grid / link card (a single photo keeps its own aspect ratio, a grid letterboxes
-  rather than crops), loads images and avatars through `loadWorkspaceImage` (workspace-relative
+  grid / link card / quote panel / frozen poll results / music and video cards / long-form
+  article (a single photo keeps its own aspect ratio, a grid letterboxes rather than
+  crops; pinned posts get their own section), loads images and avatars through `loadWorkspaceImage` (workspace-relative
   only -- no URLs, no network) and opens them in `ImageViewerDialog`. Keep the
   format parser and the tool's validation in the same place (`Moments.kt`).
-  Comments are post content in the same file (`comments`); do not add likes,
-  user replies or a second turn loop for v1, and note the demo script
+  Every richer kind is display content: no vote/like/reply/forward controls, music and
+  video never play, a poll is frozen results. Comments are post content in the same file
+  (`comments`); do not add interaction controls, user replies or a second turn loop for v1, and note the demo script
   (`README` marker `moments`) is the offline verification path. Design:
   `docs/proposals/moments.md`; invariant: `docs/07-gotchas.md` A58.
 - **The final-answer retry keeps tools but suppresses calls.** The **Answer

@@ -60,12 +60,16 @@ class PaletteContrastTest {
 				readable("$where light body", s.lightInk, s.lightBackground)
 				readable("$where light surface", s.lightInk, s.lightSurface)
 				readable("$where light secondary", s.lightMuted, s.lightSurface)
-				readable("$where light onPrimary", s.lightBackground, p.lightPrimary)
+				// Deep-ground families label their buttons with cream, not with
+				// their ground: the ink slot is machine-checked against every
+				// palette's deep colours, so a family cannot ship a button it
+				// cannot label (Parchment-as-page was 3.9:1 and rejected here).
+				readable("$where light onPrimary", s.lightButtonInk, p.lightPrimary)
 				readable("$where light onPrimaryContainer", s.lightInk, s.lightRaised)
-				readable("$where light onSecondary", s.lightBackground, p.lightSecondary)
-				readable("$where light onTertiary", s.lightBackground, Color(0xFF94621F))
-				readable("$where light onTertiaryContainer", s.lightInk, Color(0xFFE8D7BD))
-				readable("$where light onError", s.lightBackground, DangerDeep)
+				readable("$where light onSecondary", s.lightButtonInk, p.lightSecondary)
+				readable("$where light onTertiary", s.lightButtonInk, Color(0xFF94621F))
+				readable("$where light onTertiaryContainer", s.lightContainerInk, Color(0xFFE8D7BD))
+				readable("$where light onError", s.lightButtonInk, DangerDeep)
 				readable("$where light onErrorContainer", Color(0xFF5A1D16), Color(0xFFF3D6D0))
 			}
 		}
@@ -93,6 +97,12 @@ class PaletteContrastTest {
 		assertEquals(Paper100, warm.lightBackground)
 		assertEquals(Paper300, warm.lightRaised)
 		assertEquals(PaperMuted, warm.lightMuted)
+		// The three paper families labelled their buttons with the page
+		// before the ink slot existed; equal values keep every existing
+		// install pixel-identical.
+		assertEquals(surfaceColors(SurfaceFamily.Warm).lightBackground, warm.lightButtonInk)
+		assertEquals(surfaceColors(SurfaceFamily.Slate).lightBackground, surfaceColors(SurfaceFamily.Slate).lightButtonInk)
+		assertEquals(surfaceColors(SurfaceFamily.Sepia).lightBackground, surfaceColors(SurfaceFamily.Sepia).lightButtonInk)
 	}
 
 	@Test

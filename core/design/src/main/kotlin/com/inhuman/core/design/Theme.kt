@@ -68,18 +68,18 @@ private fun darkScheme(p: PaletteColors, s: SurfaceColors) = darkColorScheme(
 
 private fun lightScheme(p: PaletteColors, s: SurfaceColors) = lightColorScheme(
 	primary = p.lightPrimary,
-	onPrimary = s.lightBackground,
+	onPrimary = s.lightButtonInk,
 	primaryContainer = s.lightRaised,
 	onPrimaryContainer = s.lightInk,
 
 	secondary = p.lightSecondary,
-	onSecondary = s.lightBackground,
+	onSecondary = s.lightButtonInk,
 	secondaryContainer = s.lightRaised,
 	onSecondaryContainer = s.lightInk,
 	tertiary = ColorLightTertiary,
-	onTertiary = s.lightBackground,
+	onTertiary = s.lightButtonInk,
 	tertiaryContainer = ColorLightTertiaryContainer,
-	onTertiaryContainer = s.lightInk,
+	onTertiaryContainer = s.lightContainerInk,
 
 	background = s.lightBackground,
 	onBackground = s.lightInk,
@@ -104,7 +104,7 @@ private fun lightScheme(p: PaletteColors, s: SurfaceColors) = lightColorScheme(
 	inversePrimary = p.darkPrimaryContainer,
 
 	error = DangerDeep,
-	onError = s.lightBackground,
+	onError = s.lightButtonInk,
 	errorContainer = ColorLightErrorContainer,
 	onErrorContainer = ColorLightOnErrorContainer,
 )

@@ -630,11 +630,16 @@ case.
 
 The default ground is **warm paper in light, warm graphite in dark**, with one
 signal accent at a time (`Color.kt`). Settings → 10 / Display offers moss,
-indigo and plum as accents, and three **surface families** as the ground: warm
-(the original), slate (cool blue-grey graphite/paper) and sepia (brown ink on
-parchment). An accent moves only the slots in `PaletteColors`; a family moves
-all of `SurfaceColors` together, so a text neutral is never paired with a
-background from another family. Corner scale, rhythm, hairline strength and the
+indigo and plum as accents, and five **surface families** as the ground: warm
+(the original), slate (cool blue-grey graphite/paper), sepia (brown ink on
+parchment), parchment (a deep antique tan, the Manuscript world's page) and
+night (blue-black in both schemes, the Instrument world's panel). An accent
+moves only the slots in `PaletteColors`; a family moves all of `SurfaceColors`
+together, so a text colour is never paired with a surface from another family.
+Deep-ground families carry their own `lightButtonInk` (cream on deep signal
+colours) and `lightContainerInk` (dark ink on the fixed light warn/error
+containers); the paper families keep the page value for both, so the original
+look does not move. Corner scale, rhythm, hairline strength and the
 reading face move with the **skin** below, never with a colour choice. The light scheme
 uses the palette's deeper primary for text and buttons so the accent still passes
 contrast on paper; the dark scheme uses the brighter primary with a dark

@@ -763,9 +763,11 @@ class DemoProvider(
 		 */
 		val MOMENTS_FILE = """
 			{"version":1,"posts":[
-			  {"type":"text","author":"雨夜电台","time":"23:40","text":"凌晨的电台只剩电流声。导播间的人说，停播的频道今晚又亮了一次。","comments":[{"author":"白露","text":"这个点还醒着的人，算我一个。"},{"author":"旧档案","text":"灯留着，人总会回来。"}]},
+			  {"type":"text","author":"雨夜电台","time":"23:40","pinned":true,"location":"旧城区","mood":"失眠","device":"调音台","text":"凌晨的电台只剩电流声。#停播频道# 导播间的人说，今晚又亮了一次。","comments":[{"author":"白露","text":"这个点还醒着的人，算我一个。"},{"author":"旧档案","text":"灯留着，人总会回来。"}]},
 			  {"type":"link","author":"雨夜电台","time":"23:52","title":"停播频道的收听记录","source":"旧电台档案","summary":"1998 年到 2003 年，凌晨两点到三点，只有电流声和一首没放完的歌。","comments":[{"author":"白露","text":"我看过那盘带子，最后半首没录完。"}]},
-			  {"type":"text","author":"雨夜电台","time":"00:07","text":"今晚不播了。有人把导播间的灯留着，像是等一个不会来的人。"}
+			  {"type":"quote","author":"雨夜电台","time":"23:58","text":"把这句话留在今晚。","quoted":{"author":"旧档案","text":"灯留着，人总会回来。"}},
+			  {"type":"poll","author":"雨夜电台","time":"00:03","poll":{"question":"如果频道今晚重播，你会听哪一段？","options":[{"label":"凌晨两点的电流声","percent":52},{"label":"没放完的那首歌","percent":31},{"label":"什么都不听，只留灯","percent":17}],"votes":1284}},
+			  {"type":"music","author":"雨夜电台","time":"00:09","music":{"title":"停播之后","artist":"雨夜电台","duration":"04:12"}}
 			]}
 		""".trimIndent()
 

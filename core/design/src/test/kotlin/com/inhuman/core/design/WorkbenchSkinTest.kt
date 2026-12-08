@@ -166,10 +166,11 @@ class WorkbenchSkinTest {
 		}
 
 		// The two new worlds are distinct grounds with distinct materials, so
-		// a theme switch moves colour at a glance.
-		assertEquals(SurfaceFamily.Sepia, soft.surface)
+		// a theme switch moves colour at a glance: a deep tan page and a
+		// blue-black night panel, not two shades of off-white.
+		assertEquals(SurfaceFamily.Parchment, soft.surface)
 		assertEquals(WorkbenchMaterial.Grain, soft.material)
-		assertEquals(SurfaceFamily.Slate, flat.surface)
+		assertEquals(SurfaceFamily.Night, flat.surface)
 		assertEquals(ThemePalette.Indigo, flat.palette)
 		assertEquals(WorkbenchMaterial.Scanline, flat.material)
 	}

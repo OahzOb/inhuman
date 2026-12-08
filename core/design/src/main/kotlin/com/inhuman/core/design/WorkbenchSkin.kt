@@ -75,11 +75,12 @@ data class WorkbenchIdentity(
 fun workbenchIdentity(skin: WorkbenchSkin): WorkbenchIdentity = when (skin) {
 	// The original look, exactly what an untouched install already has.
 	WorkbenchSkin.Workbench -> WorkbenchIdentity(SurfaceFamily.Warm, ThemePalette.Ember, WorkbenchMaterial.None)
-	// Sepia is the ground the reading world is named for; ember ink on
-	// parchment is the manuscript itself.
-	WorkbenchSkin.Manuscript -> WorkbenchIdentity(SurfaceFamily.Sepia, ThemePalette.Ember, WorkbenchMaterial.Grain)
-	// A cool, calibrated lab: slate under an indigo signal.
-	WorkbenchSkin.Instrument -> WorkbenchIdentity(SurfaceFamily.Slate, ThemePalette.Indigo, WorkbenchMaterial.Scanline)
+	// A deep tan parchment page: a different room, not the same room re-lit,
+	// with ember ink and a serif reading face.
+	WorkbenchSkin.Manuscript -> WorkbenchIdentity(SurfaceFamily.Parchment, ThemePalette.Ember, WorkbenchMaterial.Grain)
+	// A night lab: blue-black panel in both schemes, an indigo signal,
+	// flat corners and a fine grid.
+	WorkbenchSkin.Instrument -> WorkbenchIdentity(SurfaceFamily.Night, ThemePalette.Indigo, WorkbenchMaterial.Scanline)
 }
 
 /**

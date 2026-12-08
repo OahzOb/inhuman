@@ -38,6 +38,14 @@
 	<string name="chat_moments_card_open">打开朋友圈</string>
 	<string name="chat_moments_card_hint">帖子在单独一页显示，不占聊天。</string>
 	<string name="moments_page_title">朋友圈</string>
+	<string name="moments_page_pinned">置顶</string>
+	<string name="moments_page_feed">最新</string>
+	<string name="moments_page_poll">投票</string>
+	<string name="moments_page_poll_votes">%1$s 人参与</string>
+	<string name="moments_page_poll_note">生成结果，本页没有投票控件</string>
+	<string name="moments_page_music">音乐</string>
+	<string name="moments_page_music_runtime">音乐 · %1$s</string>
+	<string name="moments_page_video_runtime">视频 · %1$s</string>
 	<string name="moments_page_close">关闭</string>
 	<string name="moments_page_loading">正在读取帖子…</string>
 	<string name="moments_page_empty_title">还没有帖子</string>
@@ -466,6 +474,8 @@
 	<string name="settings_surface_warm">暖石墨</string>
 	<string name="settings_surface_slate">冷石墨</string>
 	<string name="settings_surface_sepia">棕墨</string>
+	<string name="settings_surface_parchment">羊皮纸</string>
+	<string name="settings_surface_night">墨夜</string>
 	<string name="settings_theme_ember">余烬</string>
 	<string name="settings_theme_moss">苔绿</string>
 	<string name="settings_theme_indigo">靛蓝</string>

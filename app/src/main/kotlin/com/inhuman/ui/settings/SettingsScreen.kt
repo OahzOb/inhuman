@@ -1860,6 +1860,10 @@ fun SettingsScreen(
 												R.string.settings_surface_slate
 											com.inhuman.core.design.SurfaceFamily.Sepia ->
 												R.string.settings_surface_sepia
+											com.inhuman.core.design.SurfaceFamily.Parchment ->
+												R.string.settings_surface_parchment
+											com.inhuman.core.design.SurfaceFamily.Night ->
+												R.string.settings_surface_night
 										},
 									),
 								)

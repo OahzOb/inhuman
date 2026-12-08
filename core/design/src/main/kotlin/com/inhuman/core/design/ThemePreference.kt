@@ -42,6 +42,10 @@ enum class SurfaceFamily {
 	Warm,
 	Slate,
 	Sepia,
+	/** Deep antique tan: the Manuscript world's page. */
+	Parchment,
+	/** Blue-black in both schemes: the Instrument world's night panel. */
+	Night,
 	;
 
 	companion object {

@@ -38,6 +38,14 @@
 	<string name="chat_moments_card_open">Open Moments</string>
 	<string name="chat_moments_card_hint">The posts are on a separate page, not in this chat.</string>
 	<string name="moments_page_title">Moments</string>
+	<string name="moments_page_pinned">Pinned</string>
+	<string name="moments_page_feed">Latest</string>
+	<string name="moments_page_poll">Poll</string>
+	<string name="moments_page_poll_votes">%1$s votes</string>
+	<string name="moments_page_poll_note">Generated result — this page has no voting controls</string>
+	<string name="moments_page_music">Music</string>
+	<string name="moments_page_music_runtime">Music · %1$s</string>
+	<string name="moments_page_video_runtime">Video · %1$s</string>
 	<string name="moments_page_close">Close</string>
 	<string name="moments_page_loading">Reading posts…</string>
 	<string name="moments_page_empty_title">No posts yet</string>
@@ -483,6 +491,8 @@
 	<string name="settings_surface_warm">Warm</string>
 	<string name="settings_surface_slate">Slate</string>
 	<string name="settings_surface_sepia">Sepia</string>
+	<string name="settings_surface_parchment">Parchment</string>
+	<string name="settings_surface_night">Night</string>
 	<string name="settings_theme_ember">Ember</string>
 	<string name="settings_theme_moss">Moss</string>
 	<string name="settings_theme_indigo">Indigo</string>

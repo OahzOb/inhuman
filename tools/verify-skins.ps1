@@ -195,21 +195,25 @@ foreach ($s in $skins) {
 }
 
 Write-Host '== each skin carries its own checked ground =='
-# The colours are the families' own light backgrounds from Color.kt: warm
-# paper, sepia parchment, slate cool grey. A theme-store skin must move the
-# ground, and it may only move it to a checked family's value.
+# The colours are the skins' own family light backgrounds from Color.kt:
+# warm paper, deep parchment tan, blue-black night. A theme-store skin must
+# move the ground, and it may only move it to a checked family's value.
 function NearColor([System.Drawing.Color]$a, [int]$r, [int]$g, [int]$b) {
 	([math]::Abs($a.R - $r) -le 3) -and ([math]::Abs($a.G - $g) -le 3) -and ([math]::Abs($a.B - $b) -le 3)
 }
 $wb = $bgSamples['home-workbench-native'][0]
 $mm = $bgSamples['home-manuscript-native'][0]
 $in = $bgSamples['home-instrument-native'][0]
-$colourOk = (NearColor $wb 0xF3 0xEF 0xE5) -and (NearColor $mm 0xF7 0xF1 0xE4) -and (NearColor $in 0xF0 0xF3 0xF6)
+$colourOk = (NearColor $wb 0xF3 0xEF 0xE5) -and (NearColor $mm 0xE8 0xDB 0xBD) -and (NearColor $in 0x0C 0x12 0x16)
 Write-Host ("  grounds match the skins' families: {0}  wb=0x{1:X6} mm=0x{2:X6} inst=0x{3:X6}" -f $colourOk, ($wb.ToArgb() -band 0xFFFFFF), ($mm.ToArgb() -band 0xFFFFFF), ($in.ToArgb() -band 0xFFFFFF))
 if (-not $colourOk) { throw 'a skin did not carry its family ground' }
 
 Write-Host '== dark scheme under Manuscript (restored afterwards) =='
 OpenSettingsAtSkins
+# Under a deep-ground world the light scheme is itself dark, so dark-mode
+# cannot be told apart from restore by brightness; run this section under
+# Manuscript, whose parchment light and dark differ by ~200 brightness points.
+TapSkinVerified '手稿' 'manuscript'
 for ($i = 0; $i -lt 4; $i++) {
 	if (Find '始终深色') { break }
 	Adb @('shell', 'input', 'swipe', '900', '2000', '900', '1400', '400') | Out-Null
@@ -232,7 +236,9 @@ if ($dark) {
 		Tap-Node $restore
 		Home
 		$meanLight = Shot 'home-after-restore-light'
-		if ($meanLight -lt 200) { throw "follow-system restore is not light (mean $meanLight)" }
+		# Parchment's tan page averages near 200; the guard is against a
+		# follow-system restore that stayed dark (~20), not against warm pages.
+		if ($meanLight -lt 150) { throw "follow-system restore is not light (mean $meanLight)" }
 	}
 } else { Write-Host '  [WARN] dark-mode chip not found' }
 

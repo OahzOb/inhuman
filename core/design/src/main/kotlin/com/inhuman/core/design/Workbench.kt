@@ -141,7 +141,10 @@ fun WorkbenchGrid(
 	val material = workbenchIdentity(skin).material
 	val ink = MaterialTheme.colorScheme.outlineVariant
 	val line = ink.copy(alpha = 0.12f)
-	val grain = ink.copy(alpha = 0.10f)
+	// Bold enough to be seen at a glance, still hairline-grade: 16% of the
+	// outline colour over the ground cannot read as content or lower any
+	// text floor.
+	val grain = ink.copy(alpha = 0.16f)
 	Canvas(modifier) {
 		// The skin's material first, so the grid lines sit on top of it.
 		when (material) {
