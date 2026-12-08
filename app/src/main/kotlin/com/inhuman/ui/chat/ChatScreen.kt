@@ -1517,7 +1517,7 @@ fun ChatScreen(
 	Scaffold(
 		topBar = {
 			if (!immersivePage) {
-			if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 				// The arrangement, not the controls: the same back, search,
 				// files, new-conversation and menu callbacks, composed as a
 				// document header instead of a bar.
@@ -6105,7 +6105,7 @@ private fun MessageBubble(
 	/** Reads one attachment's bytes for its thumbnail; bounded by the caller. */
 	onLoadAttachmentPreview: suspend (String) -> ByteArray?,
 ) {
-	val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	// On a page both speakers start at the measure's left edge: the user's turn
 	// is a blockquote, not a bubble pushed to the right. The words still come
 	// from the same row and the same renderer.
@@ -6879,7 +6879,7 @@ private fun MessageActionsSheet(
 	ModalBottomSheet(
 		onDismissRequest = onDismiss,
 		containerColor = MaterialTheme.colorScheme.background,
-		shape = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+		shape = if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 			androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
 		} else {
 			androidx.compose.foundation.shape.RoundedCornerShape(28.dp, 28.dp, 0.dp, 0.dp)
@@ -7948,7 +7948,7 @@ private fun Composer(
 		)
 	}
 
-	val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	Column(modifier = modifier) {
 		// A page's writing area is introduced by the same double rule as the
 		// masthead; a chat's is a hairline over a box. Same field, same rows.

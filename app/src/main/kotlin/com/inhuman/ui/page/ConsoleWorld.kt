@@ -1,0 +1,396 @@
+package com.inhuman.ui.page
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.inhuman.R
+import com.inhuman.core.design.LocalWorkbenchComposition
+import com.inhuman.core.design.LocalWorkbenchSkin
+import com.inhuman.core.design.WorkbenchComposition
+import com.inhuman.core.design.workbenchHairline
+import com.inhuman.ui.common.LocalWorkbenchIcons
+import com.inhuman.ui.common.WorkbenchIcon
+
+/**
+ * The instrument bench's arrangement: a status bar, log rows and a prompt line.
+ *
+ * Where the page draws a masthead and rules a reading column, the console draws
+ * the same content as machine output: a compact status line, uppercase channel
+ * labels, bracketed actions and one hard rule per block. The transcript stays
+ * the transcript -- same callbacks, same state -- only its furniture changes.
+ */
+
+/** The console's single rule: one hairline at the instrument's rule strength. */
+@Composable
+fun ConsoleRule(modifier: Modifier = Modifier) {
+	Spacer(
+		modifier
+			.fillMaxWidth()
+			.height(1.dp)
+			.background(
+				workbenchHairline(LocalWorkbenchSkin.current, MaterialTheme.colorScheme.outline),
+			),
+	)
+}
+
+/** A channel label: uppercase, tracked, bracketed, monospace. */
+@Composable
+fun ConsoleLabel(
+	text: String,
+	modifier: Modifier = Modifier,
+	accent: Boolean = false,
+) {
+	Text(
+		text = "[ $text ]",
+		modifier = modifier,
+		style = MaterialTheme.typography.labelSmall,
+		color = if (accent) {
+			MaterialTheme.colorScheme.primary
+		} else {
+			MaterialTheme.colorScheme.onSurfaceVariant
+		},
+		maxLines = 1,
+	)
+}
+
+@Composable
+private fun ConsoleTextAction(icon: WorkbenchIcon, label: String, onClick: () -> Unit) {
+	TextButton(onClick = onClick) {
+		Icon(
+			imageVector = LocalWorkbenchIcons.current[icon],
+			contentDescription = null,
+			tint = MaterialTheme.colorScheme.onSurfaceVariant,
+			modifier = Modifier.size(14.dp),
+		)
+		Spacer(Modifier.width(4.dp))
+		Text(
+			text = label,
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+}
+
+/**
+ * The home status bar: identity, channel count, actions, then the hard rule.
+ *
+ * The page puts its identity in a masthead; the console puts it in a header line
+ * with everything else the bar can reach, because a bench is read top-down.
+ */
+@Composable
+fun ConsoleHomeHeader(
+	wide: Boolean,
+	showCreate: Boolean,
+	compactActions: Boolean,
+	onOpenWorkspaces: () -> Unit,
+	onOpenAgents: () -> Unit,
+	onOpenSettings: () -> Unit,
+	onCreate: () -> Unit,
+) {
+	val gutter = if (wide) 24.dp else 16.dp
+	Column(modifier = Modifier.statusBarsPadding()) {
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = gutter, vertical = 10.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = "INHUMAN",
+				style = MaterialTheme.typography.titleMedium,
+				color = MaterialTheme.colorScheme.onBackground,
+			)
+			Text(
+				text = " // SESSION LOG",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			Spacer(Modifier.weight(1f))
+			if (showCreate) {
+				TextButton(onClick = onCreate) {
+					Text(
+						text = "+ NEW",
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.primary,
+					)
+				}
+			}
+		}
+		ConsoleRule()
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = gutter - 8.dp, vertical = 2.dp),
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(2.dp),
+		) {
+			// Same destinations as the page's service line, as bracketed bench
+			// actions. A compact header folds them into the same short row; the
+			// labels are small enough that nothing overflows a phone width.
+			ConsoleTextAction(WorkbenchIcon.Folder, stringResource(R.string.workspaces_title), onOpenWorkspaces)
+			ConsoleTextAction(WorkbenchIcon.Person, stringResource(R.string.common_assistants), onOpenAgents)
+			ConsoleTextAction(WorkbenchIcon.Settings, stringResource(R.string.common_settings), onOpenSettings)
+
+		}
+		ConsoleRule()
+	}
+}
+
+@Composable
+private fun ConsoleIconAction(
+	icon: WorkbenchIcon,
+	description: String,
+	enabled: Boolean = true,
+	onClick: () -> Unit,
+) {
+	IconButton(onClick = onClick, enabled = enabled) {
+		Icon(
+			imageVector = LocalWorkbenchIcons.current[icon],
+			contentDescription = description,
+			tint = MaterialTheme.colorScheme.onSurfaceVariant,
+			modifier = Modifier.size(18.dp),
+		)
+	}
+}
+
+/**
+ * The channel header: `CH / <title>`, the model line, then the hard rule.
+ *
+ * The title stays tappable for the model controls, the same gesture as the page
+ * and the workbench; the console just names the row like a channel readout.
+ */
+@Composable
+fun ConsoleChatHeader(
+	title: String,
+	byline: String,
+	changeModelLabel: String,
+	onTitleClick: () -> Unit,
+	searchOpen: Boolean,
+	onBack: () -> Unit,
+	onToggleSearch: () -> Unit,
+	onOpenFiles: () -> Unit,
+	onNewConversation: () -> Unit,
+	newConversationEnabled: Boolean,
+	onOpenMenu: () -> Unit,
+	compactActions: Boolean,
+) {
+	Column(
+		modifier = Modifier
+			.statusBarsPadding()
+			.background(MaterialTheme.colorScheme.background),
+	) {
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = 4.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			IconButton(onClick = onBack) {
+				Icon(
+					imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Back],
+					contentDescription = stringResource(R.string.common_back),
+					tint = MaterialTheme.colorScheme.onBackground,
+					modifier = Modifier.size(18.dp),
+				)
+			}
+			Text(
+				text = "CH",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.primary,
+				modifier = Modifier.padding(end = 6.dp),
+			)
+			Text(
+				text = title,
+				style = MaterialTheme.typography.titleMedium,
+				color = MaterialTheme.colorScheme.onBackground,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+				modifier = Modifier
+					.weight(1f)
+					.clickable(onClickLabel = changeModelLabel, onClick = onTitleClick),
+			)
+			if (!compactActions) {
+				ConsoleIconAction(
+					icon = WorkbenchIcon.Search,
+					description = stringResource(
+						if (searchOpen) R.string.chat_search_close else R.string.chat_search,
+					),
+					onClick = onToggleSearch,
+				)
+			}
+			ConsoleIconAction(
+				icon = WorkbenchIcon.Folder,
+				description = stringResource(R.string.files_title),
+				onClick = onOpenFiles,
+			)
+			if (!compactActions) {
+				ConsoleIconAction(
+					icon = WorkbenchIcon.Add,
+					description = stringResource(R.string.chat_new_conversation),
+					enabled = newConversationEnabled,
+					onClick = onNewConversation,
+				)
+			}
+			ConsoleIconAction(
+				icon = WorkbenchIcon.More,
+				description = stringResource(R.string.chat_more),
+				onClick = onOpenMenu,
+			)
+		}
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(start = 56.dp, end = 12.dp, bottom = 6.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = byline,
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+			)
+		}
+		ConsoleRule()
+	}
+}
+
+@Composable
+fun ConsoleSettingsHeader(
+	query: String,
+	onQueryChange: (String) -> Unit,
+	onBack: () -> Unit,
+) {
+	Column(modifier = Modifier.statusBarsPadding()) {
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = 4.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			IconButton(onClick = onBack) {
+				Icon(
+					imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Back],
+					contentDescription = stringResource(R.string.common_back),
+					tint = MaterialTheme.colorScheme.onBackground,
+					modifier = Modifier.size(18.dp),
+				)
+			}
+			Text(
+				text = "SETTINGS",
+				style = MaterialTheme.typography.titleMedium,
+				color = MaterialTheme.colorScheme.onBackground,
+			)
+			Spacer(Modifier.weight(1f))
+			ConsoleLabel(text = "CONFIG")
+		}
+		ConsoleRule()
+		ConsoleSearchLine(
+			query = query,
+			onQueryChange = onQueryChange,
+			onClear = { onQueryChange("") },
+			clearDescription = stringResource(R.string.settings_search_clear),
+			placeholder = stringResource(R.string.settings_search_placeholder),
+			modifier = Modifier.padding(horizontal = 16.dp),
+		)
+		ConsoleRule()
+	}
+}
+
+/** The console's search line: a prompt caret, a monospace field, one rule. */
+@Composable
+fun ConsoleSearchLine(
+	query: String,
+	onQueryChange: (String) -> Unit,
+	onClear: () -> Unit,
+	clearDescription: String,
+	placeholder: String,
+	modifier: Modifier = Modifier,
+) {
+	Column(modifier) {
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(vertical = 8.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = ">",
+				style = MaterialTheme.typography.labelLarge,
+				color = MaterialTheme.colorScheme.primary,
+				modifier = Modifier.padding(end = 8.dp),
+			)
+			Box(modifier = Modifier.weight(1f)) {
+				if (query.isEmpty()) {
+					Text(
+						text = placeholder,
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
+				BasicTextField(
+					value = query,
+					onValueChange = onQueryChange,
+					textStyle = MaterialTheme.typography.bodyMedium.copy(
+						color = MaterialTheme.colorScheme.onSurface,
+					),
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth(),
+				)
+			}
+			if (query.isNotEmpty()) {
+				IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+					Icon(
+						imageVector = LocalWorkbenchIcons.current[WorkbenchIcon.Close],
+						contentDescription = clearDescription,
+						tint = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.size(14.dp),
+					)
+				}
+			}
+		}
+	}
+}
+
+/** `USR >` / `AI >`: the console names the channel instead of styling a bubble. */
+@Composable
+fun ConsoleSpeakerLabel(text: String, accent: Boolean, modifier: Modifier = Modifier) {
+	Text(
+		text = "$text >",
+		modifier = modifier,
+		style = MaterialTheme.typography.labelSmall,
+		color = if (accent) {
+			MaterialTheme.colorScheme.primary
+		} else {
+			MaterialTheme.colorScheme.onSurfaceVariant
+		},
+		maxLines = 1,
+		overflow = TextOverflow.Ellipsis,
+	)
+}
+
+/** True when the active world is the console rather than the printed page. */
+val consoleWorld: Boolean
+	@Composable get() = LocalWorkbenchComposition.current == WorkbenchComposition.Console

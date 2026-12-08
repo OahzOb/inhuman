@@ -1758,7 +1758,7 @@ private fun FilesSearchBar(query: String, onQueryChange: (String) -> Unit) {
 		modifier = Modifier.fillMaxWidth(),
 		contentAlignment = Alignment.TopCenter,
 	) {
-		if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+		if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 			PageSearchLine(
 				query = query,
 				onQueryChange = onQueryChange,

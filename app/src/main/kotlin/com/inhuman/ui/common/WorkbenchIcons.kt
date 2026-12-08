@@ -218,20 +218,28 @@ const val PageIconWidthDp = 24f
 /** The page world's single engraved stroke weight. */
 const val PageIconStrokeWidth = 1.15f
 
-private fun pageVector(name: String): ImageVector.Builder = ImageVector.Builder(
-	name = "page.$name",
-	defaultWidth = PageIconWidthDp.dp,
-	defaultHeight = PageIconWidthDp.dp,
-	viewportWidth = PageIconWidthDp,
-	viewportHeight = PageIconWidthDp,
+/** The console world's grid and weight: smaller and harder than a page mark. */
+const val ConsoleIconWidthDp = 22f
+const val ConsoleIconStrokeWidth = 1.35f
+
+private fun engravedVector(name: String, prefix: String, grid: Float): ImageVector.Builder = ImageVector.Builder(
+	name = "$prefix.$name",
+	defaultWidth = grid.dp,
+	defaultHeight = grid.dp,
+	viewportWidth = grid,
+	viewportHeight = grid,
 )
 
-private fun ImageVector.Builder.stroked(pathData: String, width: Float = PageIconStrokeWidth): ImageVector.Builder = apply {
+private fun ImageVector.Builder.stroked(
+	pathData: String,
+	width: Float,
+	cap: StrokeCap,
+): ImageVector.Builder = apply {
 	addPath(
 		pathData = PathParser().parsePathString(pathData).toNodes(),
 		stroke = SolidColor(Color.Black),
 		strokeLineWidth = width,
-		strokeLineCap = StrokeCap.Butt,
+		strokeLineCap = cap,
 		strokeLineJoin = StrokeJoin.Miter,
 	)
 }
@@ -243,10 +251,30 @@ private fun ImageVector.Builder.filled(pathData: String): ImageVector.Builder = 
 	)
 }
 
-private fun pageIcon(name: String, stroke: String, fill: String? = null): ImageVector =
-	pageVector(name).stroked(stroke).let { if (fill != null) it.filled(fill) else it }.build()
+/**
+ * One engraved icon family, parameterised by grid, weight and cap.
+ *
+ * Page and Console draw the same pictograms at different weights: a page mark is
+ * a rule (thin, butt-capped), a console mark is a tick (smaller grid, square
+ * caps). One path table means an icon added for one world is drawn by the other
+ * without a second set of coordinates.
+ */
+private fun engravedOverrides(
+	prefix: String,
+	grid: Float,
+	strokeWidth: Float,
+	cap: StrokeCap,
+): Map<WorkbenchIcon, ImageVector> {
+	// Local shadows over the generic builders, so the path table below reads the
+	// same as it did for the page-only set.
+	fun pageVector(name: String): ImageVector.Builder = engravedVector(name, prefix, grid)
+	fun pageIcon(name: String, stroke: String, fill: String? = null): ImageVector =
+		pageVector(name)
+			.stroked(stroke, strokeWidth, cap)
+			.let { if (fill != null) it.filled(fill) else it }
+			.build()
 
-private val PageOverrides: Map<WorkbenchIcon, ImageVector> = mapOf(
+	return mapOf(
 	// A long rule with a thin head, not a chevron: the world's arrows are drawn
 	// like the arrows a printed index would use.
 	WorkbenchIcon.Back to pageIcon(
@@ -324,10 +352,18 @@ private val PageOverrides: Map<WorkbenchIcon, ImageVector> = mapOf(
 	WorkbenchIcon.History to pageIcon("history", "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5M12 8v5l3 2"),
 	WorkbenchIcon.List to pageIcon("list", "M8 6h12M8 12h12M8 18h12", "M4 5h2v2H4zM4 11h2v2H4zM4 17h2v2H4z"),
 	WorkbenchIcon.Label to pageIcon("label", "M4 5h10l6 7-6 7H4z", "M7.5 11h2v2h-2z"),
-)
+	)
+}
+
+private val PageOverrides: Map<WorkbenchIcon, ImageVector> =
+	engravedOverrides("page", PageIconWidthDp, PageIconStrokeWidth, StrokeCap.Butt)
+
+private val ConsoleOverrides: Map<WorkbenchIcon, ImageVector> =
+	engravedOverrides("console", ConsoleIconWidthDp, ConsoleIconStrokeWidth, StrokeCap.Square)
 
 /** Every world's full set, keyed by the arrangement it draws in. */
 private val PageWorkbenchIcons: WorkbenchIconSet = StockWorkbenchIcons.withOverrides(PageOverrides)
+private val ConsoleWorkbenchIcons: WorkbenchIconSet = StockWorkbenchIcons.withOverrides(ConsoleOverrides)
 
 /**
  * The icon set a world draws. A world with icons borrows stock vectors for the
@@ -337,6 +373,7 @@ private val PageWorkbenchIcons: WorkbenchIconSet = StockWorkbenchIcons.withOverr
 fun workbenchIconSet(skin: WorkbenchSkin): WorkbenchIconSet =
 	when (workbenchComposition(skin)) {
 		WorkbenchComposition.Page -> PageWorkbenchIcons
+		WorkbenchComposition.Console -> ConsoleWorkbenchIcons
 		WorkbenchComposition.Workbench -> StockWorkbenchIcons
 	}
 
@@ -351,7 +388,7 @@ val LocalWorkbenchIcons = staticCompositionLocalOf { StockWorkbenchIcons }
  */
 @Composable
 fun benchIcon(icon: WorkbenchIcon, fallback: ImageVector): ImageVector =
-	if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+	if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 		LocalWorkbenchIcons.current[icon]
 	} else {
 		fallback

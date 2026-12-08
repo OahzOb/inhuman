@@ -41,13 +41,30 @@ class WorkbenchIconsTest {
 	}
 
 	@Test
-	fun `the three original worlds keep the untouched install's icons`() {
-		listOf(WorkbenchSkin.Workbench, WorkbenchSkin.Manuscript, WorkbenchSkin.Instrument).forEach { skin ->
+	fun `the token-only worlds keep the untouched install's icons`() {
+		listOf(WorkbenchSkin.Workbench, WorkbenchSkin.Manuscript).forEach { skin ->
 			val set = workbenchIconSet(skin)
 			WorkbenchIcon.entries.forEach { icon ->
 				assertSame("$skin $icon", StockWorkbenchIcons[icon], set[icon])
 			}
 		}
+	}
+
+	@Test
+	fun `the console world draws its own icon language`() {
+		val console = workbenchIconSet(WorkbenchSkin.Instrument)
+		val page = workbenchIconSet(WorkbenchSkin.Page)
+
+		// Every slot is drawn: no console screen falls back to a stock glyph.
+		WorkbenchIcon.entries.forEach { icon ->
+			assertNotSame("console $icon", StockWorkbenchIcons[icon], console[icon])
+			// A console mark is a tick, not a page rule: same pictogram,
+			// different grid and weight, so the two worlds cannot be mistaken.
+			assertNotSame("console $icon vs page", page[icon], console[icon])
+		}
+
+		assertEquals(22f, ConsoleIconWidthDp)
+		assertEquals(1.35f, ConsoleIconStrokeWidth)
 	}
 
 	@Test

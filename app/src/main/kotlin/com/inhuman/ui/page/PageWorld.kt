@@ -200,6 +200,18 @@ fun PageHomeHeader(
 	onOpenSettings: () -> Unit,
 	onCreate: () -> Unit,
 ) {
+	if (consoleWorld) {
+		ConsoleHomeHeader(
+			wide = wide,
+			showCreate = showCreate,
+			compactActions = compactActions,
+			onOpenWorkspaces = onOpenWorkspaces,
+			onOpenAgents = onOpenAgents,
+			onOpenSettings = onOpenSettings,
+			onCreate = onCreate,
+		)
+		return
+	}
 	val gutter = if (wide) 32.dp else 20.dp
 	Column(modifier = Modifier.statusBarsPadding()) {
 		Column(modifier = Modifier.padding(horizontal = gutter, vertical = 12.dp)) {
@@ -348,6 +360,23 @@ fun PageChatHeader(
 	onOpenMenu: () -> Unit,
 	compactActions: Boolean,
 ) {
+	if (consoleWorld) {
+		ConsoleChatHeader(
+			title = title,
+			byline = byline,
+			changeModelLabel = changeModelLabel,
+			onTitleClick = onTitleClick,
+			searchOpen = searchOpen,
+			onBack = onBack,
+			onToggleSearch = onToggleSearch,
+			onOpenFiles = onOpenFiles,
+			onNewConversation = onNewConversation,
+			newConversationEnabled = newConversationEnabled,
+			onOpenMenu = onOpenMenu,
+			compactActions = compactActions,
+		)
+		return
+	}
 	val gutter = 20.dp
 	Column(
 		modifier = Modifier
@@ -473,6 +502,10 @@ fun PageChatHeader(
 /** The page's paragraph label: a mono eyebrow over a reading block. */
 @Composable
 fun PageSpeakerLabel(text: String, accent: Boolean, modifier: Modifier = Modifier) {
+	if (consoleWorld) {
+		ConsoleSpeakerLabel(text = text, accent = accent, modifier = modifier)
+		return
+	}
 	Text(
 		text = text.uppercase(),
 		modifier = modifier,
@@ -499,6 +532,10 @@ fun PageSettingsHeader(
 	onQueryChange: (String) -> Unit,
 	onBack: () -> Unit,
 ) {
+	if (consoleWorld) {
+		ConsoleSettingsHeader(query = query, onQueryChange = onQueryChange, onBack = onBack)
+		return
+	}
 	Column(modifier = Modifier.statusBarsPadding()) {
 		Row(
 			modifier = Modifier
@@ -562,6 +599,17 @@ fun PageSearchLine(
 	placeholder: String,
 	modifier: Modifier = Modifier,
 ) {
+	if (consoleWorld) {
+		ConsoleSearchLine(
+			query = query,
+			onQueryChange = onQueryChange,
+			onClear = onClear,
+			clearDescription = clearDescription,
+			placeholder = placeholder,
+			modifier = modifier,
+		)
+		return
+	}
 	Column(modifier) {
 		Row(
 			modifier = Modifier

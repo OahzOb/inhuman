@@ -98,7 +98,7 @@ fun WideDialog(
 	// still caps it at 420dp there.
 	val bodyCeiling = (currentWindowFrame().heightDp - 220).coerceAtLeast(120).dp
 	val effectiveBodyHeight = minOf(maxBodyHeight, bodyCeiling)
-	val page = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	val page = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	Dialog(
 		onDismissRequest = onDismissRequest,
 		properties = DialogProperties(usePlatformDefaultWidth = false),

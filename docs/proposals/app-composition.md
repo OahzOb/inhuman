@@ -344,3 +344,54 @@ uiautomator dump 证明状态（Page 下首页服务行是文本按钮、对话�
 
 **下一版入口**：超大字号下设置页/助手编辑器少数长文本控件的观感复查。场景页与
 Moments 的既有语言不属纸页范围。B Console 仍是 P1。
+## 9. 第二个构图世界：B「控制台」（仪器，原型已落地）
+
+纸页之后，仪器不再只是换色/圆角/节奏的皮肤：它现在有自己的构图
+`WorkbenchComposition.Console`，由 `workbenchComposition(Instrument)` 选中。
+边界仍是不变能力、不改 schema、不改请求；只换家具。
+
+- **排版**：`consoleTypography` —— 全字阶等宽（mono），比阅读字阶更小更紧：
+  正文 14/22、标签 12/16、track 0.6。分派在 `workbenchTypography` 里，工作台
+  与手稿的字体路径不动。
+- **图标**：同一张刻版路径表按参数复用（`engravedOverrides`）：Page =
+  24dp / 1.15 / butt，Console = 22dp / 1.35 / square。两种刻法是同一语言的
+  两档，新增一个图标两边自动都有；`WorkbenchIconsTest` 断言两套互不相同、
+  Console 无槽借用 Material。
+- **构图**：首页是状态栏 `INHUMAN // SESSION LOG` + `+ NEW` + 方括号动作行 +
+  硬分线 + 索引行；对话是 `CH / 标题` + 模型行 + `USR >` / `AI >` 说话人 +
+  提示行输入；设置是 `SETTINGS / [ CONFIG ]` + `> ` 搜索行 + 等宽折页；
+  二级页是方括号动作 + 单标题紧凑栏；弹窗与表单沿用「印刷/仪表」共用的方角
+  发丝线容器，文字自动随等宽字阶走（`!= Workbench` 统一成 printed 分支）。
+- **不影响默认世界**：工作台与手稿仍在 `WorkbenchComposition.Workbench`；
+  纸页回归截图 `build/page-proto/page-regression-home.png` 与实际入口动作
+  一致。证据（原型，可复现）：`console-home.png`、`console-chat.png`、
+  `console-settings.png`（本目录，与 §8.2 同一规则）。
+
+**下一轮收尾（Console）**：
+
+1. 首页的「场景/工坊/对话」区块标题仍是纸页的内容语法，应改成控制台自己的
+   `SCENES / WORKSHOP / SESSIONS` 索引；搜索行也应紧贴状态栏，而不是落在
+   内容块之后；
+2. 对话的用户轮仍是纸页的引文竖线，应改为日志行（`USR >` + 上下发丝线，
+   无竖线）；
+3. 输入区还共用纸页的书写线入口，Console 想要 `> ` 提示符 + 方括号动作；
+4. `verify-skins.ps1` 的 instrument 指纹需重测，四皮肤矩阵在 Console 下再跑；
+5. 全量 app 单测当前被主人的 ComfyUI WIP 挡住（`ComfyTemplatesTest` 两条），
+   与本改动无关；`:core:design` 全套与 `WorkbenchIconsTest` 已绿。
+
+## 10. C「抄本」与纸页的差异化（为什么不会重复）
+
+手稿若也做构图世界，风险是变成第二个纸页。分界不在颜色，在**家具**：
+
+| | 纸页（A） | 抄本（C，手稿） |
+| --- | --- | --- |
+| 隐喻 | 印刷所的期刊 / 工作志 | 中世纪抄本 / 手抄书 |
+| 结构 | 报头、署名行、栏线、脚注 | 宽页边、页边批注、首字下沉、朱红标题 |
+| 导航 | 报头服务行 | 页眉书名 + 页码 folio、接续词 |
+| 正文 | 现代衬线 17/31 | 古籍衬线、更大行距、段首缩进、朱红 rubric |
+| 装饰 | 双线、hairline 脚注 | 花饰线、边注符号 |
+| 颜色 | Warm 纸 + Ember | Parchment + 棕墨（它本来就有） |
+| 图标 | 刻版规则 24 / 1.15 | 羽毛笔/边注风格（复用 `engravedOverrides` 参数） |
+
+这三件家具（页边批注、首字下沉、页码）必须同时在场，抄本才不是“第二个纸页”。
+实现成本与 Console 同量级，模式已经验证，照抄即可。

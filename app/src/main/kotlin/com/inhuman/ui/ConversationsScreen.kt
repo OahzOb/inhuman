@@ -277,7 +277,7 @@ fun ConversationsScreen(
 	// A page has a masthead with a create action, so a floating button would be
 	// the same control twice; the window rule still decides for the other
 	// arrangements.
-	val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	val useFab = prefersFabForPrimaryAction() && !pageWorld
 	val twoPane = frame.usesTwoPane
 	val wideHeader = frame.widthClass == WindowWidthClass.Expanded
@@ -887,7 +887,7 @@ private fun CreateSheet(
 	androidx.compose.material3.ModalBottomSheet(
 		onDismissRequest = onDismiss,
 		sheetState = sheetState,
-		containerColor = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+		containerColor = if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 			MaterialTheme.colorScheme.background
 		} else {
 			MaterialTheme.colorScheme.surface
@@ -1139,7 +1139,7 @@ private fun HomeHeader(
 ) {
 	// A world is presentation: this header keeps every argument and every
 	// callback, and only the arrangement changes between implementations.
-	if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+	if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 		PageHomeHeader(
 			wide = wide,
 			showCreate = showCreate,
@@ -1304,7 +1304,7 @@ private fun HomeRail(
 ) {
 	Box(
 		modifier.background(
-			if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 				// A page's sidebar is part of the page: no filled panel and no
 				// measuring grid, only the column and its text.
 				MaterialTheme.colorScheme.background
@@ -1650,7 +1650,7 @@ private fun ConversationPanel(
 				}
 			} else {
 				Spacer(Modifier.height(8.dp))
-				if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+				if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 					PageSearchLine(
 						query = searchQuery,
 						onQueryChange = onSearchChange,
@@ -2156,12 +2156,12 @@ private fun ConversationList(
 	actionTarget?.let { target ->
 		ModalBottomSheet(
 			onDismissRequest = { actionTarget = null },
-			containerColor = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			containerColor = if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 				MaterialTheme.colorScheme.background
 			} else {
 				MaterialTheme.colorScheme.surface
 			},
-			shape = if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			shape = if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 				RoundedCornerShape(2.dp)
 			} else {
 				RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)

@@ -415,7 +415,7 @@ fun SettingsScreen(
 
 	Scaffold(
 		topBar = {
-			if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+			if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 				// The same query and back callback, composed as a page masthead
 				// with a ruled search line instead of a bar with a boxed field.
 				PageSettingsHeader(
@@ -3420,7 +3420,7 @@ internal fun SettingsFold(
 				.padding(vertical = 10.dp),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
-			val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+			val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 			Column(
 				modifier = Modifier.weight(1f),
 				verticalArrangement = Arrangement.spacedBy(if (pageWorld) 5.dp else 2.dp),
@@ -4171,7 +4171,7 @@ private fun SkinSwatch(skin: WorkbenchSkin) {
 
 @Composable
 private fun DisplayGroupTitle(text: String) {
-	val page = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	val page = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	Text(
 		text = text,
 		style = if (page) {

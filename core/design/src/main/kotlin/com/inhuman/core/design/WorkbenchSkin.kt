@@ -67,22 +67,25 @@ enum class WorkbenchSkin {
  * state and callbacks stay in one implementation.
  *
  * [Workbench] is the original arrangement and must stay value-for-value
- * identical to the pre-composition code; [Page] is the print-journal world.
+ * identical to the pre-composition code; [Page] is the print-journal world;
+ * [Console] is the instrument bench: a session log and control panel.
  */
 enum class WorkbenchComposition {
 	/** Header rail, search field, indexed conversation list, bubbles, boxed composer. */
 	Workbench,
 	/** Masthead, contents block, ruled reading column, footnotes, writing-line composer. */
 	Page,
+	/** Status bar, indexed log rows, channel header, prompt-line composer. */
+	Console,
 	;
 }
 
 /** The arrangement a skin draws in. */
 fun workbenchComposition(skin: WorkbenchSkin): WorkbenchComposition = when (skin) {
 	WorkbenchSkin.Page -> WorkbenchComposition.Page
+	WorkbenchSkin.Instrument -> WorkbenchComposition.Console
 	WorkbenchSkin.Workbench,
 	WorkbenchSkin.Manuscript,
-	WorkbenchSkin.Instrument,
 	-> WorkbenchComposition.Workbench
 }
 
@@ -309,7 +312,7 @@ fun workbenchShapes(skin: WorkbenchSkin): Shapes = when (skin) {
  */
 fun workbenchTypography(skin: WorkbenchSkin, base: Typography, serifFace: FontFamily?): Typography =
 	when (skin) {
-		WorkbenchSkin.Workbench, WorkbenchSkin.Instrument -> base
+		WorkbenchSkin.Workbench -> base
 		WorkbenchSkin.Manuscript -> {
 			val family = serifFace ?: FontFamily.Serif
 			fun TextStyle.dressed(): TextStyle = copy(fontFamily = family)
@@ -329,6 +332,7 @@ fun workbenchTypography(skin: WorkbenchSkin, base: Typography, serifFace: FontFa
 			)
 		}
 		WorkbenchSkin.Page -> pageTypography(base, serifFace)
+		WorkbenchSkin.Instrument -> consoleTypography(base)
 	}
 
 /**
@@ -381,3 +385,44 @@ private fun pageTypography(base: Typography, serifFace: FontFamily?): Typography
  */
 fun workbenchHairline(skin: WorkbenchSkin, outline: Color): Color =
 	outline.copy(alpha = workbenchTexture(skin).hairlineAlpha)
+
+/**
+ * The instrument bench's type scale.
+ *
+ * The console is a log, not a page: every slot is monospace and set tighter and
+ * smaller than the reading scale, because the reader scans rows and channels
+ * rather than paragraphs. Sizes stay inside the window matrix the app already
+ * validates; a world may change the face and the proportions it draws with, not
+ * the idea that a body line has to stay readable at a phone width.
+ */
+fun consoleTypography(base: Typography): Typography {
+	fun slot(
+		size: TextUnit,
+		line: TextUnit,
+		weight: FontWeight,
+		spacing: TextUnit,
+	): TextStyle = base.bodyLarge.copy(
+		fontFamily = FontFamily.Monospace,
+		fontSize = size,
+		lineHeight = line,
+		fontWeight = weight,
+		letterSpacing = spacing,
+	)
+	return base.copy(
+		displayLarge = slot(30.sp, 36.sp, FontWeight.Bold, 1.4.sp),
+		displayMedium = slot(26.sp, 32.sp, FontWeight.Bold, 1.2.sp),
+		displaySmall = slot(22.sp, 28.sp, FontWeight.SemiBold, 1.0.sp),
+		headlineLarge = slot(20.sp, 26.sp, FontWeight.SemiBold, 0.8.sp),
+		headlineMedium = slot(18.sp, 24.sp, FontWeight.SemiBold, 0.7.sp),
+		headlineSmall = slot(16.sp, 22.sp, FontWeight.SemiBold, 0.6.sp),
+		titleLarge = slot(16.sp, 22.sp, FontWeight.SemiBold, 0.4.sp),
+		titleMedium = slot(14.sp, 20.sp, FontWeight.SemiBold, 0.3.sp),
+		titleSmall = slot(13.sp, 18.sp, FontWeight.SemiBold, 0.3.sp),
+		bodyLarge = slot(14.sp, 22.sp, FontWeight.Normal, 0.1.sp),
+		bodyMedium = slot(13.sp, 20.sp, FontWeight.Normal, 0.1.sp),
+		bodySmall = slot(12.sp, 18.sp, FontWeight.Normal, 0.1.sp),
+		labelLarge = slot(12.sp, 16.sp, FontWeight.SemiBold, 0.6.sp),
+		labelMedium = slot(11.sp, 14.sp, FontWeight.SemiBold, 0.6.sp),
+		labelSmall = slot(10.sp, 13.sp, FontWeight.SemiBold, 0.5.sp),
+	)
+}

@@ -93,15 +93,41 @@ class WorkbenchSkinTest {
 	}
 
 	@Test
-	fun `only the page world changes the arrangement`() {
-		// Composition is the axis the three token-only skins do not have. They
-		// must stay on the original arrangement, or an untouched install moves.
+	fun `only the composition worlds change the arrangement`() {
+		// Composition is the axis the token-only skins do not have. Workbench
+		// and Manuscript must stay on the original arrangement, or an untouched
+		// install moves; Page prints and Console runs the bench.
 		assertEquals(WorkbenchComposition.Page, workbenchComposition(WorkbenchSkin.Page))
+		assertEquals(WorkbenchComposition.Console, workbenchComposition(WorkbenchSkin.Instrument))
 		assertEquals(WorkbenchComposition.Workbench, workbenchComposition(WorkbenchSkin.Workbench))
 		assertEquals(WorkbenchComposition.Workbench, workbenchComposition(WorkbenchSkin.Manuscript))
-		assertEquals(WorkbenchComposition.Workbench, workbenchComposition(WorkbenchSkin.Instrument))
 	}
 
+	@Test
+	fun `the console world types every slot in monospace`() {
+		val console = workbenchTypography(WorkbenchSkin.Instrument, InhumanTypography, null)
+
+		// A console is output, not prose: the whole scale is monospace.
+		listOf(
+			console.displaySmall,
+			console.headlineMedium,
+			console.titleSmall,
+			console.bodyLarge,
+			console.bodyMedium,
+			console.labelMedium,
+		).forEach { assertEquals(FontFamily.Monospace, it.fontFamily) }
+
+		// Smaller than a page's reading column, but never below the app's
+		// legibility floor for a body line.
+		assertTrue(console.bodyLarge.fontSize >= 13.sp)
+		assertTrue(console.bodyLarge.fontSize < InhumanTypography.bodyLarge.fontSize)
+		// A log line is tighter than a page line: the reader scans rows.
+		assertTrue(
+			console.bodyLarge.lineHeight.value / console.bodyLarge.fontSize.value <
+				(workbenchTypography(WorkbenchSkin.Page, InhumanTypography, FontFamily.Serif).bodyLarge.lineHeight.value /
+					workbenchTypography(WorkbenchSkin.Page, InhumanTypography, FontFamily.Serif).bodyLarge.fontSize.value),
+		)
+	}
 	@Test
 	fun `the page world's letterpress scale respects the app's rules`() {
 		val page = workbenchTypography(WorkbenchSkin.Page, InhumanTypography, FontFamily.Serif)
@@ -249,8 +275,8 @@ class WorkbenchSkinTest {
 			assertEquals("fontWeight ${baseSlots[i].name}", baseSlots[i].weight, dressedSlots[i].weight)
 		}
 
-		// The other two skins do not spend the serif at all.
+		// Workbench does not spend the serif at all; Instrument types the
+		// console scale instead, pinned by the console test above.
 		assertSame(base, workbenchTypography(WorkbenchSkin.Workbench, base, serif))
-		assertSame(base, workbenchTypography(WorkbenchSkin.Instrument, base, serif))
 	}
 }

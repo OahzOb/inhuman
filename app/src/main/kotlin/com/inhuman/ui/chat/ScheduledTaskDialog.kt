@@ -137,7 +137,7 @@ fun ScheduledTaskDialog(
 				text = stringResource(R.string.schedule_prompt_label),
 				style = MaterialTheme.typography.labelLarge,
 			)
-			val pageWorld = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+			val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 			if (pageWorld) {
 				BenchOutlinedTextField(
 					value = prompt,
@@ -168,7 +168,7 @@ fun ScheduledTaskDialog(
 					style = MaterialTheme.typography.labelLarge,
 					modifier = Modifier.padding(end = 4.dp),
 				)
-				if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
+				if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
 					TextButton(onClick = { showTimePicker = true }) {
 						Text(minuteLabel(minute), color = MaterialTheme.colorScheme.primary)
 					}
