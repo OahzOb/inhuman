@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import com.inhuman.core.design.LocalWorkbenchComposition
+import com.inhuman.core.design.WorkbenchSwitch
 import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.workbenchHairline
@@ -438,18 +439,26 @@ fun BenchSwitch(
 	colors: androidx.compose.material3.SwitchColors = androidx.compose.material3.SwitchDefaults.colors(),
 	interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
 ) {
-	if (LocalWorkbenchComposition.current != WorkbenchComposition.Page) {
-		androidx.compose.material3.Switch(
+	// Both composition worlds draw their own switch; WorkbenchSwitch owns the
+	// page slot and the console readout. Only the original world keeps Material.
+	if (LocalWorkbenchComposition.current != WorkbenchComposition.Workbench) {
+		WorkbenchSwitch(
 			checked = checked,
 			onCheckedChange = onCheckedChange,
 			modifier = modifier,
-			thumbContent = thumbContent,
 			enabled = enabled,
-			colors = colors,
-			interactionSource = interactionSource,
 		)
 		return
 	}
+	androidx.compose.material3.Switch(
+		checked = checked,
+		onCheckedChange = onCheckedChange,
+		modifier = modifier,
+		thumbContent = thumbContent,
+		enabled = enabled,
+		colors = colors,
+		interactionSource = interactionSource,
+	)
 	val accent = MaterialTheme.colorScheme.primary
 	val ink = MaterialTheme.colorScheme.onSurfaceVariant
 	val rule = if (checked) accent else MaterialTheme.colorScheme.outline

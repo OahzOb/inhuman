@@ -169,6 +169,20 @@ fun PageDoubleRule(modifier: Modifier = Modifier) {
 /** A small letterspaced label: the page's only chrome voice besides rules. */
 @Composable
 fun PageLabel(text: String, modifier: Modifier = Modifier, accent: Boolean = false) {
+	if (consoleWorld) {
+		// The console brackets its labels: a channel tag, not a printed line.
+		Text(
+			text = "[ ${text.uppercase()} ]",
+			modifier = modifier,
+			style = MaterialTheme.typography.labelSmall,
+			color = if (accent) {
+				MaterialTheme.colorScheme.primary
+			} else {
+				MaterialTheme.colorScheme.onSurfaceVariant
+			},
+		)
+		return
+	}
 	Text(
 		text = text.uppercase(),
 		modifier = modifier,

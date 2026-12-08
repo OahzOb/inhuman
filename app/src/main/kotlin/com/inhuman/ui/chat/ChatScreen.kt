@@ -228,6 +228,7 @@ import com.inhuman.ui.common.groupToggle
 import com.inhuman.ui.common.toolBlurb
 import com.inhuman.ui.common.toolGroups
 import com.inhuman.ui.common.openWorkspaceFile
+import com.inhuman.ui.page.ConsoleRule
 import com.inhuman.ui.page.PageChatHeader
 import com.inhuman.ui.page.PageDoubleRule
 import com.inhuman.ui.page.PageSpeakerLabel
@@ -7952,7 +7953,28 @@ private fun Composer(
 	Column(modifier = modifier) {
 		// A page's writing area is introduced by the same double rule as the
 		// masthead; a chat's is a hairline over a box. Same field, same rows.
-		if (pageWorld) PageDoubleRule() else Hairline()
+		val console = LocalWorkbenchComposition.current == WorkbenchComposition.Console
+		if (console) {
+			ConsoleRule()
+			Row(
+				modifier = Modifier
+					.fillMaxWidth()
+					.padding(horizontal = gutter, vertical = 2.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Text(
+					text = ">",
+					style = MaterialTheme.typography.labelLarge,
+					color = MaterialTheme.colorScheme.primary,
+				)
+				Spacer(Modifier.width(6.dp))
+				Text(
+					text = "INPUT // READY",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+		} else if (pageWorld) PageDoubleRule() else Hairline()
 		// The figures, and only when the ring was tapped. The compact state is
 		// the ring in the input's trailing slot: a permanent row above the field
 		// cost the height of the composer to say one proportion.

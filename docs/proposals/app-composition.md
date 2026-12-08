@@ -350,22 +350,33 @@ Moments 的既有语言不属纸页范围。B Console 仍是 P1。
 `WorkbenchComposition.Console`，由 `workbenchComposition(Instrument)` 选中。
 边界仍是不变能力、不改 schema、不改请求；只换家具。
 
-- **排版**：`consoleTypography` —— 全字阶等宽（mono），比阅读字阶更小更紧：
-  正文 14/22、标签 12/16、track 0.6。分派在 `workbenchTypography` 里，工作台
-  与手稿的字体路径不动。
+- **字体**：Console 改用 **Cascadia Mono**（Cascadia Code 家族的无连字等宽版），
+  随包 `app/src/main/res/font/cascadia_mono.ttf`（OFL 1.1，见
+  `app/src/main/assets/THIRD-PARTY-NOTICES.md`）。Consolas 是微软专有字体，
+  不能放进 APK；Cascadia 是同一团队为终端做的开源后继者，气质最接近。
+  由 `InhumanTheme(consoleFace = …)` 从 app 层注入，`core` 只认 `FontFamily?`；
+  缺字体时回退平台 mono，不会静默失去声音。
+- **排版**：`consoleTypography` —— 全字阶等宽，比阅读字阶更小更紧：
+  正文 14/22、标签 12/16、track 0.6；CJK 回退系统字体。分派在
+  `workbenchTypography` 里，工作台与手稿的字体路径不动。
 - **图标**：同一张刻版路径表按参数复用（`engravedOverrides`）：Page =
   24dp / 1.15 / butt，Console = 22dp / 1.35 / square。两种刻法是同一语言的
   两档，新增一个图标两边自动都有；`WorkbenchIconsTest` 断言两套互不相同、
   Console 无槽借用 Material。
 - **构图**：首页是状态栏 `INHUMAN // SESSION LOG` + `+ NEW` + 方括号动作行 +
-  硬分线 + 索引行；对话是 `CH / 标题` + 模型行 + `USR >` / `AI >` 说话人 +
-  提示行输入；设置是 `SETTINGS / [ CONFIG ]` + `> ` 搜索行 + 等宽折页；
-  二级页是方括号动作 + 单标题紧凑栏；弹窗与表单沿用「印刷/仪表」共用的方角
-  发丝线容器，文字自动随等宽字阶走（`!= Workbench` 统一成 printed 分支）。
+  硬分线 + 索引行；对话是 `CH / 标题` + 模型行 + `你 >` / `助手 >` 说话人 +
+  `> INPUT // READY` 提示条 + 方角输入区；设置是 `SETTINGS / [ CONFIG ]` +
+  `> ` 搜索行 + 等宽折页；二级页是方括号动作 + 单标题紧凑栏；弹窗与表单沿用
+  「印刷/仪表」共用的方角发丝线容器，文字自动随等宽字阶走（`!= Workbench`
+  统一成 printed 分支）。
+- **仪表化细节**：页面标签在 Console 下变成 `[ 标签 ]`（`PageLabel` 的 console
+  分支）；开关不再画轨道，直接读成 `[ ON ]` / `[ OFF ]`（`WorkbenchSwitch`
+  的 console 分支，`BenchSwitch` 对两个构图世界都委托它）；提示条与分线都是
+  仪表级的 0.80 硬线。
 - **不影响默认世界**：工作台与手稿仍在 `WorkbenchComposition.Workbench`；
   纸页回归截图 `build/page-proto/page-regression-home.png` 与实际入口动作
   一致。证据（原型，可复现）：`console-home.png`、`console-chat.png`、
-  `console-settings.png`（本目录，与 §8.2 同一规则）。
+  `console-settings.png`、`console-toggle.png`（本目录，与 §8.2 同一规则）。
 
 **下一轮收尾（Console）**：
 

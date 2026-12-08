@@ -199,6 +199,10 @@ class MainActivity : ComponentActivity() {
 			// face is serif, and a glyph outside the subset falls back through
 			// the platform chain (see `SceneTheme` for the same reasoning).
 			val serifFace = remember { FontFamily(Font(R.font.noto_serif_sc_subset)) }
+	// The console world's coding face: Cascadia Mono, the open-licensed
+	// successor the Cascadia team built for terminals (Consolas itself is
+	// proprietary and cannot be shipped inside an APK).
+	val consoleFace = remember { FontFamily(Font(R.font.cascadia_mono)) }
 			// The world's icons ride beside the theme, not inside it: the stock
 			// set lives in this module because Material fallbacks do, and the
 			// theme only knows which arrangement a skin draws in.
@@ -210,6 +214,7 @@ class MainActivity : ComponentActivity() {
 					surface = surfaceFamily,
 					skin = workbenchSkin,
 					serifFace = serifFace,
+				consoleFace = consoleFace,
 				) {
 				// Named Root, not InhumanApp: InhumanApp is the Application
 				// class in this same package, and a composable of the same name

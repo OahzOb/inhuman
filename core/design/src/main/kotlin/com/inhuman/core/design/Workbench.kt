@@ -266,6 +266,31 @@ fun WorkbenchSwitch(
 	modifier: Modifier = Modifier,
 	enabled: Boolean = true,
 ) {
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		// A console's switch is a readout, not a track: the state is the label.
+		val accent = MaterialTheme.colorScheme.primary
+		val ink = MaterialTheme.colorScheme.onSurfaceVariant
+		val on = checked && enabled
+		Text(
+			text = if (checked) "[ ON ]" else "[ OFF ]",
+			modifier = modifier.then(
+				if (onCheckedChange != null) {
+					Modifier.toggleable(
+						value = checked,
+						enabled = enabled,
+						role = Role.Switch,
+						onValueChange = onCheckedChange,
+					)
+				} else {
+					Modifier
+				},
+			),
+			style = MaterialTheme.typography.labelMedium,
+			color = if (on) accent else ink,
+		)
+		return
+	}
+
 	if (LocalWorkbenchComposition.current == WorkbenchComposition.Page) {
 		// A page's switch is a printed toggle: a ruled slot with a square
 		// indicator, accent when on. Same checked state and same callback.

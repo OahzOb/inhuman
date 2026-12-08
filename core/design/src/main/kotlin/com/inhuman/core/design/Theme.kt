@@ -138,6 +138,12 @@ fun InhumanTheme(
 	surface: SurfaceFamily = SurfaceFamily.Warm,
 	skin: WorkbenchSkin = WorkbenchSkin.Workbench,
 	serifFace: FontFamily? = null,
+	/**
+	 * The console world's coding face, supplied by the app layer because the
+	 * bundled font resource lives there. Null falls back to the platform
+	 * monospace rather than silently dropping the voice.
+	 */
+	consoleFace: FontFamily? = null,
 	content: @Composable () -> Unit,
 ) {
 	val accents = paletteColors(palette)
@@ -154,7 +160,7 @@ fun InhumanTheme(
 			} else {
 				lightScheme(accents, neutrals)
 			},
-			typography = workbenchTypography(skin, InhumanTypography, serifFace),
+			typography = workbenchTypography(skin, InhumanTypography, serifFace, consoleFace),
 			shapes = workbenchShapes(skin),
 			content = content,
 		)

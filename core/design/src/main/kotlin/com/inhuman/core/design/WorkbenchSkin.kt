@@ -310,7 +310,13 @@ fun workbenchShapes(skin: WorkbenchSkin): Shapes = when (skin) {
  * voice. Labels never move: they are chrome, and the monospace metadata voice
  * is part of every skin -- the same line `SceneTheme` drew for scene pages.
  */
-fun workbenchTypography(skin: WorkbenchSkin, base: Typography, serifFace: FontFamily?): Typography =
+fun workbenchTypography(
+	skin: WorkbenchSkin,
+	base: Typography,
+	serifFace: FontFamily?,
+	/** The coding face for the console; null falls back to platform mono. */
+	consoleFace: FontFamily? = null,
+): Typography =
 	when (skin) {
 		WorkbenchSkin.Workbench -> base
 		WorkbenchSkin.Manuscript -> {
@@ -332,7 +338,7 @@ fun workbenchTypography(skin: WorkbenchSkin, base: Typography, serifFace: FontFa
 			)
 		}
 		WorkbenchSkin.Page -> pageTypography(base, serifFace)
-		WorkbenchSkin.Instrument -> consoleTypography(base)
+		WorkbenchSkin.Instrument -> consoleTypography(base, consoleFace)
 	}
 
 /**
@@ -395,14 +401,14 @@ fun workbenchHairline(skin: WorkbenchSkin, outline: Color): Color =
  * validates; a world may change the face and the proportions it draws with, not
  * the idea that a body line has to stay readable at a phone width.
  */
-fun consoleTypography(base: Typography): Typography {
+fun consoleTypography(base: Typography, monoFace: FontFamily? = null): Typography {
 	fun slot(
 		size: TextUnit,
 		line: TextUnit,
 		weight: FontWeight,
 		spacing: TextUnit,
 	): TextStyle = base.bodyLarge.copy(
-		fontFamily = FontFamily.Monospace,
+		fontFamily = monoFace ?: FontFamily.Monospace,
 		fontSize = size,
 		lineHeight = line,
 		fontWeight = weight,
