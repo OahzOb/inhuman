@@ -4,12 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
@@ -92,6 +94,7 @@ fun LongTextField(
 ) {
 	var editing by remember { mutableStateOf(false) }
 
+	val page = LocalWorkbenchComposition.current == WorkbenchComposition.Page
 	Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
 		Row(
 			modifier = Modifier.fillMaxWidth(),
@@ -100,7 +103,11 @@ fun LongTextField(
 		) {
 			Text(
 				text = label,
-				style = MaterialTheme.typography.labelLarge,
+				style = if (page) {
+					MaterialTheme.typography.labelMedium
+				} else {
+					MaterialTheme.typography.labelLarge
+				},
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				modifier = Modifier.weight(1f),
 			)
@@ -123,14 +130,28 @@ fun LongTextField(
 			modifier = Modifier
 				.fillMaxWidth()
 				.heightIn(max = previewMaxHeight)
-				.background(
-					MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-					RoundedCornerShape(10.dp),
-				)
-				.border(
-					1.dp,
-					MaterialTheme.colorScheme.outlineVariant,
-					RoundedCornerShape(10.dp),
+				.then(
+					if (page) {
+						Modifier.border(
+							1.dp,
+							workbenchHairline(
+								LocalWorkbenchSkin.current,
+								MaterialTheme.colorScheme.outline,
+							),
+							RoundedCornerShape(0.dp),
+						)
+					} else {
+						Modifier
+							.background(
+								MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+								RoundedCornerShape(10.dp),
+							)
+							.border(
+								1.dp,
+								MaterialTheme.colorScheme.outlineVariant,
+								RoundedCornerShape(10.dp),
+							)
+					},
 				)
 				.clickable { editing = true }
 				.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -164,21 +185,45 @@ fun LongTextField(
 			// a second scroll over the same text.
 			maxBodyHeight = 480.dp,
 		) {
-			OutlinedTextField(
-				value = value,
-				onValueChange = onValueChange,
-				modifier = Modifier
-					.fillMaxWidth()
-					.heightIn(min = 280.dp),
-				textStyle = textStyle,
-				placeholder = {
-					Text(
-						text = placeholder,
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-				},
-			)
+			if (page) {
+				BasicTextField(
+					value = value,
+					onValueChange = onValueChange,
+					modifier = Modifier
+						.fillMaxWidth()
+						.heightIn(min = 260.dp),
+					textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+					decorationBox = { inner ->
+						Box {
+							inner()
+							if (value.isBlank()) {
+								Text(
+									text = placeholder,
+									style = MaterialTheme.typography.bodyMedium,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+								)
+							}
+						}
+					},
+				)
+				Hairline()
+			} else {
+				OutlinedTextField(
+					value = value,
+					onValueChange = onValueChange,
+					modifier = Modifier
+						.fillMaxWidth()
+						.heightIn(min = 280.dp),
+					textStyle = textStyle,
+					placeholder = {
+						Text(
+							text = placeholder,
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					},
+				)
+			}
 			Text(
 				text = "${value.length} characters",
 				style = MaterialTheme.typography.labelLarge,
