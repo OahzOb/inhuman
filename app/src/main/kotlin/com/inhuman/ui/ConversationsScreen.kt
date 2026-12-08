@@ -92,6 +92,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.net.Uri
+import android.widget.Toast
 import com.inhuman.R
 import com.inhuman.TurnStatus
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -191,17 +193,32 @@ fun ConversationsScreen(
 	// rather than dropped. Success is a navigation, not a message.
 	val importContext = LocalContext.current
 	var importBundleError by remember { mutableStateOf<String?>(null) }
+	var pendingWorkshopArchive by remember { mutableStateOf<Uri?>(null) }
 	val bundleImporter = rememberLauncherForActivityResult(
 		ActivityResultContracts.OpenDocument(),
 	) { uri ->
 		if (uri != null) {
-			viewModel.importConversationBundle(uri) { id, error ->
-				if (id != null) {
-					showCreateSheet = false
-					onOpenConversation(id)
-				} else {
-					importBundleError = error
-						?: importContext.getString(R.string.home_import_bundle_unknown)
+			// One entry for both archives. The picker cannot tell them apart, so
+			// the view model reads the file first: a conversation bundle opens,
+			// a workspace archive lands, and a workshop archive asks below.
+			viewModel.importAny(uri) { outcome ->
+				when (outcome) {
+					is ConversationsViewModel.ImportOutcome.Conversation -> {
+						showCreateSheet = false
+						onOpenConversation(outcome.id)
+					}
+					ConversationsViewModel.ImportOutcome.Workspace -> {
+						showCreateSheet = false
+						Toast.makeText(
+							importContext,
+							importContext.getString(R.string.home_import_archive_done),
+							Toast.LENGTH_SHORT,
+						).show()
+					}
+					ConversationsViewModel.ImportOutcome.NeedsWorkshopChoice ->
+						pendingWorkshopArchive = uri
+					is ConversationsViewModel.ImportOutcome.Failed ->
+						importBundleError = outcome.message
 				}
 			}
 		}
@@ -529,6 +546,40 @@ fun ConversationsScreen(
 				onOpenWorkshop()
 			},
 			workshopName = workshopName,
+		)
+	}
+
+	// A workshop archive merges by default. Overwriting replaces the workshop's
+	// **files**; it never deletes a conversation, which is why both choices are
+	// safe to offer here.
+	pendingWorkshopArchive?.let { uri ->
+		AlertDialog(
+			onDismissRequest = { pendingWorkshopArchive = null },
+			title = { Text(stringResource(R.string.home_import_archive_workshop)) },
+			text = { Text(stringResource(R.string.home_import_archive_workshop_detail)) },
+			confirmButton = {
+				TextButton(onClick = {
+					pendingWorkshopArchive = null
+					viewModel.importWorkspaceArchive(uri, overwriteWorkshop = false) { _, error ->
+						if (error != null) importBundleError = error
+					}
+				}) {
+					Text(stringResource(R.string.home_import_archive_merge))
+				}
+			},
+			dismissButton = {
+				TextButton(onClick = {
+					pendingWorkshopArchive = null
+					viewModel.importWorkspaceArchive(uri, overwriteWorkshop = true) { _, error ->
+						if (error != null) importBundleError = error
+					}
+				}) {
+					Text(stringResource(R.string.home_import_archive_overwrite))
+				}
+			},
+			containerColor = MaterialTheme.colorScheme.surface,
+			titleContentColor = MaterialTheme.colorScheme.onSurface,
+			textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 	}
 

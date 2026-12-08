@@ -2179,4 +2179,9 @@
 	<string name="settings_update_server_multi">每行一个地址，按顺序尝试。只写地址/IP 时按你自己的服务器处理（http，端口 8787）；发布 feed 请保留完整的 https 地址。</string>
 	<string name="export_workspace_archive">导出工作区（含对话）</string>
 	<string name="export_workspace_archive_detail">把整个文件夹连同这个工作区里的所有会话打成一个 .iwsk 归档。搬家坊、或带走某个临时工作区（只有一个对话）时用这个。</string>
+	<string name="home_import_archive_done">工作区已导入</string>
+	<string name="home_import_archive_workshop">工坊归档</string>
+	<string name="home_import_archive_workshop_detail">合并进这台设备的工坊，或先清空工坊的文件再放入。两种方式都不会删除对话。</string>
+	<string name="home_import_archive_merge">合并</string>
+	<string name="home_import_archive_overwrite">覆盖文件</string>
 </resources>

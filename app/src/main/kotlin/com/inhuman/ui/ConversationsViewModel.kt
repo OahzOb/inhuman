@@ -1132,6 +1132,104 @@ class ConversationsViewModel(
 	}
 
 	/**
+	 * Import a `.iwsk` archive: one workspace, its files and its conversations.
+	 *
+	 * Where it lands follows the archive (see `importWorkspaceArchive`): a
+	 * permanent workspace becomes a new permanent one, a temporary one becomes a
+	 * new conversation, and the workshop merges -- or replaces its files first
+	 * when [overwriteWorkshop] is set. The result is the target workspace id, or
+	 * null for a temporary workspace (which has no id of its own).
+	 */
+	fun importWorkspaceArchive(
+		uri: Uri,
+		overwriteWorkshop: Boolean,
+		onResult: (String?, String?) -> Unit,
+	) {
+		viewModelScope.launch {
+			val outcome = withContext(Dispatchers.IO) {
+				runCatching {
+					val input = context.contentResolver.openInputStream(uri)
+						?: error("could not open the archive")
+					val agent = agents.defaultAgent() ?: agents.all().firstOrNull()
+					val imported = input.use {
+						com.inhuman.ui.backup.importWorkspaceArchive(
+							repository = repository,
+							input = it,
+							overwriteWorkshop = overwriteWorkshop,
+							agent = agent,
+							workshopName = context.getString(R.string.workshop_name),
+						)
+					}
+					imported.workspaceId
+				}
+			}
+			outcome.onSuccess { onResult(it, null) }
+				.onFailure { failure ->
+					Diag.w("import", "workspace archive failed", failure)
+					onResult(null, failure.message ?: "Could not import the workspace archive.")
+				}
+		}
+	}
+
+	/**
+	 * Import whatever the user picked: a conversation bundle or a `.iwsk`.
+	 *
+	 * One entry, because the system picker cannot tell the two apart and asking
+	 * the user to know which file is which is worse than reading it. A workspace
+	 * archive with kind `workshop` comes back as [ImportOutcome.NeedsWorkshopChoice]
+	 * -- merging and replacing land different things, so that one question is the
+	 * caller's to ask.
+	 */
+	fun importAny(uri: Uri, onResult: (ImportOutcome) -> Unit) {
+		viewModelScope.launch {
+			val manifest = withContext(Dispatchers.IO) {
+				runCatching {
+					context.contentResolver.openInputStream(uri)?.use { input ->
+						com.inhuman.ui.backup.WorkspaceArchiveReader.read(input)?.manifest
+					}
+				}.getOrNull()
+			}
+			when {
+				manifest == null -> importConversationBundle(uri) { id, error ->
+					onResult(
+						if (id != null) {
+							ImportOutcome.Conversation(id)
+						} else {
+							ImportOutcome.Failed(
+								error ?: "Could not import the conversation bundle.",
+							)
+						},
+					)
+				}
+				manifest.kind == "workshop" -> onResult(ImportOutcome.NeedsWorkshopChoice)
+				else -> importWorkspaceArchive(uri, overwriteWorkshop = false) { _, error ->
+					onResult(
+						if (error == null) {
+							ImportOutcome.Workspace
+						} else {
+							ImportOutcome.Failed(error)
+						},
+					)
+				}
+			}
+		}
+	}
+
+	/** What [importAny] found and did. */
+	sealed interface ImportOutcome {
+		/** A conversation was created and can be opened. */
+		data class Conversation(val id: String) : ImportOutcome
+
+		/** A workspace landed; there is no single conversation to open. */
+		data object Workspace : ImportOutcome
+
+		/** A workshop archive: ask merge or overwrite, then call `importWorkspaceArchive`. */
+		data object NeedsWorkshopChoice : ImportOutcome
+
+		data class Failed(val message: String) : ImportOutcome
+	}
+
+	/**
 	 * Count the files in a conversation's workspace, for the confirmation.
 	 *
 	 * Runs off the main thread: the count walks the directory, and a workspace

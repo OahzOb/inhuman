@@ -2213,4 +2213,9 @@
 	<string name="settings_update_server_multi">One address per line, tried in order. A bare address means your own server (http, port 8787); release feeds keep their full https URL.</string>
 	<string name="export_workspace_archive">Export workspace with conversations</string>
 	<string name="export_workspace_archive_detail">The folder plus every conversation that lives in it, as one .iwsk archive. Use this to move a workshop or a single temporary workspace.</string>
+	<string name="home_import_archive_done">Workspace imported</string>
+	<string name="home_import_archive_workshop">Workshop archive</string>
+	<string name="home_import_archive_workshop_detail">Merge it into this device\'s workshop, or replace the workshop\'s files first. Conversations are never deleted either way.</string>
+	<string name="home_import_archive_merge">Merge</string>
+	<string name="home_import_archive_overwrite">Overwrite files</string>
 </resources>
