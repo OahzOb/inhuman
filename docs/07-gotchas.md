@@ -3303,3 +3303,16 @@ a URL or an absolute path as an image: images are workspace-relative paths drawn
 and the tool's checks in `Moments.kt`, keep the root flat and bounded
 (`moments/<slug>.json`, 100 files, 8 MiB), and remember comments are post content in the same file: do not add likes,
 writable replies or a second turn loop to the page without a separate product decision.
+
+### A59. `inJustDecodeBounds` returns null; that is not a failure
+
+`BitmapFactory.decodeStream(stream, null, options)` with `inJustDecodeBounds`
+fills `options.outWidth` / `outHeight` and **returns null on purpose**. For one
+release `loadWorkspaceImage` treated that null as "the stream failed" and returned
+before the real decode, so every image in every reply disappeared and the Files
+viewer opened nothing -- for files that were perfectly fine.
+
+The success signal of a bounds pass is `outWidth > 0`. Keep the stream-null check
+before the first decode (that one *is* a failure) and never re-use the decode
+result as the signal. The log said `inline image opened nothing path=…` for every
+image, which is what a false negative looks like.

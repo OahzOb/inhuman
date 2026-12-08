@@ -176,20 +176,22 @@ internal fun loadWorkspaceImage(
 ): ImageBitmap? {
 	val uri = workspaceFileUri(context, workspaceId, path)
 	val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-	val opened = runCatching {
-		context.contentResolver.openInputStream(uri)?.use {
-			BitmapFactory.decodeStream(it, null, bounds)
+	val stream = runCatching { context.contentResolver.openInputStream(uri) }
+		.onFailure {
+			// The path is workspace-relative metadata (it can carry a title word)
+			// and it is the one fact that makes a phone log diagnosable; the body
+			// of the message never enters diagnostics.
+			Diag.w("image", "inline image could not be read path=$path ${it.javaClass.simpleName}")
 		}
-	}.onFailure {
-		// The path is workspace-relative metadata (it can carry a title word) and
-		// it is the one fact that makes a phone log diagnosable; the body of the
-		// message never enters diagnostics.
-		Diag.w("image", "inline image could not be read path=$path ${it.javaClass.simpleName}")
-	}.getOrNull()
-	if (opened == null) {
+		.getOrNull()
+	if (stream == null) {
 		Diag.w("image", "inline image opened nothing path=$path")
 		return null
 	}
+	// The bounds decode **returns null by design** -- it only fills `bounds`, and
+	// treating that null as "the stream failed" is what made every image vanish
+	// for one release. The success signal is `outWidth`.
+	stream.use { BitmapFactory.decodeStream(it, null, bounds) }
 	if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
 		Diag.w("image", "inline image has no bounds path=$path")
 		return null
