@@ -586,8 +586,11 @@ fun ChatScreen(
 	// Set right before the picker opens: the same launcher serves both rows, and
 	// the flag has to survive the trip through the system file chooser.
 	var workspaceWithConversations by remember { mutableStateOf(false) }
+	// Octet-stream, not `application/zip`: DocumentsUI appends `.zip` to a name
+	// that does not end in it, which turned `foo.iwsk` into `foo.iwsk.zip` on a
+	// real device. Both exports already carry their own extension.
 	val workspaceExporter = rememberLauncherForActivityResult(
-		ActivityResultContracts.CreateDocument("application/zip"),
+		ActivityResultContracts.CreateDocument("application/octet-stream"),
 	) { uri ->
 		if (uri != null) {
 			exporting = true
@@ -2943,11 +2946,19 @@ fun ChatScreen(
 			onExportWorkspaceZip = { withChats ->
 				showChatMenu = false
 				workspaceWithConversations = withChats
+				val base = workspaceName.ifBlank { displayTitle }
 				workspaceExporter.launch(
-					exportFileName(
-						workspaceName.ifBlank { displayTitle },
-						if (withChats) "iwsk" else "zip",
-					),
+					if (withChats) {
+						// Named after the workspace and stamped: a directory of these
+						// reads as workspaces rather than as titles, and a title can
+						// hold `:` and `/` that the provider rewrites.
+						com.inhuman.ui.backup.WorkspaceArchive.fileName(
+							base,
+							System.currentTimeMillis(),
+						)
+					} else {
+						exportFileName(base, "zip")
+					},
 				)
 			},
 			onComfyRender = {

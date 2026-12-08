@@ -3395,3 +3395,16 @@ against a concrete failure:
   no history and nothing can be pushed. That is the deliberate v1 shape; what a
   real git implementation would additionally need is
   `docs/proposals/git-tools.md`.
+
+### A62. `CreateDocument("application/zip")` rewrites the name it is given
+
+Verified on a Xiaomi Pad 6 Pro (Android 15): a suggested name ending in `.iwsk`
+came back as `foo.iwsk.zip` in Downloads, because DocumentsUI appends the MIME's
+own extension when the name does not already end in it. The app then could not
+recognise its own export by extension.
+
+Both workspace exports already carry their extension (`.zip`, `.iwsk`), so the
+picker is opened with `application/octet-stream`, which appends nothing. Also
+name an archive from the **workspace** and a timestamp
+(`WorkspaceArchive.fileName`), not from the conversation title: a title holds
+`:` and `/`, which the provider silently rewrites (`https---`).
