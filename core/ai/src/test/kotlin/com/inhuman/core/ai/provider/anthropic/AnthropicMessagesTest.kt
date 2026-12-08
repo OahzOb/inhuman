@@ -104,6 +104,28 @@ class AnthropicMessagesTest {
 	}
 
 	@Test
+	fun `thinking tokens are kept as the reasoning share of the output`() {
+		val decoder = AnthropicDecoder()
+		val chunks = listOf(
+			SseFrame(
+				"message_start",
+				"""{"type":"message_start","message":{"id":"msg_2","model":"claude-test","usage":{"input_tokens":10}}}""",
+			),
+			SseFrame(
+				"message_delta",
+				"""{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":30,"output_tokens_details":{"thinking_tokens":20}}}""",
+			),
+			SseFrame("message_stop", """{"type":"message_stop"}"""),
+		).flatMap { decoder.decode(it) }
+
+		val usage = chunks.filterIsInstance<StreamChunk.Usage>().single()
+		// `thinking_tokens` is a subset of `output_tokens`, never an addition:
+		// the visible answer was 10 tokens, and completion stays the billed 30.
+		assertEquals(30, usage.completionTokens ?: -1)
+		assertEquals(20, usage.reasoningTokens ?: -1)
+	}
+
+	@Test
 	fun `tool use stream keeps the block index`() {
 		val decoder = AnthropicDecoder()
 		val chunks = listOf(

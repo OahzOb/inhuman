@@ -286,6 +286,8 @@ internal class AnthropicDecoder {
 	private var promptTokens: Int? = null
 	private var completionTokens: Int? = null
 	private var cachedTokens: Int? = null
+	/** The thinking share of [completionTokens], when the response breaks it out. */
+	private var reasoningTokens: Int? = null
 	private var finished = false
 
 	fun decode(frame: SseFrame): List<StreamChunk> {
@@ -373,6 +375,13 @@ internal class AnthropicDecoder {
 				}
 				root["usage"]?.jsonObject?.let { usage ->
 					completionTokens = usage["output_tokens"]?.jsonPrimitive?.intOrNull
+					// Thinking tokens are billed inside `output_tokens`; the
+					// detail says how much of that was reasoning, which is what
+					// lets the app show a writing speed over the visible answer
+					// instead of dividing thinking by writing time.
+					reasoningTokens = usage["output_tokens_details"]?.runCatching { jsonObject }
+						?.getOrNull()
+						?.get("thinking_tokens")?.jsonPrimitive?.intOrNull
 				}
 				emptyList()
 			}
@@ -421,6 +430,9 @@ internal class AnthropicDecoder {
 				completionTokens = completionTokens,
 				totalTokens = total,
 				cachedPromptTokens = cachedTokens,
+				// A subset of `completionTokens`, never an addition to it: the
+				// speed figure subtracts it to get the visible answer's tokens.
+				reasoningTokens = reasoningTokens,
 			),
 		)
 	}

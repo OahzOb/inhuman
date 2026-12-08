@@ -2160,12 +2160,16 @@ behind, and the panel says so.
 `UsageLine.kt`: **one line per completed turn**, at its end, prefixed "Turn
 total": tok/s · out · in · cache%, with the full breakdown behind a tap. It sums
 the turn's rounds; the first-token figure comes from the first round, while
-generation time and token counts are added. "speed: too short to measure" is
-**shown rather than omitted** (`:111-139`), with the floor at
-`MIN_SPEED_WINDOW_MS = 100` (`ChatUiState.kt:226-243`). The grouping and the sums
-are `turnSummariesOf` / `aggregateUsage` in `TurnSummary.kt`, tested without
-Compose because the per-message repetition was a layout decision, not a
-rendering fact.
+generation time and token counts are added. The speed is **visible tokens over
+visible time**: its numerator is `completion − reasoning` (`out` is the billed
+total and every adapter reports the reasoning as a subset of it), and its window
+is measured by `ChatEngine` from the first text or tool-call token to the end of
+the stream with a monotonic clock, so thinking neither counts as writing nor
+borrows another round's window (`docs/07-gotchas.md` A60). "speed: too short to
+measure" is **shown rather than omitted** (`:111-139`), with the floor at
+`MIN_SPEED_WINDOW_MS = 100` (`ChatUiState.kt`). The grouping and the sums are
+`turnSummariesOf` / `aggregateUsage` in `TurnSummary.kt`, tested without Compose
+because the per-message repetition was a layout decision, not a rendering fact.
 
 ## The other screens
 

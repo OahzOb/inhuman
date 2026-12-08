@@ -92,6 +92,16 @@ class ChatEngine(
 			var usage: EngineUsage? = null
 			var retries = 0
 
+			// Latency and generation time are measured here, not by the host.
+			// This loop is the only place that sees every chunk -- a host gets
+			// no event for a tool-call fragment, so a round that only asks for a
+			// tool had tokens but no window there -- and `nanoTime` cannot go
+			// backwards when the device clock is corrected. The window is the
+			// *visible* answer's: reasoning streams first and is deliberately
+			// excluded, because the speed it feeds divides visible tokens only.
+			var attemptStartedAt = 0L
+			var firstVisibleAt: Long? = null
+
 			while (true) {
 				// A retry is a fresh completion, not a continuation: these APIs
 				// have no resume token, so everything the failed attempt
@@ -105,9 +115,17 @@ class ChatEngine(
 				finish = null
 				usage = null
 				var failure: AttemptFailure? = null
+				// Both belong to the attempt that is about to start, not to the
+				// round: a discarded attempt's timestamps must not survive into
+				// the retry that replaces it.
+				firstVisibleAt = null
+				attemptStartedAt = System.nanoTime()
 
 				try {
 					provider.stream(request).collect { chunk ->
+						if (firstVisibleAt == null && chunk.startsVisibleOutput()) {
+							firstVisibleAt = System.nanoTime()
+						}
 						when (chunk) {
 							is StreamChunk.ReasoningDelta -> {
 								reasoning.append(chunk.text)
@@ -217,6 +235,12 @@ class ChatEngine(
 				delay(delayMillis)
 			}
 
+			// The stream that ended here is the successful attempt's: a failed
+			// one either retried and reset the stamps above, or returned.
+			val endedAt = System.nanoTime()
+			val timeToFirstTokenMs = firstVisibleAt?.let { (it - attemptStartedAt) / 1_000_000 }
+			val generationMs = firstVisibleAt?.let { (endedAt - it) / 1_000_000 }
+
 			val calls = builders.values
 				.filter { it.name.isNotBlank() }
 				.sortedBy { it.index }
@@ -247,6 +271,8 @@ class ChatEngine(
 					round = round,
 					reason = finish ?: FinishReason.Stop,
 					usage = usage,
+					timeToFirstTokenMs = timeToFirstTokenMs,
+					generationMs = generationMs,
 				),
 			)
 
@@ -564,10 +590,23 @@ sealed interface EngineEvent {
 		val discardedPartial: Boolean,
 	) : EngineEvent
 
+	/**
+	 * A round's answer is complete.
+	 *
+	 * The two timings are what this round actually measured, not figures the
+	 * host reconstructs afterwards: a host receives no event for a tool-call
+	 * fragment arriving, and a wall clock read by the UI can be corrected
+	 * mid-answer. Both are null when the round produced no visible output
+	 * (thinking only, or a stream that ended before its first chunk).
+	 */
 	data class RoundFinished(
 		val round: Int,
 		val reason: FinishReason,
 		val usage: EngineUsage?,
+		/** Request sent to first visible token: text or a tool call, never reasoning. */
+		val timeToFirstTokenMs: Long? = null,
+		/** First visible token to the end of the stream, in milliseconds. */
+		val generationMs: Long? = null,
 	) : EngineEvent
 	data class Finished(val reason: FinishReason) : EngineEvent
 	/**
@@ -658,6 +697,29 @@ private data class Execution(
  * tool echoing a document back at the model does not become the log.
  */
 private const val ERROR_CHARS = 160
+
+/**
+ * Whether this chunk is the first thing the user can see.
+ *
+ * Reasoning is generated output the provider bills, but it is not the answer
+ * and its time is not writing time; the speed figure divides the visible tokens
+ * by the interval this opens. A tool call counts as visible output: its
+ * arguments are generated tokens too, and a round that only asks for a tool used
+ * to report completion tokens with no window at all, which the turn total then
+ * divided by the *other* rounds' windows.
+ *
+ * Block markers do not count: `TextStart` is followed by the delta that carries
+ * the token, and starting the clock on the marker would report a first-token
+ * latency for a block that never produced one.
+ */
+private fun StreamChunk.startsVisibleOutput(): Boolean = when (this) {
+	is StreamChunk.TextDelta,
+	is StreamChunk.ToolCallStart,
+	is StreamChunk.ToolCallDelta,
+	-> true
+
+	else -> false
+}
 
 /** One failed attempt, kept together so the retry policy sees all of it. */
 private data class AttemptFailure(

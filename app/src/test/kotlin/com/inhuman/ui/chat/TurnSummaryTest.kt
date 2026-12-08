@@ -67,6 +67,39 @@ class TurnSummaryTest {
 	}
 
 	@Test
+	fun `thinking time is not borrowed from the writing window`() {
+		// A round that only thought has no visible window, so its tokens are all
+		// reasoning and must not enter the quotient. Before this, the turn total
+		// summed every completion token and divided it by the writing windows of
+		// the rounds that did write: a reasoner's 800 thinking tokens plus 300
+		// prose tokens over three seconds reported 366 tok/s.
+		val total = aggregateUsage(
+			listOf(
+				UsageUi(completionTokens = 800, reasoningTokens = 800),
+				UsageUi(completionTokens = 300, reasoningTokens = 0, generationMs = 3000),
+			),
+		)!!
+
+		assertEquals(1100, total.completionTokens)
+		assertEquals(800, total.reasoningTokens)
+		assertEquals(3000L, total.generationMs)
+		assertEquals(100.0, total.tokensPerSecond!!, 0.01)
+	}
+
+	@Test
+	fun `a turn whose rounds each reasoned divides only their visible share`() {
+		val total = aggregateUsage(
+			listOf(
+				UsageUi(completionTokens = 500, reasoningTokens = 400, generationMs = 1000),
+				UsageUi(completionTokens = 300, reasoningTokens = 200, generationMs = 2000),
+			),
+		)!!
+
+		// (100 + 100) visible tokens over (1 + 2) seconds.
+		assertEquals(200.0 / 3.0, total.tokensPerSecond!!, 0.01)
+	}
+
+	@Test
 	fun `no usage at all is no line`() {
 		assertNull(aggregateUsage(emptyList()))
 		assertNull(aggregateUsage(listOf(UsageUi())))

@@ -769,6 +769,15 @@ internal val ChatMessageUi.isTurnRoot: Boolean
  * field mean different things (a provider that reports no cache hit versus one
  * that does not report caching at all), so nullable fields are preserved rather
  * than defaulted.
+ *
+ * **`completionTokens` includes reasoning, and `reasoningTokens` is a subset of
+ * it.** That is the billed total, and every adapter normalizes to it: DeepSeek's
+ * `completion_tokens_details.reasoning_tokens` is a detail of
+ * `completion_tokens`, Anthropic's `output_tokens` already contains
+ * `thinking_tokens`, Gemini's decoder adds `thoughtsTokenCount` to
+ * `candidatesTokenCount`, and the Responses API's `output_tokens` contains
+ * `reasoning_tokens`. The two fields are not alternatives, so do not add them
+ * together anywhere.
  */
 data class UsageUi(
 	val promptTokens: Int? = null,
@@ -776,23 +785,48 @@ data class UsageUi(
 	val cachedPromptTokens: Int? = null,
 	val reasoningTokens: Int? = null,
 	/**
-	 * Milliseconds from the request being sent to the first token arriving.
+	 * Milliseconds from the request being sent to the first *visible* token.
 	 *
 	 * Separate from the total because it is the number a user actually feels:
 	 * a reasoning model can spend many seconds here before a single character
-	 * appears, and without it a slow start looks like a hang.
+	 * appears, and without it a slow start looks like a hang. The clock starts
+	 * at the request, so it also contains the wait for the provider and the
+	 * prefill; it stops at the first text or tool-call fragment, never at a
+	 * reasoning token.
 	 */
 	val timeToFirstTokenMs: Long? = null,
-	/** Milliseconds from first token to the stream finishing. */
+	/**
+	 * Milliseconds from that first visible token to the stream finishing.
+	 *
+	 * Measured by `ChatEngine`: it sees every chunk, including the tool-call
+	 * fragments a host never receives as an event, so a round that only asks for
+	 * a tool still has a window. Monotonic, so a clock correction mid-answer
+	 * cannot make it negative.
+	 */
 	val generationMs: Long? = null,
 ) {
 	/**
-	 * Output tokens per second, over the generating period only.
+	 * Visible output tokens per second, over the writing window only.
 	 *
-	 * Measured from the first token rather than from the request, because
-	 * including the wait for the first one folds two unrelated things together
-	 * -- how fast the model writes, and how long it thought first -- and
-	 * produces a number that moves for reasons the reader cannot see.
+	 * ## Which tokens
+	 *
+	 * The window starts at the first visible token and excludes thinking, so it
+	 * is writing time. The numerator must be writing tokens too, and the raw
+	 * completion is not: providers count reasoning in it (see the class note).
+	 * Dividing the whole completion by the visible window counted tokens that
+	 * were produced *before* the window opened -- a reasoner that thought 2000
+	 * tokens and then wrote 300 in three seconds reported 766 tok/s, the
+	 * arithmetic equivalent of measuring a walk with the taxi ride included.
+	 * Both sides now describe the same tokens.
+	 *
+	 * ## Why the window is not measured here
+	 *
+	 * [generationMs] and [timeToFirstTokenMs] come from the engine, which
+	 * measures with a monotonic clock from the stream it is already consuming.
+	 * The previous host-side timestamp was set inside the 40 ms publish throttle
+	 * (so it could start late) and only when *text* arrived (so tool-only rounds
+	 * had no window at all but still reported tokens, which their turn total
+	 * then divided by the other rounds' windows).
 	 *
 	 * **Null below a minimum window, and that floor is the point.** A one-word
 	 * answer arrives whole: the first and last deltas are milliseconds apart, so
@@ -803,10 +837,10 @@ data class UsageUi(
 	 */
 	val tokensPerSecond: Double?
 		get() {
-			val completion = completionTokens ?: return null
+			val visible = visibleCompletionTokens ?: return null
 			val ms = generationMs ?: return null
-			if (ms < MIN_SPEED_WINDOW_MS || completion <= 0) return null
-			return completion * 1000.0 / ms
+			if (ms < MIN_SPEED_WINDOW_MS || visible <= 0) return null
+			return visible * 1000.0 / ms
 		}
 
 	/** Whether the speed figure was withheld for being too small a sample. */
@@ -815,9 +849,22 @@ data class UsageUi(
 			// Held in locals so the null checks smart-cast: the `!!` this
 			// replaces was on a receiver the compiler had already narrowed,
 			// which is a warning rather than a safeguard.
-			val completion = completionTokens ?: return false
+			val visible = visibleCompletionTokens ?: return false
 			val ms = generationMs ?: return false
-			return completion > 0 && ms < MIN_SPEED_WINDOW_MS
+			return visible > 0 && ms < MIN_SPEED_WINDOW_MS
+		}
+
+	/**
+	 * Completion tokens that were not reasoning: what the writing window covers.
+	 *
+	 * Null when the provider reported no completion at all, and clamped because
+	 * a provider is free to report a reasoning count a little above the
+	 * completion it belongs to. A negative numerator would show a negative
+	 * speed instead of a missing one.
+	 */
+	private val visibleCompletionTokens: Int?
+		get() = completionTokens?.let { completion ->
+			(completion - (reasoningTokens ?: 0)).coerceAtLeast(0)
 		}
 
 	/**

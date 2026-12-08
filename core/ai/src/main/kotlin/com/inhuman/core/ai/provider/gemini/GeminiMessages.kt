@@ -247,6 +247,8 @@ internal class GeminiDecoder {
 	private var promptTokens: Int? = null
 	private var completionTokens: Int? = null
 	private var totalTokens: Int? = null
+	/** The `thoughtsTokenCount` share of [completionTokens]. */
+	private var reasoningTokens: Int? = null
 	private var cachedTokens: Int? = null
 	private var finished = false
 
@@ -256,7 +258,17 @@ internal class GeminiDecoder {
 			.getOrNull() ?: return emptyList()
 		root["usageMetadata"]?.jsonObject?.let { usage ->
 			promptTokens = usage["promptTokenCount"]?.jsonPrimitive?.intOrNull
-			completionTokens = usage["candidatesTokenCount"]?.jsonPrimitive?.intOrNull
+			val candidates = usage["candidatesTokenCount"]?.jsonPrimitive?.intOrNull
+			val thoughts = usage["thoughtsTokenCount"]?.jsonPrimitive?.intOrNull
+			reasoningTokens = thoughts
+			// Gemini reports thoughts beside the candidates and prices them as
+			// output, so `completionTokens` is normalized to the billed total:
+			// the thought count is a subset of it, matching DeepSeek, Anthropic
+			// and the Responses API. The speed figure subtracts it back out.
+			completionTokens = when {
+				candidates == null && thoughts == null -> null
+				else -> (candidates ?: 0) + (thoughts ?: 0)
+			}
 			totalTokens = usage["totalTokenCount"]?.jsonPrimitive?.intOrNull
 			cachedTokens = usage["cachedContentTokenCount"]?.jsonPrimitive?.intOrNull
 		}
@@ -343,6 +355,7 @@ internal class GeminiDecoder {
 					completionTokens = completion,
 					totalTokens = totalTokens,
 					cachedPromptTokens = cachedTokens,
+					reasoningTokens = reasoningTokens,
 				),
 			)
 		}

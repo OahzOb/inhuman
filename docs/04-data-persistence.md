@@ -495,7 +495,7 @@ The lifetime rule is in the row, not the directory:
 | `reasoning` | **Part of the request, not display state.** Replaying a thinking turn without `reasoning_content` is HTTP 400 — see [03-ai-provider.md](03-ai-provider.md). |
 | `model`, `finishReason`, `createdAt` | Provenance. |
 | `promptTokens`, `completionTokens`, `cachedPromptTokens`, `reasoningTokens` | All nullable, so `0` and "not reported" stay distinguishable. |
-| `timeToFirstTokenMs`, `generationMs` | Measured latency. |
+| `timeToFirstTokenMs`, `generationMs` | Latency measured by `ChatEngine`, not by the host: request → first **visible** token (text or a tool-call fragment, never a reasoning token), then that token → end of the stream, both from a monotonic clock. Stored because the footer is rebuilt from rows after a reload. |
 | `selectedChildId` | Which child branch is shown, stored **on the parent**. |
 | `error` | A failed turn's message. |
 | `toolCallsJson` | The assistant turn's requested calls, as a JSON array in a TEXT column — text because it is only ever read and written whole. |

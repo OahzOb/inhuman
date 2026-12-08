@@ -165,13 +165,18 @@ class DemoProvider(
 
 		emitted.forEachIndexed { index, call -> emitCall(index, call) }
 
+		// The billed total, with the reasoning as a subset of it, the way every
+		// real adapter reports usage. Counting only the answer here would make
+		// the demo's speed mean something the real providers' speeds do not.
+		val reasoning = reasoningFor(calls)
+		val completion = (answer.length + reasoning.length) / 4
 		emit(
 			StreamChunk.Usage(
 				promptTokens = 128,
-				completionTokens = answer.length / 4,
-				totalTokens = 128 + answer.length / 4,
+				completionTokens = completion,
+				totalTokens = 128 + completion,
 				cachedPromptTokens = 96,
-				reasoningTokens = reasoningFor(calls).length / 4,
+				reasoningTokens = reasoning.length / 4,
 			),
 		)
 

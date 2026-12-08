@@ -3316,3 +3316,35 @@ The success signal of a bounds pass is `outWidth > 0`. Keep the stream-null chec
 before the first decode (that one *is* a failure) and never re-use the decode
 result as the signal. The log said `inline image opened nothing path=…` for every
 image, which is what a false negative looks like.
+
+### A60. A speed is visible tokens over visible time, and the two halves must be the same tokens
+
+`UsageUi.tokensPerSecond` used to divide the provider's **whole** completion by a
+window that started at the first **text** delta. Every adapter's completion count
+includes reasoning -- DeepSeek's `completion_tokens_details.reasoning_tokens`,
+Anthropic's `output_tokens_details.thinking_tokens`, Gemini's `thoughtsTokenCount`
+and the Responses API's `reasoning_tokens` are all subsets of the completion they
+price -- so a thinking model was reporting its thinking tokens as prose: a turn
+that thought 2000 tokens and then wrote 300 in three seconds showed 766 tok/s.
+
+The rule is now:
+
+- **Numerator:** `completionTokens - reasoningTokens`. Each adapter normalizes
+  `completionTokens` to the billed total and reports the reasoning share as a
+  subset of it (Gemini's decoder adds `thoughtsTokenCount` to
+  `candidatesTokenCount`; Anthropic's decoder reads
+  `output_tokens_details.thinking_tokens`; never add the two fields together).
+- **Denominator:** measured by `ChatEngine` from the first *visible* token -- a
+  text delta or a tool-call fragment, **never** a reasoning token -- to the end of
+  the stream, with `System.nanoTime`. Both facts matter: the host never receives a
+  chunk for a tool-call fragment, and its old timestamp was taken inside the 40 ms
+  publish throttle and only on text, so a tool-only round reported tokens with no
+  window at all and the turn footer divided them by the *other* rounds' writing
+  time. The engine sees every chunk, so every round with output has a window.
+
+A round that only thought has no visible window and no visible tokens: it adds the
+same count to `completion` and `reasoning` and no time, so `aggregateUsage` is
+neutral on it. `MIN_SPEED_WINDOW_MS = 100` still withholds jitter, and "too short
+to measure" appears only when there *were* visible tokens. Rows stored before this
+keep the numbers they were written with; the footer re-aggregates stored rows, so
+only turns answered after the fix are measured this way.

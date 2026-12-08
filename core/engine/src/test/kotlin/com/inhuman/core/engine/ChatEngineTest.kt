@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -126,6 +127,103 @@ class ChatEngineTest {
 		assertTrue(events.any { it is EngineEvent.AssistantMessage })
 		assertTrue(events.any { it is EngineEvent.Finished })
 		assertTrue(events.none { it is EngineEvent.ToolCallResult })
+	}
+
+	@Test
+	fun `a thinking round's clock starts at its first visible token`() = runBlocking {
+		// The speed figure divides visible tokens by visible time, so the window
+		// must not open at the reasoning: a reasoner that thinks for a while
+		// before writing would otherwise charge the thinking to the writing and
+		// report a speed the answer never had. Both delays are real, and the
+		// assertions are lower bounds -- a loaded machine makes them larger.
+		val provider = object : ChatProvider {
+			override val id = "thinker"
+			override suspend fun listModels(): List<RemoteModel> = emptyList()
+			override fun stream(request: ChatRequest): Flow<StreamChunk> = flow {
+				emit(StreamChunk.ReasoningStart())
+				emit(StreamChunk.ReasoningDelta("thinking"))
+				emit(StreamChunk.ReasoningEnd())
+				delay(60)
+				emit(StreamChunk.TextDelta("answer"))
+				delay(60)
+				emit(StreamChunk.Finish(FinishReason.Stop))
+			}
+		}
+		val events = ChatEngine(provider).run(
+			EngineTurn(model = "model", messages = listOf(ChatMessage(Role.User, "q"))),
+		).toList()
+
+		val round = events.filterIsInstance<EngineEvent.RoundFinished>().single()
+		assertTrue("ttft=${round.timeToFirstTokenMs}", (round.timeToFirstTokenMs ?: -1) >= 50)
+		assertTrue("gen=${round.generationMs}", (round.generationMs ?: -1) >= 50)
+	}
+
+	@Test
+	fun `a round that only thought has no visible window`() = runBlocking {
+		val provider = object : ChatProvider {
+			override val id = "silent-thinker"
+			override suspend fun listModels(): List<RemoteModel> = emptyList()
+			override fun stream(request: ChatRequest): Flow<StreamChunk> = flow {
+				emit(StreamChunk.ReasoningStart())
+				emit(StreamChunk.ReasoningDelta("thinking"))
+				emit(StreamChunk.ReasoningEnd())
+				emit(
+					StreamChunk.Usage(
+						promptTokens = 10,
+						completionTokens = 40,
+						reasoningTokens = 40,
+					),
+				)
+				emit(StreamChunk.Finish(FinishReason.Stop))
+			}
+		}
+		val events = ChatEngine(provider).run(
+			EngineTurn(model = "model", messages = listOf(ChatMessage(Role.User, "q"))),
+		).toList()
+
+		val round = events.filterIsInstance<EngineEvent.RoundFinished>().single()
+		// No visible output means no writing window. The caller must not invent
+		// one: a speed needs both a window and visible tokens, and this round
+		// has neither.
+		assertNull(round.timeToFirstTokenMs)
+		assertNull(round.generationMs)
+		assertEquals(40, round.usage?.completionTokens)
+	}
+
+	@Test
+	fun `a round that only asks for a tool still has a generation window`() = runBlocking {
+		// The host never receives a chunk for a tool-call fragment; the engine
+		// does, which is why it measures the window. Without this the round's
+		// tokens were divided by the other rounds' writing time in the turn
+		// total.
+		val requests = AtomicInteger()
+		val provider = object : ChatProvider {
+			override val id = "tool-only"
+			override suspend fun listModels(): List<RemoteModel> = emptyList()
+			override fun stream(request: ChatRequest): Flow<StreamChunk> = flow {
+				if (requests.incrementAndGet() == 1) {
+					emit(StreamChunk.ToolCallStart(index = 0, id = "call-0", name = "probe"))
+					delay(60)
+					emit(StreamChunk.ToolCallDelta(index = 0, inputDelta = "{}"))
+					emit(StreamChunk.ToolCallEnd(index = 0))
+					emit(StreamChunk.Finish(FinishReason.ToolCalls))
+				} else {
+					emit(StreamChunk.TextDelta("done"))
+					emit(StreamChunk.Finish(FinishReason.Stop))
+				}
+			}
+		}
+		val events = ChatEngine(provider).run(
+			EngineTurn(
+				model = "model",
+				messages = listOf(ChatMessage(Role.User, "q")),
+				tools = listOf(PlainTool()),
+			),
+		).toList()
+
+		val first = events.filterIsInstance<EngineEvent.RoundFinished>().first()
+		assertNotNull(first.timeToFirstTokenMs)
+		assertTrue("gen=${first.generationMs}", (first.generationMs ?: -1) >= 50)
 	}
 
 	@Test

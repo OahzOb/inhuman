@@ -141,6 +141,15 @@ private fun ChatMessageUi.hasUnsettledCalls(): Boolean = toolCalls.any { call ->
  * and `UsageUi` keeps that distinction. The sums are over the rounds that
  * reported each field, so a provider that omits usage on one round still
  * produces a usable total.
+ *
+ * **The speed is a quotient of two sums, and both must describe the same
+ * tokens.** `UsageUi.completionTokens` includes reasoning, while
+ * `generationMs` is the visible answer's writing window (the engine opens it at
+ * the round's first text or tool-call fragment, never at a reasoning token), so
+ * the speed numerator is the summed completion *minus* the summed reasoning:
+ * thinking has no window here and must not borrow another round's. A round that
+ * only thought therefore adds its tokens and its reasoning in equal measure --
+ * nothing to the numerator -- and no time to the denominator.
  */
 internal fun aggregateUsage(usages: List<UsageUi>): UsageUi? {
 	if (usages.isEmpty()) return null
@@ -159,5 +168,11 @@ internal fun aggregateUsage(usages: List<UsageUi>): UsageUi? {
 		timeToFirstTokenMs = usages.firstNotNullOfOrNull { it.timeToFirstTokenMs },
 		generationMs = generation,
 	)
+	// `tokensPerSecond` divides `completionTokens - reasoningTokens` by this
+	// window, and the sums make that exact: a round that only thought adds the
+	// same count to both totals (nothing to the numerator) and no window to the
+	// denominator, so every token in the quotient was generated inside the
+	// windows that were added. Summing the raw completion instead is what made a
+	// thinking turn divide its reasoning tokens by its writing time.
 	return total.takeIf { it.hasAnything }
 }

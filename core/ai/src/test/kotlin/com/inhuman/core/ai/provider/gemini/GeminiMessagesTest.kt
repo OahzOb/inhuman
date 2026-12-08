@@ -97,6 +97,29 @@ class GeminiMessagesTest {
 	}
 
 	@Test
+	fun `thinking tokens are billed output and kept as their own count`() {
+		val chunks = GeminiDecoder().decode(
+			SseFrame(
+				event = null,
+				data = """
+					{"candidates":[{"content":{"parts":[{"text":"Hello"}]},"finishReason":"STOP"}],
+					 "usageMetadata":{"promptTokenCount":7,"candidatesTokenCount":2,
+					                  "thoughtsTokenCount":5,"totalTokenCount":14}}
+				""".trimIndent(),
+			),
+		)
+
+		val usage = chunks.filterIsInstance<StreamChunk.Usage>().single()
+		// Gemini reports thoughts beside the candidates but prices them as
+		// output. Completion is normalized to the billed total with the thought
+		// count as a subset, so the speed figure can subtract it; adding the two
+		// fields instead would double-count them.
+		assertEquals(7, usage.completionTokens ?: -1)
+		assertEquals(5, usage.reasoningTokens ?: -1)
+		assertEquals(14, usage.totalTokens ?: -1)
+	}
+
+	@Test
 	fun `function call becomes a complete tool call`() {
 		val chunks = GeminiDecoder().decode(
 			SseFrame(
