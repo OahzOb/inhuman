@@ -296,6 +296,11 @@ Instrument 皮肤的世界设定同源，但实现上最省、观感偏终端玩
 uiautomator dump 证明状态（Page 下首页服务行是文本按钮、对话页有「对话」
 眉线），再截图；`wm size` 覆盖与 `font_scale` 均在脚本里复位。
 
+- `serif-fallback-check.png`：`.md` 文件预览（纸页对话框）里的 GB2312 之外
+  生僻字、扩展 B 字符与 emoji——都由系统字体回退渲染，没有豆腐块；
+- `scene-composer-page.png`：内置示例「拾光」在纸页下的场景输入区——台词 /
+  动作 / 剧情 / 清除 四个方角标签与书写线输入区共存，不重叠。
+
 **单测**：`:app:testDebugUnitTest` 932 个用例、`:core:design` 11 个用例全绿
 （含新增 `WorkbenchIconsTest` 与 `WorkbenchSkinTest` 的构图/字阶断言）。
 
@@ -307,28 +312,25 @@ uiautomator dump 证明状态（Page 下首页服务行是文本按钮、对话�
 
 ### 8.3 待办（标 ✓ 的已落地）
 
-1. ✓ **弹窗与表单控件已纸页化，且调用点零改动。** `BenchAlertDialog` 镜像
-   Material `AlertDialog` 的全部参数，通过 import 别名切换，78 个调用点未改；
-   `BenchOutlinedTextField` 镜像两个 Material 重载（String / TextFieldValue），
-   61 个调用点未改；`BenchFilterChip` 95 个、`BenchSwitch` 4 个同理。
-   纸页侧：对话框是方角发丝线纸片；输入是「标签 + 书写线」；标签是方角描边
-   （选中 accent）；开关是刻线槽 + 方块指示。工作台侧全部委托原 Material 组件，
-   默认世界不动。`WideDialog`（助手编辑器、定时运行等自定义宽对话框）也按构图
-   切换容器。
-   **仍未收编**：一处 Material 填充 `TextField`（定时运行的内容框）与时间选择
-   胶囊；这两处属于同一批的漏网，下一步补齐；
+1. ✓ 弹窗、表单与图标的纸页化已全部落地：`BenchAlertDialog`（78 个调用点）、
+   `BenchOutlinedTextField`（61 个，含 String/TextFieldValue 两重载）、
+   `BenchFilterChip`（95 个）、`BenchSwitch`（4 个）通过 import 别名切换，
+   调用点零改动；`WideDialog` 与定时运行的内容框、时间选择同样已纸页化。
+   工作台分支一律委托原 Material 组件，默认世界不动；
 2. ✓ `SkinSwatch` 的 Page 预览已改为报头双线与文字线，不再是圆点；
-3. 场景 composer 的 mark chips 与 Page 输入区共存的人机检查（未做）；
-4. ✓ `verify-skins.ps1` 扩到四套皮肤：`page` 的 chip 指纹 133px（真机实测），
-   页世界底色按 Warm 纸 `F3EFE5` 断言（与工作台同族，脚本显式允许）；
-5. ✓ Page 正文衬线覆盖：`tools/fonts/make-serif-subset.ps1` 的子集是 **GB2312
-   全量 6,763 汉字 + ASCII + 常用全角标点 + 舞台装饰符**；GB2312 以外的生僻字
-   回退系统衬线（未做逐字真机抽查，属可接受风险）；
-6. 其余屏体内部的 Material 图标（聊天工具行、下拉菜单项、卡片内部等）仍在。
-   首页、对话首屏、设置页（头部/搜索/折页）、二级页头部与纸页弹窗/表单已经用
-   世界图标；逐屏收编时由 `WorkbenchIconsTest.stillBorrowed` 记账。
-- 8. ✓ 底部弹层（聊天菜单、新建面板、消息操作）在纸页下改为方角 + 页面底色；工作台保持 Material 默认圆角。
-- 9. ✓ 聊天的工具折叠段在纸页下改为发丝线分隔（不再有半透明填充面板）；工作台保持原面板。
-- 10. ✓ 文件列表行在纸页下改为发丝线行（无填充圆角卡片）；工作台保持原卡片。Moments 页面是内容页，保留自己的卡片语言（与场景页同理），不算未完成。
-7. ✓ 双栏信息栏已改为纸页一列（无填充面板/网格），见
-   `home-page-wide-railed.png`。
+3. ✓ 场景 composer 的人机检查（真机）：内置示例「拾光」在纸页下输入时，
+   台词/动作/剧情/清除 chips 与书写线输入区共存、不重叠，见
+   `scene-composer-page.png`；
+4. ✓ `verify-skins.ps1` 扩到四套皮肤（`page` 的 chip 指纹 133px，真机实测；
+   页世界底色按 Warm 纸 `F3EFE5` 断言），原生/手机/方形/深色全部通过；
+5. ✓ 衬线回退真机抽查：`.md` 预览里 GB2312 之外的生僻字、扩展 B 字符与 emoji
+   都由系统字体回退渲染，没有豆腐块，见 `serif-fallback-check.png`；
+6. ✓ 应用内 Material 图标收编：`benchIcon(icon, fallback)` 让工作台返回原图标、
+   纸页返回刻版图标；47 个图标名、15 个文件批量替换；场景页与 Moments 页
+   保留自己的语言；
+7. ✓ 底部弹层（聊天菜单、新建面板、消息操作）纸页下方角 + 页面底色；
+8. ✓ 聊天工具折叠段纸页下改发丝线分隔；文件列表行改发丝线行（无填充卡片）；
+9. ✓ 双栏信息栏改为纸页一列（无填充面板/网格）。
+
+**下一版入口**：超大字号下设置页/助手编辑器少数长文本控件的观感复查。场景页与
+Moments 的既有语言不属纸页范围。B Console 仍是 P1。
