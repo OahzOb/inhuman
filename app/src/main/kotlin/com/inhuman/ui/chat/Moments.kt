@@ -162,6 +162,7 @@ object Moments {
         }
         val text = obj.text("text")
         val author = obj.text("author")
+        val avatar = obj.text("avatar")
         val time = obj.text("time")
         val images = (obj["images"] as? JsonArray)?.mapNotNull { element ->
             (element as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
@@ -179,6 +180,10 @@ object Moments {
 
         if (text.length > MAX_TEXT) problems += "$subject.text is ${text.length} characters, over the $MAX_TEXT limit"
         if (author.length > MAX_AUTHOR) problems += "$subject.author is over the $MAX_AUTHOR-character limit"
+        if (avatar.isNotBlank() && !isWorkspaceImagePath(avatar)) {
+            problems += "$subject.avatar is not a workspace image path " +
+                "(relative to the workspace, one of ${IMAGE_EXTENSIONS.joinToString("/")})"
+        }
         if (time.length > MAX_TIME) problems += "$subject.time is over the $MAX_TIME-character limit"
         when (kind) {
             MomentsKind.Text -> {
@@ -211,6 +216,7 @@ object Moments {
             type = type,
             text = text,
             author = author,
+            avatar = avatar,
             time = time,
             images = images,
             title = title,
@@ -238,6 +244,7 @@ object Moments {
         }
         val text = obj.text("text")
         val author = obj.text("author")
+        val avatar = obj.text("avatar")
         val time = obj.text("time")
         if (text.isBlank()) problems += "$subject.text is required"
         if (text.length > MAX_COMMENT_TEXT) {
@@ -246,10 +253,14 @@ object Moments {
         if (author.length > MAX_COMMENT_AUTHOR) {
             problems += "$subject.author is over the $MAX_COMMENT_AUTHOR-character limit"
         }
+        if (avatar.isNotBlank() && !isWorkspaceImagePath(avatar)) {
+            problems += "$subject.avatar is not a workspace image path " +
+                "(relative to the workspace, one of ${IMAGE_EXTENSIONS.joinToString("/")})"
+        }
         if (time.length > MAX_COMMENT_TIME) {
             problems += "$subject.time is over the $MAX_COMMENT_TIME-character limit"
         }
-        return MomentsComment(author = author, text = text, time = time)
+        return MomentsComment(author = author, text = text, time = time, avatar = avatar)
     }
 
     /**
@@ -404,6 +415,8 @@ data class MomentsPost(
     val summary: String,
     /** Other voices under this post, in display order. */
     val comments: List<MomentsComment> = emptyList(),
+    /** The round avatar beside the name; a workspace image path, blank for a monogram. */
+    val avatar: String = "",
 )
 
 /** One name-and-text line under a post. */
@@ -411,6 +424,8 @@ data class MomentsComment(
     val author: String,
     val text: String,
     val time: String,
+    /** A workspace image path for this commenter's avatar, blank for a monogram. */
+    val avatar: String = "",
 )
 
 /** One valid file's posts, in the order they were written. */

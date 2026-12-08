@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -344,19 +345,12 @@ private fun MomentCard(
 			verticalAlignment = Alignment.CenterVertically,
 			horizontalArrangement = Arrangement.spacedBy(10.dp),
 		) {
-			Box(
-				modifier = Modifier
-					.size(34.dp)
-					.clip(CircleShape)
-					.background(MaterialTheme.colorScheme.secondaryContainer),
-				contentAlignment = Alignment.Center,
-			) {
-				Text(
-					text = monogramOf(author.ifBlank { stringResource(R.string.moments_page_title) }),
-					style = MaterialTheme.typography.titleSmall,
-					color = MaterialTheme.colorScheme.onSecondaryContainer,
-				)
-			}
+			MomentAvatar(
+				name = author,
+				path = post.avatar,
+				workspaceId = workspaceId,
+				size = 34.dp,
+			)
 			Column(modifier = Modifier.weight(1f)) {
 				Text(
 					text = author.ifBlank { stringResource(R.string.moments_page_title) },
@@ -392,30 +386,88 @@ private fun MomentCard(
 		}
 		if (post.comments.isNotEmpty()) {
 			HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-			MomentComments(post.comments)
+			MomentComments(post.comments, workspaceId)
 		}
 	}
 }
 
 /** The generated comments under a post, one name-and-text line each. */
 @Composable
-private fun MomentComments(comments: List<MomentsComment>) {
+private fun MomentComments(comments: List<MomentsComment>, workspaceId: String?) {
 	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 		comments.forEach { comment ->
-			Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-				Text(
-					text = comment.author.ifBlank {
+			Row(
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+				verticalAlignment = Alignment.Top,
+			) {
+				MomentAvatar(
+					name = comment.author.ifBlank {
 						stringResource(R.string.moments_page_anonymous)
 					},
-					style = MaterialTheme.typography.labelMedium,
-					color = MaterialTheme.colorScheme.primary,
+					path = comment.avatar,
+					workspaceId = workspaceId,
+					size = 22.dp,
 				)
-				Text(
-					text = comment.text,
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
+				Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+					Text(
+						text = comment.author.ifBlank {
+							stringResource(R.string.moments_page_anonymous)
+						},
+						style = MaterialTheme.typography.labelMedium,
+						color = MaterialTheme.colorScheme.primary,
+					)
+					Text(
+						text = comment.text,
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
 			}
+		}
+	}
+}
+
+/** A round avatar: the workspace image when one is named, otherwise the monogram. */
+@Composable
+private fun MomentAvatar(
+	name: String,
+	path: String,
+	workspaceId: String?,
+	size: Dp,
+) {
+	val context = LocalContext.current
+	var bitmap by remember(path, workspaceId) { mutableStateOf<ImageBitmap?>(null) }
+	LaunchedEffect(path, workspaceId) {
+		if (path.isBlank() || workspaceId == null) return@LaunchedEffect
+		bitmap = withContext(Dispatchers.IO) {
+			loadWorkspaceImage(context, workspaceId, path)
+		}
+	}
+	Box(
+		modifier = Modifier
+			.size(size)
+			.clip(CircleShape)
+			.background(MaterialTheme.colorScheme.secondaryContainer),
+		contentAlignment = Alignment.Center,
+	) {
+		val image = bitmap
+		if (image != null) {
+			Image(
+				bitmap = image,
+				contentDescription = null,
+				contentScale = ContentScale.Crop,
+				modifier = Modifier.fillMaxSize(),
+			)
+		} else {
+			Text(
+				text = monogramOf(name.ifBlank { stringResource(R.string.moments_page_title) }),
+				style = if (size < 30.dp) {
+					MaterialTheme.typography.labelMedium
+				} else {
+					MaterialTheme.typography.titleSmall
+				},
+				color = MaterialTheme.colorScheme.onSecondaryContainer,
+			)
 		}
 	}
 }
@@ -432,9 +484,9 @@ private fun MomentPhotos(
 		MomentPhoto(
 			path = paths.first(),
 			workspaceId = workspaceId,
-			modifier = Modifier
-				.fillMaxWidth()
-				.aspectRatio(4f / 3f),
+			modifier = Modifier.fillMaxWidth(),
+			naturalRatio = true,
+			fit = true,
 			onClick = { onClick(paths.first()) },
 		)
 		return
@@ -452,6 +504,7 @@ private fun MomentPhotos(
 						modifier = Modifier
 							.weight(1f)
 							.aspectRatio(1f),
+						fit = true,
 						onClick = { onClick(path) },
 					)
 				}
@@ -468,6 +521,10 @@ private fun MomentPhoto(
 	path: String,
 	workspaceId: String?,
 	modifier: Modifier = Modifier,
+	/** Letterbox rather than crop: a photo post shows the whole image. */
+	fit: Boolean = false,
+	/** The single-photo post sizes itself from the bitmap's own ratio. */
+	naturalRatio: Boolean = false,
 	onClick: () -> Unit,
 ) {
 	val context = LocalContext.current
@@ -484,8 +541,24 @@ private fun MomentPhoto(
 		bitmap = loaded
 		failed = loaded == null
 	}
+	// A single photo keeps the image's own shape (within a sane bound), so a
+	// portrait render is not cropped to 4:3 and a wide one is not cropped to a
+	// square. A multi-photo grid keeps square cells, but letterboxes instead of
+	// cutting the picture.
+	val ratio = if (naturalRatio) {
+		bitmap?.let { image ->
+			(image.width.toFloat() / image.height.coerceAtLeast(1)).coerceIn(0.55f, 2.2f)
+		}
+	} else {
+		null
+	}
+	val boxModifier = if (naturalRatio) {
+		modifier.aspectRatio(ratio ?: (4f / 3f))
+	} else {
+		modifier
+	}
 	Box(
-		modifier = modifier
+		modifier = boxModifier
 			.clip(RoundedCornerShape(LocalWorkbenchCorners.current.chip))
 			.background(MaterialTheme.colorScheme.surfaceVariant)
 			.clickable(enabled = bitmap != null, onClick = onClick),
@@ -496,7 +569,7 @@ private fun MomentPhoto(
 			Image(
 				bitmap = image,
 				contentDescription = null,
-				contentScale = ContentScale.Crop,
+				contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
 				modifier = Modifier.fillMaxSize(),
 			)
 		} else if (failed) {

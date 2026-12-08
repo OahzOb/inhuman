@@ -301,5 +301,59 @@ class MomentsTest {
         assertTrue(result.content.contains("title is required"))
     }
 
+    @Test
+    fun `a post and a comment can name their own avatar`() {
+        val check = Moments.parse(
+            """{"posts":[{"type":"text","text":"hi","author":"白露",
+              "avatar":"generated/me.png",
+              "comments":[{"author":"旧档案","text":"嗯","avatar":"generated/friend.jpg"}]}]}""",
+        )
+
+        assertTrue(check.issues(), check.ok)
+        val post = check.file!!.posts.first()
+        assertEquals("generated/me.png", post.avatar)
+        assertEquals("generated/friend.jpg", post.comments.first().avatar)
+    }
+
+    @Test
+    fun `an avatar must be a workspace image path`() {
+        val check = Moments.parse(
+            """{"posts":[{"type":"text","text":"hi","avatar":"https://example.com/a.png"}]}""",
+        )
+
+        assertFalse(check.ok)
+        assertTrue(check.problems.any { it.contains("avatar is not a workspace image path") })
+    }
+
+    @Test
+    fun `the tool refuses a missing avatar and publishes a real one`() {
+        val (workspace, root) = workspace()
+        write(
+            root,
+            "moments/avatar.json",
+            """{"posts":[{"type":"text","text":"hi","author":"白露",
+              "avatar":"generated/me.png",
+              "comments":[{"author":"旧档案","text":"嗯","avatar":"generated/friend.png"}]}]}""",
+        )
+
+        val missing = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/avatar.json"}"""))
+        }
+        assertTrue(missing.isError)
+        assertTrue(missing.content.contains("posts[0].avatar: no such file"))
+        assertTrue(missing.content.contains("posts[0].comments[0].avatar: no such file"))
+
+        val png = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        )
+        File(root, "generated").mkdirs()
+        File(root, "generated/me.png").writeBytes(png)
+        File(root, "generated/friend.png").writeBytes(png)
+        val published = runBlocking {
+            PostMomentsTool(workspace).execute(arguments("""{"path":"moments/avatar.json"}"""))
+        }
+        assertFalse("a real avatar must publish: ${published.content}", published.isError)
+    }
+
     private fun MomentsCheck.issues(): String = problems.joinToString("; ")
 }

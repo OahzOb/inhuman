@@ -3298,8 +3298,8 @@ It is a host-attached workshop helper (`WorkshopToolsPlan`), not a `ToolCatalog`
 
 Do not parse posts out of the reply text (this is the "do not depend on the model obeying
 a format" rule again), do not render the full posts in the transcript, and do not accept
-a URL or an absolute path as an image: images are workspace-relative paths drawn by
-`loadWorkspaceImage`, normally a path an image tool just returned. Keep the format parser
+a URL or an absolute path as an image or an `avatar`: both are workspace-relative paths drawn by
+`loadWorkspaceImage`, normally a path an image tool just returned; an `avatar` is one more such workspace image (round-cropped), never a fetched URL. Keep the format parser
 and the tool's checks in `Moments.kt`, keep the root flat and bounded
 (`moments/<slug>.json`, 100 files, 8 MiB), and remember comments are post content in the same file: do not add likes,
 writable replies or a second turn loop to the page without a separate product decision.

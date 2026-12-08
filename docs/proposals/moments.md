@@ -35,6 +35,7 @@
 - **帖子页是读者。** 打开时扫描工作区 `moments/` 下的合法文件，按文件修改时间从新到旧
   铺成信息流；一条帖子按类型画成文字/照片九宫格/链接卡。缺图、坏文件逐条显示，不拖垮
   整页。图片只从工作区读（复用 `loadWorkspaceImage` 与 `ImageViewerDialog`），从不联网。
+- **图片按自己的比例显示，不裁切；作者和评论都可以有头像。** 单张照片按原图宽高比铺开（极端长图/宽图有上下限），多张图的方形格子用 letterbox 而不是裁切。帖子作者和每条评论都可以带一个可选的 `avatar`：工作区里的图片，圆形显示；不给就用名字首字。
 - **每条帖子可以带几条生成的评论。** 评论和帖子写在同一份文件里（`comments` 数组，每条有作者和正文），页面按顺序画在帖子下面；它是内容，不是用户回复入口——读者要说话仍在聊天里。
 - **一次请求，无第二循环。** 出图工具和 `post_moments` 都在同一回合的工具循环里；没有
   隐藏的第二次完成、没有每帖一次请求、没有 DB 表。Rewind/workspace 快照会连同帖子文件
@@ -58,9 +59,9 @@
 {
   "version": 1,
   "posts": [
-    {"type": "text", "author": "雨夜电台", "time": "23:40", "text": "..."},
+    {"type": "text", "author": "雨夜电台", "avatar": "generated/me.png", "time": "23:40", "text": "..."},
     {"type": "photo", "text": "...", "images": ["generated/a.png", "generated/b.jpg"]},
-    {"type": "text", "text": "...", "comments": [{"author": "白露", "text": "算我一个。"}]},
+    {"type": "text", "text": "...", "comments": [{"author": "白露", "avatar": "generated/bai.png", "text": "算我一个。"}]},
     {"type": "link", "title": "...", "source": "...", "summary": "..."}
   ]
 }
@@ -75,6 +76,7 @@
 | link | title 必填 ≤ 80，source ≤ 60，summary ≤ 400；不抓取 URL |
 | 文件 | ≤ 64 KiB；路径必须是 `moments/<小写 slug>.json` |
 | 评论 | 0–5 条/帖子；正文 ≤ 300，作者 ≤ 40，时间 ≤ 30；可省略；没有用户回复或点赞 |
+| 头像 | 作者和每条评论都可带可选 `avatar`：一张工作区图片（png/jpg/jpeg/webp/gif）；圆形显示，缺省用名字首字 |
 | 图片 | 必须存在、≤ 24 MiB、文件头是真实图片（PNG/JPEG/GIF/WebP） |
 
 类型是封闭集合（text/photo/link），未知类型由工具报错返回给模型修；页面只读 app 校验过的

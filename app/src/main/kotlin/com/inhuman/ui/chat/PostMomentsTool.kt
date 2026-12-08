@@ -47,16 +47,18 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
             "into the reply, and do not write them into the message arguments. " +
             "Path: moments/<lower-case-name>.json. File format: " +
             "{\"version\":1,\"posts\":[...]}, 1-${Moments.MAX_POSTS} posts. A post is " +
-            "{\"type\":\"text\"|\"photo\"|\"link\",\"text\":...,\"author\":optional," +
+            "{\"type\":\"text\"|\"photo\"|\"link\",\"text\":...,\"author\":optional display name," +
+            "\"avatar\":optional workspace image path for the round avatar," +
             "\"time\":optional display time,\"images\":[workspace paths] for photo, " +
             "\"title\"/\"source\"/\"summary\" for link, and optional \"comments\":" +
-            "[{\"author\":...,\"text\":...}] (1-${Moments.MAX_COMMENTS} generated comments " +
+            "[{\"author\":...,\"text\":...,\"avatar\":optional workspace image path}] " +
+            "(1-${Moments.MAX_COMMENTS} generated comments " +
             "from other voices under the post; comments are content, the user has no reply " +
             "button). Body at most ${Moments.MAX_TEXT} " +
-            "characters; photo has 1-${Moments.MAX_IMAGES} images; images must be workspace " +
-            "files (for example the path a generate_image/comfy_image call returned), never " +
-            "URLs. Generate images with the image tools only when the user asked for pictures; " +
-            "each generation spends the selected backend's budget."
+            "characters; photo has 1-${Moments.MAX_IMAGES} images; images and avatars must be " +
+            "workspace files (for example the path a generate_image/comfy_image call returned), " +
+            "never URLs. Generate images with the image tools only when the user asked for " +
+            "pictures; each generation spends the selected backend's budget."
 
     override val parameters: Map<String, Any?> = mapOf(
         "type" to "object",
@@ -107,14 +109,27 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
                     check.problems.joinToString("\n") { "- $it" },
             )
         }
-        val imageProblems = parsed.posts
-            .flatMapIndexed { postIndex, post ->
-                post.images.mapIndexedNotNull { imageIndex, image ->
+        val imageProblems = buildList {
+            parsed.posts.forEachIndexed { postIndex, post ->
+                post.images.forEachIndexed { imageIndex, image ->
                     Moments.imageProblem(workspace, image)?.let { problem ->
-                        "posts[$postIndex].images[$imageIndex]: $problem"
+                        add("posts[$postIndex].images[$imageIndex]: $problem")
+                    }
+                }
+                if (post.avatar.isNotBlank()) {
+                    Moments.imageProblem(workspace, post.avatar)?.let { problem ->
+                        add("posts[$postIndex].avatar: $problem")
+                    }
+                }
+                post.comments.forEachIndexed { commentIndex, comment ->
+                    if (comment.avatar.isNotBlank()) {
+                        Moments.imageProblem(workspace, comment.avatar)?.let { problem ->
+                            add("posts[$postIndex].comments[$commentIndex].avatar: $problem")
+                        }
                     }
                 }
             }
+        }
         if (imageProblems.isNotEmpty()) {
             return ToolResult.error(
                 "$path names images that cannot be shown:\n" +
