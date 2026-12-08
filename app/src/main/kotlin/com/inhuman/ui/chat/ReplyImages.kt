@@ -79,6 +79,43 @@ internal object ReplyImages {
 	/** How many named images this reply has that will not be drawn inline. */
 	fun omitted(text: String): Int = (allPaths(text).size - MAX_IMAGES).coerceAtLeast(0)
 
+	/** A reply split into prose and pictures, in document order. */
+	sealed interface Segment {
+		data class Prose(val text: String) : Segment
+		data class Image(val path: String) : Segment
+	}
+
+	/**
+	 * Split a reply so each picture becomes the app's own composable.
+	 *
+	 * The markdown library draws an image link as an inline placeholder and never
+	 * called the `image` component slot this app supplied -- a 625 KB log across
+	 * two releases contained zero traces of it -- so a tap could not be attached
+	 * from inside the renderer. Splitting first puts every picture in our own
+	 * `Image` with our own `clickable`, in the order the model wrote them.
+	 *
+	 * Only an image alone on its line is split out: one embedded mid-sentence
+	 * stays prose, because splitting a paragraph would break the formatting
+	 * around it.
+	 */
+	fun segments(text: String): List<Segment> {
+		val parts = mutableListOf<Segment>()
+		var cursor = 0
+		for (match in LINK.findAll(text)) {
+			val path = match.groupValues[1]
+			if (!isWorkspaceImage(path)) continue
+			val lineStart = text.lastIndexOf('\n', match.range.first).let { if (it < 0) 0 else it + 1 }
+			val lineEnd = text.indexOf('\n', match.range.last).let { if (it < 0) text.length else it }
+			val line = text.substring(lineStart, lineEnd)
+			if (line.trim() != match.value.trim()) continue
+			if (lineStart > cursor) parts += Segment.Prose(text.substring(cursor, lineStart))
+			parts += Segment.Image(path)
+			cursor = minOf(lineEnd + 1, text.length)
+		}
+		if (cursor < text.length) parts += Segment.Prose(text.substring(cursor))
+		return parts.filter { it !is Segment.Prose || it.text.isNotBlank() }
+	}
+
 	/** Whether [path] is something this app will draw from the workspace. */
 	fun isWorkspaceImage(path: String): Boolean {
 		if (path.isEmpty() || path.length > 240) return false
@@ -139,12 +176,24 @@ internal fun loadWorkspaceImage(
 ): ImageBitmap? {
 	val uri = workspaceFileUri(context, workspaceId, path)
 	val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-	runCatching {
+	val opened = runCatching {
 		context.contentResolver.openInputStream(uri)?.use {
 			BitmapFactory.decodeStream(it, null, bounds)
 		}
-	}.onFailure { Diag.w("image", "inline image could not be read") }
-	if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+	}.onFailure {
+		// The path is workspace-relative metadata (it can carry a title word) and
+		// it is the one fact that makes a phone log diagnosable; the body of the
+		// message never enters diagnostics.
+		Diag.w("image", "inline image could not be read path=$path ${it.javaClass.simpleName}")
+	}.getOrNull()
+	if (opened == null) {
+		Diag.w("image", "inline image opened nothing path=$path")
+		return null
+	}
+	if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+		Diag.w("image", "inline image has no bounds path=$path")
+		return null
+	}
 	var sample = 1
 	while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxDimension) {
 		sample *= 2

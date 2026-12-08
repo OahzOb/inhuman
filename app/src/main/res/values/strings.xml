@@ -2208,4 +2208,5 @@
 	<string name="settings_vision_body">允许 agent 把工作区里的图片附到它自己的下一次请求里，这样它能看到自己生成的图、或你放进去的截图。图片会随请求发送给你的模型服务商；关闭时这个工具在列表里不出现。</string>
 	<string name="chat_images_omitted">另有 %1$d 张图没有内联显示；它们在会话的工作区里，可从对应的工具结果那条记录看到。</string>
 	<string name="chat_images_missing">%1$d 张图读不到（可能已被移动或删除）：</string>
+	<string name="chat_images_missing_one">读不到这张图（可能已被移动或删除）：%1$s</string>
 </resources>

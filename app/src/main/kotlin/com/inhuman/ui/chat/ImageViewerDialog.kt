@@ -1,12 +1,17 @@
 package com.inhuman.ui.chat
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -187,14 +192,54 @@ internal fun ReplyMarkdown(
 	allPaths: List<String>,
 ) {
 	var viewing by remember(text) { mutableStateOf<String?>(null) }
-	MarkdownText(
-		text = text,
-		parsed = parsed,
-		deltas = deltas,
-		isStreaming = isStreaming,
-		workspaceImages = workspaceImages,
-		onImageClick = { path -> viewing = path },
-	)
+	if (isStreaming || deltas != null) {
+		// Mid-reply the text is one growing document, so it stays one renderer.
+		// Pictures arrive with the split below once the reply is stored, which is
+		// also when their files are certain to exist.
+		MarkdownText(
+			text = text,
+			parsed = parsed,
+			deltas = deltas,
+			isStreaming = isStreaming,
+			workspaceImages = workspaceImages,
+			onImageClick = { path -> viewing = path },
+		)
+	} else {
+		val segments = remember(text) { ReplyImages.segments(text) }
+		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+			segments.forEach { segment ->
+				when (segment) {
+					is ReplyImages.Segment.Prose -> MarkdownText(segment.text)
+					is ReplyImages.Segment.Image -> {
+						val bitmap = workspaceImages[segment.path]
+						if (bitmap == null) {
+							Text(
+								text = stringResource(R.string.chat_images_missing_one, segment.path),
+								style = MaterialTheme.typography.labelSmall,
+								color = MaterialTheme.colorScheme.error,
+							)
+						} else {
+							Box(
+								modifier = Modifier
+									.fillMaxWidth()
+									.clickable {
+										com.inhuman.core.common.diag.Diag.i("image", "tap url=${segment.path}")
+										viewing = segment.path
+									},
+							) {
+								Image(
+									bitmap = bitmap,
+									contentDescription = null,
+									contentScale = ContentScale.Fit,
+									modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+								)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 	// Say what is not drawn. The cap exists so a transcript does not turn into a
 	// gallery; hiding the rest turns a bounded list into "the images are
 	// missing", which is what a user reported when a reply carried eleven.
