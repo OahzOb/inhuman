@@ -43,9 +43,11 @@
 	<string name="moments_page_poll">Poll</string>
 	<string name="moments_page_poll_votes">%1$s votes</string>
 	<string name="moments_page_poll_note">Generated result — this page has no voting controls</string>
-	<string name="moments_page_music">Music</string>
-	<string name="moments_page_music_runtime">Music · %1$s</string>
-	<string name="moments_page_video_runtime">Video · %1$s</string>
+	<string name="moments_page_likes">%1$s likes</string>
+	<string name="moments_page_reposts">%1$s reposts</string>
+	<string name="moments_page_comments_count">%1$s comments</string>
+	<string name="moments_page_views">%1$s views</string>
+	<string name="moments_page_view_original">View original ›</string>
 	<string name="moments_page_close">Close</string>
 	<string name="moments_page_loading">Reading posts…</string>
 	<string name="moments_page_empty_title">No posts yet</string>

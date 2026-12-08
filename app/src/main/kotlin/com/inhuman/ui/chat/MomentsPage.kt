@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +60,8 @@ import com.inhuman.R
 import com.inhuman.core.design.Layout
 import com.inhuman.core.design.LocalWorkbenchCorners
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -259,14 +263,66 @@ private fun MomentsFeed(
 	// should show that post's album.
 	var viewerPaths by remember { mutableStateOf<List<String>>(emptyList()) }
 	var viewerStart by remember { mutableStateOf<String?>(null) }
+	val listState = rememberLazyListState()
+	val scope = rememberCoroutineScope()
+	var highlighted by remember { mutableStateOf<String?>(null) }
 	// Pinned posts float above the feed regardless of which file wrote them; the
 	// author's own feed keeps the rest in file order.
 	val pinned = scan.groups.flatMap { group ->
 		group.posts.filter { it.pinned }.map { post -> group to post }
 	}
 	val rest = scan.groups.map { group -> group to group.posts.filterNot { it.pinned } }
+	// The list index of every post row, so a quote can scroll to the post it
+	// points at. It mirrors the item order below exactly.
+	val positions = remember(scan) {
+		val map = HashMap<String, Int>()
+		var index = 0
+		if (scan.broken.isNotEmpty()) index++
+		if (scan.truncated) index++
+		if (pinned.isNotEmpty()) {
+			index++ // pinned label
+			pinned.forEachIndexed { pinnedIndex, pair ->
+				map["${pair.first.path}#pinned#$pinnedIndex"] = index++
+			}
+			index++ // feed label
+		}
+		rest.forEach { (group, posts) ->
+			posts.forEachIndexed { postIndex, _ ->
+				map["${group.path}#$postIndex"] = index++
+			}
+		}
+		map
+	}
+	val traceQuote: (MomentsQuote) -> Unit = { quote ->
+		val target = Moments.resolveQuote(scan, quote)
+		if (target != null) {
+			var key: String? = null
+			val pinnedIndex = pinned.indexOfFirst { pair -> pair.second === target }
+			if (pinnedIndex >= 0) {
+				key = "${pinned[pinnedIndex].first.path}#pinned#$pinnedIndex"
+			} else {
+				val restIndex = rest.indexOfFirst { pair -> pair.second.any { post -> post === target } }
+				if (restIndex >= 0) {
+					val postIndex = rest[restIndex].second.indexOfFirst { post -> post === target }
+					if (postIndex >= 0) key = "${rest[restIndex].first.path}#$postIndex"
+				}
+			}
+			val position = key?.let(positions::get)
+			if (key != null && position != null) {
+				highlighted = key
+				scope.launch { listState.animateScrollToItem(position) }
+			}
+		}
+	}
+	LaunchedEffect(highlighted) {
+		if (highlighted != null) {
+			delay(1800)
+			highlighted = null
+		}
+	}
 	LazyColumn(
 		modifier = Modifier.fillMaxSize(),
+		state = listState,
 		contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
 		verticalArrangement = Arrangement.spacedBy(16.dp),
 	) {
@@ -308,17 +364,20 @@ private fun MomentsFeed(
 			itemsIndexed(
 				items = pinned,
 				key = { index, pair -> "${pair.first.path}#pinned#$index" },
-			) { _, pair ->
+			) { index, pair ->
 				Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
 					MomentCard(
 						group = pair.first,
 						post = pair.second,
 						workspaceId = workspaceId,
 						assistantName = assistantName,
+						highlighted = highlighted == "${pair.first.path}#pinned#$index",
 						onImageClick = { paths, path ->
 							viewerPaths = paths
 							viewerStart = path
 						},
+						canTraceQuote = { quote -> Moments.resolveQuote(scan, quote) != null },
+						onTraceQuote = traceQuote,
 					)
 				}
 			}
@@ -330,17 +389,20 @@ private fun MomentsFeed(
 			itemsIndexed(
 				items = posts,
 				key = { index, _ -> "${group.path}#$index" },
-			) { _, post ->
+			) { index, post ->
 				Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
 					MomentCard(
 						group = group,
 						post = post,
 						workspaceId = workspaceId,
 						assistantName = assistantName,
+						highlighted = highlighted == "${group.path}#$index",
 						onImageClick = { paths, path ->
 							viewerPaths = paths
 							viewerStart = path
 						},
+						canTraceQuote = { quote -> Moments.resolveQuote(scan, quote) != null },
+						onTraceQuote = traceQuote,
 					)
 				}
 			}
@@ -364,6 +426,9 @@ private fun MomentCard(
 	workspaceId: String?,
 	assistantName: String,
 	onImageClick: (List<String>, String) -> Unit,
+	highlighted: Boolean = false,
+	canTraceQuote: (MomentsQuote) -> Boolean = { false },
+	onTraceQuote: (MomentsQuote) -> Unit = {},
 ) {
 	val author = post.author.ifBlank { assistantName.trim() }
 	val displayTime = remember(post.time, group.path) {
@@ -382,7 +447,15 @@ private fun MomentCard(
 		modifier = Modifier
 			.widthIn(max = Layout.ReadableMeasure)
 			.fillMaxWidth()
-			.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(LocalWorkbenchCorners.current.panel))
+			.border(
+				1.dp,
+				if (highlighted) {
+					MaterialTheme.colorScheme.primary
+				} else {
+					MaterialTheme.colorScheme.outlineVariant
+				},
+				RoundedCornerShape(LocalWorkbenchCorners.current.panel),
+			)
 			.padding(14.dp),
 		verticalArrangement = Arrangement.spacedBy(8.dp),
 	) {
@@ -439,22 +512,42 @@ private fun MomentCard(
 			MomentsKind.Link -> MomentLink(post = post)
 
 			MomentsKind.Quote -> post.quote?.let { quote ->
-				MomentQuoteCard(quote = quote, workspaceId = workspaceId, onImageClick = onImageClick)
+				MomentQuoteCard(
+					quote = quote,
+					workspaceId = workspaceId,
+					onImageClick = onImageClick,
+					traceable = canTraceQuote(quote),
+					onTrace = { onTraceQuote(quote) },
+				)
 			}
 
 			MomentsKind.Poll -> post.poll?.let { poll -> MomentPollCard(poll = poll) }
 
-			MomentsKind.Music -> post.music?.let { music ->
-				MomentMusicCard(music = music, workspaceId = workspaceId)
-			}
-
-			MomentsKind.Video -> post.video?.let { video ->
-				MomentVideoCard(video = video, workspaceId = workspaceId)
-			}
-
 			MomentsKind.Article -> post.article?.let { article -> MomentArticleCard(article = article) }
 
 			else -> Unit
+		}
+		// Generated counts, drawn as text: this page has no like/repost button.
+		val countLine = listOfNotNull(
+			post.likes.takeIf { it > 0 }?.let {
+				stringResource(R.string.moments_page_likes, NumberFormat.getIntegerInstance().format(it))
+			},
+			post.reposts.takeIf { it > 0 }?.let {
+				stringResource(R.string.moments_page_reposts, NumberFormat.getIntegerInstance().format(it))
+			},
+			post.comments.size.takeIf { it > 0 }?.let {
+				stringResource(R.string.moments_page_comments_count, NumberFormat.getIntegerInstance().format(it))
+			},
+			post.views.takeIf { it > 0 }?.let {
+				stringResource(R.string.moments_page_views, NumberFormat.getIntegerInstance().format(it))
+			},
+		).joinToString(" · ")
+		if (countLine.isNotBlank()) {
+			Text(
+				text = countLine,
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
 		}
 		if (post.comments.isNotEmpty()) {
 			HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -502,10 +595,15 @@ private fun MomentQuoteCard(
 	quote: MomentsQuote,
 	workspaceId: String?,
 	onImageClick: (List<String>, String) -> Unit,
+	/** True when the quoted original is on this page and the panel can jump to it. */
+	traceable: Boolean,
+	onTrace: () -> Unit,
 ) {
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
+			.clip(RoundedCornerShape(LocalWorkbenchCorners.current.control))
+			.clickable(enabled = traceable, onClick = onTrace)
 			.background(
 				MaterialTheme.colorScheme.surfaceVariant,
 				RoundedCornerShape(LocalWorkbenchCorners.current.control),
@@ -559,6 +657,14 @@ private fun MomentQuoteCard(
 					)
 				}
 			}
+		}
+		// Only this navigation label is tappable; there is no like/repost button.
+		if (traceable) {
+			Text(
+				text = stringResource(R.string.moments_page_view_original),
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.primary,
+			)
 		}
 	}
 }
@@ -638,114 +744,6 @@ private fun MomentPollCard(poll: MomentsPoll) {
 			style = MaterialTheme.typography.labelSmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
-	}
-}
-
-/** A shared track: cover or a note glyph, the title, artist and running time. */
-@Composable
-private fun MomentMusicCard(music: MomentsMusic, workspaceId: String?) {
-	Row(
-		modifier = Modifier
-			.fillMaxWidth()
-			.background(
-				MaterialTheme.colorScheme.surfaceVariant,
-				RoundedCornerShape(LocalWorkbenchCorners.current.control),
-			)
-			.padding(10.dp),
-		verticalAlignment = Alignment.CenterVertically,
-		horizontalArrangement = Arrangement.spacedBy(10.dp),
-	) {
-		if (music.cover.isNotBlank()) {
-			MomentPhoto(
-				path = music.cover,
-				workspaceId = workspaceId,
-				modifier = Modifier.size(56.dp),
-				fit = true,
-				onClick = {},
-			)
-		} else {
-			Box(
-				modifier = Modifier
-					.size(56.dp)
-					.clip(RoundedCornerShape(LocalWorkbenchCorners.current.chip))
-					.background(MaterialTheme.colorScheme.secondaryContainer),
-				contentAlignment = Alignment.Center,
-			) {
-				Text(
-					text = "♪",
-					style = MaterialTheme.typography.titleMedium,
-					color = MaterialTheme.colorScheme.onSecondaryContainer,
-				)
-			}
-		}
-		Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-			Text(
-				text = music.title,
-				style = MaterialTheme.typography.titleSmall,
-				color = MaterialTheme.colorScheme.onSurface,
-				maxLines = 1,
-				overflow = TextOverflow.Ellipsis,
-			)
-			if (music.artist.isNotBlank()) {
-				Text(
-					text = music.artist,
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-					maxLines = 1,
-					overflow = TextOverflow.Ellipsis,
-				)
-			}
-			Text(
-				text = if (music.duration.isBlank()) {
-					stringResource(R.string.moments_page_music)
-				} else {
-					stringResource(R.string.moments_page_music_runtime, music.duration)
-				},
-				style = MaterialTheme.typography.labelSmall,
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-			)
-		}
-	}
-}
-
-/** A shared clip: a still cover with its running time. Nothing plays. */
-@Composable
-private fun MomentVideoCard(video: MomentsVideo, workspaceId: String?) {
-	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-		Box(
-			modifier = Modifier
-				.fillMaxWidth()
-				.aspectRatio(16f / 9f)
-				.clip(RoundedCornerShape(LocalWorkbenchCorners.current.control))
-				.background(MaterialTheme.colorScheme.surfaceVariant),
-			contentAlignment = Alignment.Center,
-		) {
-			if (video.cover.isNotBlank()) {
-				MomentPhoto(
-					path = video.cover,
-					workspaceId = workspaceId,
-					modifier = Modifier.matchParentSize(),
-					onClick = {},
-				)
-				Box(
-					modifier = Modifier
-						.matchParentSize()
-						.background(Color.Black.copy(alpha = 0.45f)),
-				)
-			}
-			Text(
-				text = stringResource(R.string.moments_page_video_runtime, video.duration),
-				style = MaterialTheme.typography.labelLarge,
-				color = Color.White,
-			)
-		}
-		if (video.title.isNotBlank()) {
-			Text(
-				text = video.title,
-				style = MaterialTheme.typography.titleSmall,
-				color = MaterialTheme.colorScheme.onSurface,
-			)
-		}
 	}
 }
 

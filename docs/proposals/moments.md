@@ -37,7 +37,7 @@
   整页。图片只从工作区读（复用 `loadWorkspaceImage` 与 `ImageViewerDialog`），从不联网。
 - **图片按自己的比例显示，不裁切；作者和评论都可以有头像。** 单张照片按原图宽高比铺开（极端长图/宽图有上下限），多张图的方形格子用 letterbox 而不是裁切。帖子作者和每条评论都可以带一个可选的 `avatar`：工作区里的图片，圆形显示；不给就用名字首字。
 - **每条帖子可以带几条生成的评论。** 评论和帖子写在同一份文件里（`comments` 数组，每条有作者和正文），页面按顺序画在帖子下面；它是内容，不是用户回复入口——读者要说话仍在聊天里。
-- **内容形态更丰富，但没有交互按钮。** 除文字/图片/链接外，帖子还可以是**转发/引用**（`quote`，内嵌另一个声音的短帖与图片）、**投票**（`poll`，冻结的结果条，没有投票按钮）、**音乐**（`music`，封面+曲名+时长，不播放）、**视频**（`video`，封面+时长，不播放）、**长文**（`article`，日志式标题+正文）。所有帖子都可有 `location`/`mood`/`device` 一行小字、`pinned` 置顶、正文里的 `#话题#`（只染色，不是链接）；评论仍是内容。页面没有任何点赞/回复/转发/投票控件——这是显示层，不是社交客户端。
+- **内容形态更丰富，但没有交互按钮。** 除文字/图片/链接外，帖子还可以是**转发/引用**（`quote`，内嵌另一个声音的短帖与图片；可带 `ref` 让读者点一下跳到这一页里的原帖）、**投票**（`poll`，冻结的结果条，没有投票按钮）、**长文**（`article`，日志式标题+正文）。每帖可带**生成的互动数字** `likes`/`reposts`/`views`（只显示，没有按钮）、`location`/`mood`/`device` 一行小字、`pinned` 置顶、正文里的 `#话题#`（只染色，不是链接）；评论仍是内容。页面唯一的可点是**阅读动作**：图片打开查看器、引用跳到原帖、上下滚动。
 - **一次请求，无第二循环。** 出图工具和 `post_moments` 都在同一回合的工具循环里；没有
   隐藏的第二次完成、没有每帖一次请求、没有 DB 表。Rewind/workspace 快照会连同帖子文件
   一起回退，页面自然跟着。
@@ -64,11 +64,10 @@
      "pinned": true, "location": "旧城区", "mood": "失眠", "device": "调音台",
      "text": "凌晨的电台只剩电流声。#停播频道#", "comments": [{"author": "白露", "text": "算我一个。"}]},
     {"type": "photo", "text": "...", "images": ["generated/a.png", "generated/b.jpg"]},
-    {"type": "quote", "text": "把这句话留下。", "quoted": {"author": "旧档案", "text": "灯留着，人总会回来。", "images": ["generated/old.png"]}},
+    {"type": "quote", "text": "把这句话留下。", "quoted": {"author": "旧档案", "text": "灯留着，人总会回来。", "images": ["generated/old.png"], "ref": "moments/demo.json#0"}},
     {"type": "poll", "poll": {"question": "听哪一段？", "options": [{"label": "电流声", "percent": 52}, {"label": "那首歌", "percent": 31}], "votes": 1284}},
-    {"type": "music", "music": {"title": "停播之后", "artist": "雨夜电台", "cover": "generated/cover.png", "duration": "04:12"}},
-    {"type": "video", "video": {"title": "导播间", "cover": "generated/room.png", "duration": "00:42"}},
-    {"type": "article", "article": {"title": "那一晚", "body": "..."}}
+    {"type": "article", "article": {"title": "那一晚", "body": "..."}},
+    {"type": "text", "text": "凌晨的电流声。", "likes": 128, "reposts": 12, "views": 2084}
   ]
 }
 ```
@@ -83,15 +82,15 @@
 | 评论 | 0–5 条/帖子；正文 ≤ 300，作者 ≤ 40，时间 ≤ 30；可省略；没有用户回复或点赞 |
 | 头像 | 作者和每条评论都可带可选 `avatar`：一张工作区图片（png/jpg/jpeg/webp/gif）；圆形显示，缺省用名字首字 |
 | 图片 | 必须存在、≤ 24 MiB、文件头是真实图片（PNG/JPEG/GIF/WebP） |
-| quote | `quoted`: author 必填 ≤ 40，正文 ≤ 2000，图片 1–4 张，avatar 可选 |
+| quote | `quoted`: author 必填 ≤ 40，正文 ≤ 2000，图片 1–4 张，avatar 与 ref 可选 |
 | poll | question 必填 ≤ 120，options 2–4 条（label ≤ 60、percent 0–100），votes 0–9,999,999；结果只展示 |
-| music | title 必填 ≤ 80，artist ≤ 60，cover 可选工作区图片，duration ≤ 12 字符；不播放 |
-| video | duration 必填 ≤ 12 字符，title/cover 可选；不播放 |
 | article | title 必填 ≤ 80，body 必填 ≤ 4000 字符 |
 | 小字与置顶 | location ≤ 40、mood ≤ 20、device ≤ 40、pinned 布尔；任意类型都可带 |
+| 互动数字 | likes / reposts / views：0–9,999,999 的整数；只显示，没有可点控件；评论数由 `comments` 条数直接算出 |
+| 引用原帖 | `quoted.ref` = `moments/<小写 slug>.json#<帖子下标>`（可选）；页面能解析时点引用跳到原帖，解析不了就不显示"查看原帖" |
 | 文件 | 每文件帖子数 1–5；文件 ≤ 64 KiB；路径 `moments/<小写 slug>.json` |
 
-类型是封闭集合（`text`/`photo`/`link`/`quote`/`poll`/`music`/`video`/`article`），
+类型是封闭集合（`text`/`photo`/`link`/`quote`/`poll`/`article`），
 未知类型由工具报错返回给模型修；页面只读 app 校验过的文件。每种类型只接受自己的块：
 `quote.quoted`、`poll.poll`、`music.music`、`video.video`、`article.article`，块里的图片/
 封面和图片帖一样校验存在与文件头。**帖子里没有可点击的 URL，也没有投票/点赞/回复控件**：
@@ -111,7 +110,7 @@
 |---|---|
 | `app/.../ui/chat/Moments.kt`（新） | 格式模型、严格解析/校验、图片路径规则、清单编码/解析、`moments/` 有界扫描 |
 | `app/.../ui/chat/PostMomentsTool.kt`（新） | `post_moments`：只收路径、读文件、校验图片存在与文件头、返回清单 |
-| `app/.../ui/chat/MomentsPage.kt`（新） | 聊天卡片、独立页面（文字/九宫格/链接卡/转发/投票/音乐/视频/长文、置顶区、话题染色、头像、缺图占位、图片查看器） |
+| `app/.../ui/chat/MomentsPage.kt`（新） | 聊天卡片、独立页面（文字/九宫格/链接卡/转发/投票/长文、互动数字、置顶区、话题染色、头像、引用跳转、缺图占位、图片查看器） |
 | `app/.../ui/chat/ChatUiState.kt` | `momentsProposal` 消息字段、`MomentsPageUi` 页面状态 |
 | `app/.../ui/chat/ChatViewModel.kt` | 注册工具；有结果时实时解析清单；历史加载时重建卡片；打开/关闭页面时读目录 |
 | `app/.../ui/chat/ChatScreen.kt` | 工具结果换成卡片；页面挂在聊天页顶层；卡片按钮回调 |
@@ -128,8 +127,8 @@
 - **不做点赞、转发按钮、收藏，也没有用户回复框**：它们要定义"谁点的、存在哪、Rewind 怎么算"，
   而且容易变成假按钮。**评论已做**，但只是帖子内容：agent 在同一份文件里写作者和正文，页面按顺序
   列出；互动仍是聊天（用户说的话就是对 agent 说的）。
-- **转发/引用只做内容**：`quote` 把被转发的声音写进同一份文件，没有"转发"按钮，也没有跨文件引用；
-  投票只展示生成好的百分比和参与人数，没有投票控件；音乐/视频只展示封面与时长，不播放。
+- **转发/引用只做内容**：`quote` 把被转发的声音写进同一份文件，没有"转发"按钮；`ref` 只让读者跳到同一页里的原帖，不产生新的帖子或互动。
+  投票只展示生成好的百分比和参与人数，没有投票控件；点赞/转发/浏览只是数字，没有可点按钮。
 - **不做评论的再编辑/删除/点赞**：评论随帖子文件走，改文件或让 agent 重写。
 - **不做多作者/多角色 agent**：`author` 是每条帖子上的可选文本，页面按它画名字；没有每个
   角色一个 agent、没有多轮生成。

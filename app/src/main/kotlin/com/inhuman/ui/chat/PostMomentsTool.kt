@@ -48,20 +48,22 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
             "{\"version\":1,\"posts\":[...]}, 1-${Moments.MAX_POSTS} posts. Common fields: " +
             "\"type\", \"author\" (the display name), \"avatar\" (optional workspace image for " +
             "the round avatar), \"time\", optional \"location\"/\"mood\"/\"device\", " +
-            "\"pinned\": true to float it above the feed, and \"comments\": " +
+            "\"pinned\": true to float it above the feed, generated interaction counts " +
+            "\"likes\"/\"reposts\"/\"views\" (whole numbers; the page only displays them -- there " +
+            "are no like/repost buttons), and \"comments\": " +
             "[{\"author\":...,\"text\":...,\"avatar\":optional path}] " +
             "(1-${Moments.MAX_COMMENTS} generated comments; content only, the user has no reply button). " +
             "Types: text {\"text\"}; photo {\"text\",\"images\":[1-${Moments.MAX_IMAGES} workspace paths]}; " +
             "link {\"title\",\"source\",\"summary\"}; quote {\"text\",\"quoted\":" +
-            "{\"author\",\"avatar\",\"text\",\"images\":[1-${Moments.MAX_QUOTE_IMAGES}]}}; " +
+            "{\"author\",\"avatar\",\"text\",\"images\":[1-${Moments.MAX_QUOTE_IMAGES}]," +
+            "\"ref\":optional \"moments/<file>.json#<post-index>\" for an original post on this " +
+            "same page (the reader can tap the quote to jump to it)}}; " +
             "poll {\"poll\":{\"question\",\"options\":[{\"label\",\"percent\"}] " +
             "(${Moments.MIN_POLL_OPTIONS}-${Moments.MAX_POLL_OPTIONS}),\"votes\"}} -- the percentages " +
             "are generated content, the page never shows a voting control; " +
-            "music {\"music\":{\"title\",\"artist\",\"cover\",\"duration\"}}; " +
-            "video {\"video\":{\"title\",\"cover\",\"duration\"}}; " +
             "article {\"article\":{\"title\",\"body\"}} for a long-form post (body up to " +
-            "${Moments.MAX_ARTICLE_BODY} characters). Every image path (images, avatars, covers, " +
-            "quoted images) must be a workspace file (for example what generate_image/comfy_image " +
+            "${Moments.MAX_ARTICLE_BODY} characters). Every image path (images, avatars, quoted " +
+            "images) must be a workspace file (for example what generate_image/comfy_image " +
             "returned), never a URL. Generate images only when the user asked for pictures; each " +
             "generation spends the selected backend's budget."
 
@@ -136,16 +138,6 @@ class PostMomentsTool(workspace: SessionWorkspace) : WorkspaceTool(workspace), T
                         Moments.imageProblem(workspace, quote.avatar)?.let { problem ->
                             add("posts[$postIndex].quoted.avatar: $problem")
                         }
-                    }
-                }
-                if (post.music?.cover?.isNotBlank() == true) {
-                    Moments.imageProblem(workspace, post.music!!.cover)?.let { problem ->
-                        add("posts[$postIndex].music.cover: $problem")
-                    }
-                }
-                if (post.video?.cover?.isNotBlank() == true) {
-                    Moments.imageProblem(workspace, post.video!!.cover)?.let { problem ->
-                        add("posts[$postIndex].video.cover: $problem")
                     }
                 }
                 post.comments.forEachIndexed { commentIndex, comment ->

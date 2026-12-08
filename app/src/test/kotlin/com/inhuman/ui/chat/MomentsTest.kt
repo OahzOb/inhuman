@@ -356,18 +356,19 @@ class MomentsTest {
     }
 
     @Test
-    fun `the richer content kinds parse with their fields`() {
+    fun `the richer content kinds parse with their fields and counts`() {
         val check = Moments.parse(
             """
             {"posts":[
               {"type":"quote","text":"把这句话留下。","pinned":true,"location":"旧城区","mood":"失眠",
-                "device":"调音台","quoted":{"author":"旧档案","text":"灯留着，人总会回来。"}},
+                "device":"调音台","likes":64,"reposts":9,"views":1200,
+                "quoted":{"author":"旧档案","text":"灯留着，人总会回来。","ref":"moments/demo.json#0"}},
               {"type":"poll","poll":{"question":"听哪一段？","options":[
                 {"label":"电流声","percent":52},{"label":"那首歌","percent":31},{"label":"只留灯","percent":17}
               ],"votes":1284}},
-              {"type":"music","music":{"title":"停播之后","artist":"雨夜电台","duration":"04:12"}},
-              {"type":"video","video":{"title":"导播间","duration":"00:42"}},
-              {"type":"article","article":{"title":"那一晚","body":"凌晨的电台只剩电流声。"}}
+              {"type":"article","article":{"title":"那一晚","body":"凌晨的电台只剩电流声。"},"comments":[
+                {"author":"白露","text":"嗯"}
+              ]}
             ]}
             """.trimIndent(),
         )
@@ -376,16 +377,19 @@ class MomentsTest {
         val posts = check.file!!.posts
         assertEquals(MomentsKind.Quote, posts[0].kind)
         assertEquals("旧档案", posts[0].quote?.author)
+        assertEquals("moments/demo.json#0", posts[0].quote?.ref)
         assertTrue(posts[0].pinned)
         assertEquals("旧城区", posts[0].location)
         assertEquals("调音台", posts[0].device)
+        assertEquals(64, posts[0].likes)
+        assertEquals(9, posts[0].reposts)
+        assertEquals(1200, posts[0].views)
         assertEquals(3, posts[1].poll?.options?.size)
         assertEquals(52, posts[1].poll?.options?.first()?.percent)
         assertEquals(1284, posts[1].poll?.votes)
-        assertEquals("停播之后", posts[2].music?.title)
-        assertEquals("04:12", posts[2].music?.duration)
-        assertEquals("00:42", posts[3].video?.duration)
-        assertEquals("那一晚", posts[4].article?.title)
+        assertEquals("那一晚", posts[2].article?.title)
+        // Comments count is derived, not a second field the model has to write.
+        assertEquals(1, posts[2].comments.size)
     }
 
     @Test
@@ -393,21 +397,20 @@ class MomentsTest {
         val check = Moments.parse(
             """
             {"posts":[
-              {"type":"quote"},
+              {"type":"quote","quoted":{"author":"旧档案","ref":"not-a-ref"}},
               {"type":"poll","poll":{"question":"q","options":[{"label":"only one","percent":100}]}},
-              {"type":"video","video":{"title":"clip"}},
               {"type":"article","article":{"body":"no title"}},
-              {"type":"music","music":{}}
+              {"type":"text","text":"x","likes":-1,"reposts":"many"}
             ]}
             """.trimIndent(),
         )
 
         assertFalse(check.ok)
-        assertTrue(check.problems.any { it.contains("quoted is required") })
+        assertTrue(check.problems.any { it.contains("ref must be") })
         assertTrue(check.problems.any { it.contains("options needs at least 2") })
         assertTrue(check.problems.any { it.contains("article.title is required") })
-        assertTrue(check.problems.any { it.contains("music.title is required") })
-        assertTrue(check.problems.any { it.contains("duration is required") })
+        assertTrue(check.problems.any { it.contains("likes must be zero or more") })
+        assertTrue(check.problems.any { it.contains("reposts must be a whole number") })
 
         val badPercent = Moments.parse(
             """{"posts":[{"type":"poll","poll":{"question":"q","options":[
@@ -415,10 +418,40 @@ class MomentsTest {
         )
         assertFalse(badPercent.ok)
         assertTrue(badPercent.problems.any { it.contains("percent must be between 0 and 100") })
+
+        // The media cards were withdrawn; their types are no longer accepted.
+        for (removed in listOf("music", "video")) {
+            val gone = Moments.parse("""{"posts":[{"type":"$removed"}]}""")
+            assertFalse(gone.ok)
+            assertTrue(gone.problems.any { it.contains("posts[0].type") })
+        }
     }
 
     @Test
-    fun `the tool checks quoted images and music covers, and counts the quoted ones`() {
+    fun `a quote ref resolves the original post or is refused`() {
+        val check = Moments.parse(
+            """
+            {"posts":[
+              {"type":"text","text":"original"},
+              {"type":"quote","quoted":{"author":"a","text":"b","ref":"moments/a.json#0"}}
+            ]}
+            """.trimIndent(),
+        )
+        assertTrue(check.issues(), check.ok)
+        val file = check.file!!
+        val scan = MomentsScan(groups = listOf(MomentsGroup("moments/a.json", 0L, file)))
+        val quote = file.posts[1].quote!!
+
+        assertEquals("original", Moments.resolveQuote(scan, quote)?.text)
+        assertNull(Moments.resolveQuote(scan, quote.copy(ref = "moments/a.json#9")))
+        assertNull(Moments.resolveQuote(scan, quote.copy(ref = "moments/missing.json#0")))
+        assertNull(Moments.resolveQuote(scan, quote.copy(ref = "https://example.com/a.json#0")))
+        assertNull(Moments.parseQuoteRef("moments/a.json"))
+        assertNull(Moments.parseQuoteRef("moments/a.json#not-a-number"))
+    }
+
+    @Test
+    fun `the tool checks quoted images and counts the quoted ones`() {
         val (workspace, root) = workspace()
         write(
             root,
@@ -426,8 +459,7 @@ class MomentsTest {
             """
             {"posts":[
               {"type":"quote","text":"转发","quoted":{"author":"旧档案","text":"灯留着，",
-                "images":["generated/quoted.png"]}},
-              {"type":"music","music":{"title":"停播之后","cover":"generated/cover.png","duration":"04:12"}}
+                "images":["generated/quoted.png"],"ref":"moments/nested.json#0"}}
             ]}
             """.trimIndent(),
         )
@@ -437,21 +469,19 @@ class MomentsTest {
         }
         assertTrue(missing.isError)
         assertTrue(missing.content.contains("posts[0].quoted.images[0]: no such file"))
-        assertTrue(missing.content.contains("posts[1].music.cover: no such file"))
 
         val png = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
         )
         File(root, "generated").mkdirs()
         File(root, "generated/quoted.png").writeBytes(png)
-        File(root, "generated/cover.png").writeBytes(png)
         val published = runBlocking {
             PostMomentsTool(workspace).execute(arguments("""{"path":"moments/nested.json"}"""))
         }
-        assertFalse("nested images must publish: ${published.content}", published.isError)
+        assertFalse("a quoted image must publish: ${published.content}", published.isError)
         val manifest = Moments.parseManifest(published.persistedContent)
         assertNotNull(manifest)
-        // Quoted pictures are drawn, so they count; a cover is decoration.
+        // Quoted pictures are drawn, so they count.
         assertEquals(1, manifest!!.images)
     }
 

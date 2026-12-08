@@ -1728,7 +1728,7 @@ A workshop conversation can produce a Moments (朋友圈) feed without a second 
 content model. The agent writes this turn's posts to `moments/<slug>.json` with the
 ordinary `write_file`/`append_file` tools, then calls the free, non-mutating
 `post_moments` with that path. That tool is a host-attached workshop helper (not a catalogue entry or a picker row; absent in ordinary workspaces and in scenes; attached only when the conversation already has a write tool). It validates the file (closed post types
-`text`/`photo`/`link`/`quote`/`poll`/`music`/`video`/`article`, 1-5 posts, text ≤ 2000
+`text`/`photo`/`link`/`quote`/`poll`/`article`, 1-5 posts, text ≤ 2000
 characters, 1-9 photo images, 1-64 KiB file, and every image, avatar, cover and quoted
 image must exist in the workspace and start with a real image header) and returns a compact manifest: `{"path":...,"posts":N,"images":M}`. The
 chat renders that result as one card (counts and **Open Moments**), not as the posts
@@ -1742,14 +1742,12 @@ monogram, author (`post.author`, falling back to the conversation title), time
 (`post.time`, falling back to the file mtime), body text with `#topic#` runs in the
 accent colour, a 1/2/3-column photo grid, a link card (title/source/summary, never
 fetched), a quote panel (the embedded voice's name, avatar, text and pictures), frozen
-poll result bars, a music or video card (cover and running time; nothing plays), or a
-long-form article. Pinned posts get their own section above the feed; a post may carry
+poll result bars, or a long-form article; generated likes/reposts/views counts sit
+under the post and tapping a quote with a resolvable `ref` jumps to the original. Pinned posts get their own section above the feed; a post may carry
 a `location`/`mood`/`device` line. Images load through
 `loadWorkspaceImage`; a single photo keeps its own aspect ratio and a grid letterboxes instead of cropping. A post may also carry up to five generated comments (author + text) drawn under it, and a post or a comment may name an `avatar` workspace image (drawn as a round avatar; otherwise a monogram). Comments are content in the same file, not a user reply surface. Images load from the same workspace (`generated/...` files the image tools
 made, or files the user imported) and open in `ImageViewerDialog`; nothing is
-fetched, and a missing image is a placeholder. There is no like/reply/forward/vote control: the richer kinds are generated content
-(quote embeds another voice, a poll is frozen results, music/video never play). There is
-no likes/comments surface in
+fetched, and a missing image is a placeholder. There is no like/reply/forward/vote control: the counts are generated text, a quote embeds another voice, a poll is frozen results, and the only tappable things are reading moves (open a photo, jump to the quoted original, scroll). There is no likes/comments surface in
 v1 -- the chat is the interaction -- and no database change: posts are workspace
 files, carried by rewind snapshots and workspace export like any other file.
 

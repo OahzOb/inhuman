@@ -43,9 +43,11 @@
 	<string name="moments_page_poll">投票</string>
 	<string name="moments_page_poll_votes">%1$s 人参与</string>
 	<string name="moments_page_poll_note">生成结果，本页没有投票控件</string>
-	<string name="moments_page_music">音乐</string>
-	<string name="moments_page_music_runtime">音乐 · %1$s</string>
-	<string name="moments_page_video_runtime">视频 · %1$s</string>
+	<string name="moments_page_likes">%1$s 赞</string>
+	<string name="moments_page_reposts">%1$s 转发</string>
+	<string name="moments_page_comments_count">%1$s 条评论</string>
+	<string name="moments_page_views">%1$s 次浏览</string>
+	<string name="moments_page_view_original">查看原帖 ›</string>
 	<string name="moments_page_close">关闭</string>
 	<string name="moments_page_loading">正在读取帖子…</string>
 	<string name="moments_page_empty_title">还没有帖子</string>

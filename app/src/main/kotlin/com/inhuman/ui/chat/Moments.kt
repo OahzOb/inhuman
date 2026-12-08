@@ -85,8 +85,9 @@ object Moments {
 
     /** A music/video share: one track or clip, its cover and a running time. */
     const val MAX_TRACK_TITLE = 80
-    const val MAX_TRACK_ARTIST = 60
-    const val MAX_DURATION = 12
+
+    /** The generated counts under a post: likes, reposts and views. */
+    const val MAX_COUNT = 9_999_999
 
     /** The line under the name: where, in what mood, from which device. */
     const val MAX_LOCATION = 40
@@ -144,6 +145,30 @@ object Moments {
     fun pathOf(name: String): String? = if (isMomentsFileName(name)) "$ROOT/$name" else null
 
     /**
+     * Split a quote's `ref`: `moments/<slug>.json#<index>` to (path, index).
+     *
+     * A ref is optional content, but when it is present it must name a post the
+     * authority (the page) can actually find; `post_moments` refuses a malformed
+     * one so the model learns the shape instead of writing a dead link.
+     */
+    fun parseQuoteRef(ref: String): Pair<String, Int>? {
+        if (ref.isBlank()) return null
+        val hash = ref.lastIndexOf('#')
+        if (hash <= 0) return null
+        val path = ref.substring(0, hash)
+        val index = ref.substring(hash + 1).toIntOrNull() ?: return null
+        if (!isMomentsPath(path) || index < 0) return null
+        return path to index
+    }
+
+    /** The post a quote points at, when that post is on the same Moments page. */
+    fun resolveQuote(scan: MomentsScan, quote: MomentsQuote): MomentsPost? {
+        val (path, index) = parseQuoteRef(quote.ref) ?: return null
+        val group = scan.groups.firstOrNull { it.path == path } ?: return null
+        return group.posts.getOrNull(index)
+    }
+
+    /**
      * Parse and validate one file.
      *
      * [problems] is written for the model: it names the post index and the field
@@ -194,6 +219,9 @@ object Moments {
         val device = obj.text("device")
         val pinned = (obj["pinned"] as? JsonPrimitive)?.booleanOrNull ?: false
         val images = imageList(obj["images"], "$subject.images", MAX_IMAGES, problems)
+        val likes = count(obj["likes"], "$subject.likes", problems)
+        val reposts = count(obj["reposts"], "$subject.reposts", problems)
+        val views = count(obj["views"], "$subject.views", problems)
         val title = obj.text("title")
         val source = obj.text("source")
         val summary = obj.text("summary")
@@ -218,8 +246,6 @@ object Moments {
 
         var quote: MomentsQuote? = null
         var poll: MomentsPoll? = null
-        var music: MomentsMusic? = null
-        var video: MomentsVideo? = null
         var article: MomentsArticle? = null
 
         when (kind) {
@@ -254,20 +280,6 @@ object Moments {
                 }
                 if (images.isNotEmpty()) problems += "$subject is a poll post but sets images"
             }
-            MomentsKind.Music -> {
-                music = parseMusic(obj["music"], "$subject.music", problems)
-                if (music == null && obj["music"] == null) {
-                    problems += "$subject.music is required for a music post"
-                }
-                if (images.isNotEmpty()) problems += "$subject is a music post but sets images"
-            }
-            MomentsKind.Video -> {
-                video = parseVideo(obj["video"], "$subject.video", problems)
-                if (video == null && obj["video"] == null) {
-                    problems += "$subject.video is required for a video post"
-                }
-                if (images.isNotEmpty()) problems += "$subject is a video post but sets images"
-            }
             MomentsKind.Article -> {
                 article = parseArticle(obj["article"], "$subject.article", problems)
                 if (article == null && obj["article"] == null) {
@@ -294,9 +306,10 @@ object Moments {
             pinned = pinned,
             quote = quote,
             poll = poll,
-            music = music,
-            video = video,
             article = article,
+            likes = likes,
+            reposts = reposts,
+            views = views,
         )
     }
 
@@ -325,6 +338,22 @@ object Moments {
         return paths
     }
 
+    /** A generated count (likes/reposts/views): zero or more, bounded like the file. */
+    private fun count(
+        value: kotlinx.serialization.json.JsonElement?,
+        subject: String,
+        problems: MutableList<String>,
+    ): Int {
+        if (value == null) return 0
+        val number = (value as? JsonPrimitive)?.intOrNull ?: run {
+            problems += "$subject must be a whole number"
+            return 0
+        }
+        if (number < 0) problems += "$subject must be zero or more"
+        if (number > MAX_COUNT) problems += "$subject is over the $MAX_COUNT limit"
+        return number.coerceIn(0, MAX_COUNT)
+    }
+
     /** The embedded voice of a quote post. */
     private fun parseQuote(value: kotlinx.serialization.json.JsonElement?, subject: String, problems: MutableList<String>): MomentsQuote? {
         if (value == null) return null
@@ -336,6 +365,7 @@ object Moments {
         val avatar = obj.text("avatar")
         val text = obj.text("text")
         val images = imageList(obj["images"], "$subject.images", MAX_QUOTE_IMAGES, problems)
+        val ref = obj.text("ref")
         if (author.isBlank()) problems += "$subject.author is required"
         if (author.length > MAX_AUTHOR) problems += "$subject.author is over the $MAX_AUTHOR-character limit"
         if (text.length > MAX_TEXT) problems += "$subject.text is over the $MAX_TEXT-character limit"
@@ -343,7 +373,10 @@ object Moments {
         if (avatar.isNotBlank() && !isWorkspaceImagePath(avatar)) {
             problems += "$subject.avatar is not a workspace image path"
         }
-        return MomentsQuote(author = author, avatar = avatar, text = text, images = images)
+        if (ref.isNotBlank() && parseQuoteRef(ref) == null) {
+            problems += "$subject.ref must be moments/<lower-case-name>.json#<post-index>"
+        }
+        return MomentsQuote(author = author, avatar = avatar, text = text, images = images, ref = ref)
     }
 
     /** A frozen poll result; percentages are content, not live votes. */
@@ -385,46 +418,6 @@ object Moments {
             problems += "$subject.options has ${options.size} entries, over the $MAX_POLL_OPTIONS limit"
         }
         return MomentsPoll(question = question, options = options, votes = votes)
-    }
-
-    /** A shared track: title, artist, optional cover and running time. Nothing plays. */
-    private fun parseMusic(value: kotlinx.serialization.json.JsonElement?, subject: String, problems: MutableList<String>): MomentsMusic? {
-        if (value == null) return null
-        val obj = value as? JsonObject ?: run {
-            problems += "$subject must be an object"
-            return null
-        }
-        val title = obj.text("title")
-        val artist = obj.text("artist")
-        val cover = obj.text("cover")
-        val duration = obj.text("duration")
-        if (title.isBlank()) problems += "$subject.title is required"
-        if (title.length > MAX_TRACK_TITLE) problems += "$subject.title is over the $MAX_TRACK_TITLE-character limit"
-        if (artist.length > MAX_TRACK_ARTIST) problems += "$subject.artist is over the $MAX_TRACK_ARTIST-character limit"
-        if (duration.length > MAX_DURATION) problems += "$subject.duration is over the $MAX_DURATION-character limit"
-        if (cover.isNotBlank() && !isWorkspaceImagePath(cover)) {
-            problems += "$subject.cover is not a workspace image path"
-        }
-        return MomentsMusic(title = title, artist = artist, cover = cover, duration = duration)
-    }
-
-    /** A shared clip: an optional cover and title, plus its running time. Nothing plays. */
-    private fun parseVideo(value: kotlinx.serialization.json.JsonElement?, subject: String, problems: MutableList<String>): MomentsVideo? {
-        if (value == null) return null
-        val obj = value as? JsonObject ?: run {
-            problems += "$subject must be an object"
-            return null
-        }
-        val title = obj.text("title")
-        val cover = obj.text("cover")
-        val duration = obj.text("duration")
-        if (title.length > MAX_TRACK_TITLE) problems += "$subject.title is over the $MAX_TRACK_TITLE-character limit"
-        if (duration.isBlank()) problems += "$subject.duration is required"
-        if (duration.length > MAX_DURATION) problems += "$subject.duration is over the $MAX_DURATION-character limit"
-        if (cover.isNotBlank() && !isWorkspaceImagePath(cover)) {
-            problems += "$subject.cover is not a workspace image path"
-        }
-        return MomentsVideo(title = title, cover = cover, duration = duration)
     }
 
     /** A long-form post: a title and prose, the Qzone 日志 shape. */
@@ -617,8 +610,6 @@ enum class MomentsKind(val id: String) {
     Link("link"),
     Quote("quote"),
     Poll("poll"),
-    Music("music"),
-    Video("video"),
     Article("article"),
     ;
 
@@ -634,6 +625,11 @@ data class MomentsQuote(
     val avatar: String,
     val text: String,
     val images: List<String>,
+    /**
+     * Optional `moments/<file>.json#<index>` pointing at the original post when
+     * it is also on this Moments page; the page makes the quote tap jump there.
+     */
+    val ref: String = "",
 )
 
 /** One option of a frozen poll result. */
@@ -644,21 +640,6 @@ data class MomentsPoll(
     val question: String,
     val options: List<MomentsPollOption>,
     val votes: Int,
-)
-
-/** A shared track. The page draws it; nothing plays. */
-data class MomentsMusic(
-    val title: String,
-    val artist: String,
-    val cover: String,
-    val duration: String,
-)
-
-/** A shared clip. The page draws its cover and length; nothing plays. */
-data class MomentsVideo(
-    val title: String,
-    val cover: String,
-    val duration: String,
 )
 
 /** A long-form post, drawn as a title and its prose. */
@@ -688,10 +669,12 @@ data class MomentsPost(
     val device: String = "",
     /** Pinned posts are floated above the rest of the feed. */
     val pinned: Boolean = false,
+    /** Generated interaction counts: content, not buttons. */
+    val likes: Int = 0,
+    val reposts: Int = 0,
+    val views: Int = 0,
     val quote: MomentsQuote? = null,
     val poll: MomentsPoll? = null,
-    val music: MomentsMusic? = null,
-    val video: MomentsVideo? = null,
     val article: MomentsArticle? = null,
 )
 

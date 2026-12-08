@@ -3302,8 +3302,9 @@ a URL or an absolute path as an image or an `avatar`: both are workspace-relativ
 `loadWorkspaceImage`, normally a path an image tool just returned; an `avatar` is one more such workspace image (round-cropped), never a fetched URL. Keep the format parser
 and the tool's checks in `Moments.kt`, keep the root flat and bounded
 (`moments/<slug>.json`, 100 files, 8 MiB), and remember the richer kinds are display
-content: a quote block, frozen poll results, a music/video cover and an article get no
-controls, and their nested images are validated like the post's own. Remember comments are post content in the same file: do not add likes,
+content: a quote block (its `ref` is a same-page jump, never a fetch), frozen poll results,
+generated counts and an article get no controls, and their nested images are validated
+like the post's own. Remember comments are post content in the same file: do not add likes,
 writable replies or a second turn loop to the page without a separate product decision.
 
 ### A59. `inJustDecodeBounds` returns null; that is not a failure
