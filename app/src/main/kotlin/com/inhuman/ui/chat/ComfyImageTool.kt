@@ -117,6 +117,31 @@ class ComfyImageTool(
 					"watermark, text); photoreal bases use a short English list (blurry, plastic " +
 					"skin, deformed limbs). Omit for the app's default quality negatives.",
 			),
+			"mask" to mapOf(
+				"type" to "string",
+				"description" to
+					"Which part of the input image to repaint, for an inpaint recipe: " +
+					"\"x,y,w,h\" as fractions of the image, e.g. \"0.2,0.45,0.6,0.5\" for the " +
+					"lower middle. The app draws the mask (white inside, black outside) and " +
+					"uploads it, so no mask file is needed. Only the named region is redrawn; " +
+					"everything else, including the face, stays exactly as it was. Requires " +
+					"image= as well. A recipe without a mask slot refuses it.",
+			),
+			"checkpoint" to mapOf(
+				"type" to "string",
+				"description" to
+					"Checkpoint for this call only, overriding the one in the recipe (the server " +
+					"must have it; `comfy_recipe` inspect lists them). This is how to change style " +
+					"or base model per image without writing a recipe: pick the model whose " +
+					"prompt dialect and training match what the user asked for.",
+			),
+			"checkpoint2" to mapOf(
+				"type" to "string",
+				"description" to
+					"For a two-stage recipe such as refine-2stage: the second stage's checkpoint, " +
+					"i.e. the model that does the detail pass while the first composes. Ignored by " +
+					"a recipe with a single checkpoint.",
+			),
 			"recipe" to mapOf(
 				"type" to "string",
 				"description" to
@@ -204,8 +229,51 @@ class ComfyImageTool(
 		// base-model specific, so the caller may override it; otherwise the
 		// generic quality list below is better than an empty slot.
 		val negative = arguments["negative"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+		// A per-call checkpoint is checked against the server's own list before
+		// anything is queued: an unknown name would otherwise fail deep inside the
+		// server with a message that does not say which names exist.
+		val checkpoint = arguments["checkpoint"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+		val secondCheckpoint = arguments["checkpoint2"]?.jsonPrimitive?.contentOrNull
+			?.takeIf { it.isNotBlank() }
+		if (checkpoint != null || secondCheckpoint != null) {
+			val known = runCatching { client.checkpoints() }.getOrNull()
+			if (known != null) {
+				val missing = listOfNotNull(checkpoint, secondCheckpoint).firstOrNull { it !in known }
+				if (missing != null) {
+					return ToolResult(
+						"the server has no checkpoint named \"$missing\"; it has: " +
+							known.joinToString(", "),
+						isError = true,
+					)
+				}
+			}
+		}
 		val seed = arguments["seed"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
 			?: ComfyRender.randomSeed()
+
+		// The mask, for an inpaint recipe. The caller gives a rectangle in
+		// normalised coordinates and the app draws the PNG: a model should not have
+		// to author an image of a mask, and a hard-coded rectangle would make the
+		// recipe a one-use file.
+		val maskArgument = arguments["mask"]?.jsonPrimitive?.contentOrNull
+			?.takeIf { it.isNotBlank() }
+		val hasMaskSlot = recipe.bindings.mask != null
+		if (maskArgument == null && hasMaskSlot) {
+			return ToolResult(
+				"recipe \"${recipe.name}\" repaints a region, so it needs mask=\"x,y,w,h\" " +
+					"as fractions of the input image (for example \"0.2,0.45,0.6,0.5\"). " +
+					"Everything outside that rectangle is untouched.",
+				isError = true,
+			)
+		}
+		if (maskArgument != null && !hasMaskSlot) {
+			return ToolResult(
+				"recipe \"${recipe.name}\" has no mask slot, so it cannot repaint a region: " +
+					"use an inpaint recipe (LoadImageMask -> InpaintModelConditioning), or " +
+					"have one written with comfy_recipe.",
+				isError = true,
+			)
+		}
 
 		// The input image, for an img2img or reference recipe. It is uploaded once
 		// per call and reused by every render in it: the bytes are identical, and
@@ -253,8 +321,27 @@ class ComfyImageTool(
 			}
 		}
 
+		// Draw the mask the recipe repaints: white where the rectangle is, black
+		// everywhere else. Uploaded like the input image, and reused by every
+		// render in this call.
+		val maskName = maskArgument?.let { raw ->
+			val fractions = parseMask(raw)
+				?: return ToolResult(
+					"mask must be \"x,y,w,h\" with fractions between 0 and 1, e.g. " +
+						"\"0.2,0.45,0.6,0.5\"; got \"$raw\"",
+					isError = true,
+				)
+			runCatching { client.uploadImage(maskPng(fractions), "inhuman-mask.png") }.getOrElse {
+				Diag.w("comfy", "mask upload failed", it)
+				return ToolResult(it.message ?: "the mask could not be uploaded", isError = true)
+			}
+		}
+
 		val rendered = runCatching {
-			ComfyRender.run(client, recipe, prompt, size.first, size.second, seed, uploadedImage, negative)
+			ComfyRender.run(
+				client, recipe, prompt, size.first, size.second, seed, uploadedImage, negative,
+				checkpoint = checkpoint, secondCheckpoint = secondCheckpoint, maskName = maskName,
+			)
 		}.getOrElse {
 			Diag.w("comfy", "render failed for ${recipe.name}", it)
 			return ToolResult(it.message ?: "ComfyUI did not finish", isError = true)
@@ -272,7 +359,13 @@ class ComfyImageTool(
 			val image = if (index == 0) {
 				rendered
 			} else {
-				runCatching { ComfyRender.run(client, recipe, prompt, size.first, size.second, useSeed, uploadedImage, negative) }
+				runCatching {
+					ComfyRender.run(
+						client, recipe, prompt, size.first, size.second, useSeed, uploadedImage,
+						negative, checkpoint = checkpoint, secondCheckpoint = secondCheckpoint,
+						maskName = maskName,
+					)
+				}
 					.getOrElse {
 						failures += "image ${index + 1}: ${it.message}"
 						continue
@@ -329,5 +422,47 @@ class ComfyImageTool(
 		return ToolResult.ok(
 			"Generated ${saved.size} image(s):\n$lines$partial$sizeNote",
 		)
+	}
+
+	/**
+	 * `"x,y,w,h"` as fractions of the image, or null when it is not that.
+	 *
+	 * Fractions rather than pixels because the caller has not seen the image's
+	 * resolution: the agent says "the lower half" and the app does the arithmetic.
+	 */
+	private fun parseMask(raw: String): FloatArray? {
+		val parts = raw.split(',', ';', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+		if (parts.size != 4) return null
+		val values = parts.map { it.toFloatOrNull() ?: return null }
+		if (values.any { it < 0f || it > 1f }) return null
+		if (values[2] < 0.02f || values[3] < 0.02f) return null
+		return FloatArray(4) { values[it] }
+	}
+
+	/**
+	 * A black mask with a white rectangle: white is what gets repainted.
+	 *
+	 * Fixed 768 px is enough for a mask (the sampler resizes it to the latent) and
+	 * keeps the upload tiny next to the image itself.
+	 */
+	private fun maskPng(fractions: FloatArray): ByteArray {
+		val size = 768
+		val bitmap = android.graphics.Bitmap.createBitmap(
+			size,
+			size,
+			android.graphics.Bitmap.Config.ARGB_8888,
+		)
+		val canvas = android.graphics.Canvas(bitmap)
+		canvas.drawColor(android.graphics.Color.BLACK)
+		val left = (fractions[0] * size).toInt()
+		val top = (fractions[1] * size).toInt()
+		val right = ((fractions[0] + fractions[2]) * size).toInt().coerceAtMost(size)
+		val bottom = ((fractions[1] + fractions[3]) * size).toInt().coerceAtMost(size)
+		val paint = android.graphics.Paint().apply { color = android.graphics.Color.WHITE }
+		canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), paint)
+		val out = java.io.ByteArrayOutputStream()
+		bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+		bitmap.recycle()
+		return out.toByteArray()
 	}
 }

@@ -36,10 +36,16 @@ data class ComfyBindings(
 	val height: ComfySlot? = null,
 	val seed: ComfySlot? = null,
 	val image: ComfySlot? = null,
+	/**
+	 * The mask image for an inpaint recipe: the app draws it (a rectangle in
+	 * normalised coordinates) and uploads it, so the caller says "repaint this
+	 * region" instead of handing over a picture of a mask.
+	 */
+	val mask: ComfySlot? = null,
 ) {
 	val isEmpty: Boolean
 		get() = prompt == null && negative == null && width == null &&
-			height == null && seed == null && image == null
+			height == null && seed == null && image == null && mask == null
 
 	fun all(): List<Pair<String, ComfySlot>> = listOf(
 		"prompt" to prompt,
@@ -48,6 +54,7 @@ data class ComfyBindings(
 		"height" to height,
 		"seed" to seed,
 		"image" to image,
+		"mask" to mask,
 	).mapNotNull { (slot, bound) -> bound?.let { slot to it } }
 }
 
@@ -128,6 +135,13 @@ object ComfyNodeWhitelist {
 		"UpscaleModelLoader",
 		"ImageCompositeMasked",
 		"LoadImage",
+		// Region repaint. `LoadImageMask` reaches exactly what `LoadImage` already
+		// does: one file by the name it is given, in the server's input
+		// directory. `InpaintModelConditioning` is tensor work only -- it takes
+		// conditioning, a VAE, an image and a mask and has no path, process or
+		// socket input.
+		"LoadImageMask",
+		"InpaintModelConditioning",
 		// adapters
 		"LoraLoader",
 		"LoraLoaderModelOnly",
@@ -223,6 +237,7 @@ object ComfyRecipeCodec {
 			height = slot("height"),
 			seed = slot("seed"),
 			image = slot("image"),
+			mask = slot("mask"),
 		)
 	}
 
@@ -331,6 +346,10 @@ object ComfyRecipeCodec {
 		val negative = linkedNode("negative")?.takeIf { type(it) == "CLIPTextEncode" }
 		val latent = workflow.keys.firstOrNull { type(it) == "EmptyLatentImage" }
 		val image = workflow.keys.firstOrNull { type(it) == "LoadImage" }
+		// An imported API-format inpaint workflow has `LoadImageMask` and no
+		// bindings block, so the mask slot has to be inferred or the app's drawn
+		// mask has nowhere to go.
+		val mask = workflow.keys.firstOrNull { type(it) == "LoadImageMask" }
 		val seedInput = samplerInputs?.let { ins ->
 			when {
 				ins.containsKey("seed") -> "seed"
@@ -349,6 +368,7 @@ object ComfyRecipeCodec {
 			},
 			seed = if (sampler != null && seedInput != null) ComfySlot(sampler, seedInput) else null,
 			image = image?.let { ComfySlot(it, "image") },
+			mask = mask?.let { ComfySlot(it, "image") },
 		)
 	}
 }
@@ -372,6 +392,19 @@ object ComfyWorkflowBuilder {
 		seed: Long,
 		negative: String? = null,
 		uploadedImage: String? = null,
+		/**
+		 * A checkpoint chosen for this call instead of the one baked into the
+		 * recipe. The first `CheckpointLoaderSimple` (by node id) gets it; a
+		 * two-stage graph's second loader is [secondCheckpoint].
+		 *
+		 * The name is not checked here -- the server owns its file list -- but an
+		 * unknown name fails on submit with the server's own message, which names
+		 * the missing file.
+		 */
+		checkpoint: String? = null,
+		secondCheckpoint: String? = null,
+		/** The server-side name of an uploaded mask image, for an inpaint recipe. */
+		uploadedMask: String? = null,
 		filenamePrefix: String,
 	): JsonObject {
 		val nodes = LinkedHashMap<String, JsonObject>()
@@ -392,6 +425,16 @@ object ComfyWorkflowBuilder {
 		write(recipe.bindings.height, JsonPrimitive(height))
 		write(recipe.bindings.seed, JsonPrimitive(seed))
 		if (uploadedImage != null) write(recipe.bindings.image, JsonPrimitive(uploadedImage))
+		if (uploadedMask != null) write(recipe.bindings.mask, JsonPrimitive(uploadedMask))
+		// A per-call checkpoint rewrites the loader node itself: node ids are the
+		// only ordering a recipe has, so "first" and "second" mean id order, and
+		// a single-stage graph simply has no second loader to rewrite.
+		if (!checkpoint.isNullOrBlank()) {
+			replaceCheckpoint(nodes, index = 0, name = checkpoint)
+		}
+		if (!secondCheckpoint.isNullOrBlank()) {
+			replaceCheckpoint(nodes, index = 1, name = secondCheckpoint)
+		}
 
 		// The output name is the app's, never the recipe's: it is how the app
 		// finds the file it just made, and a recipe that chose the prefix could
@@ -405,6 +448,33 @@ object ComfyWorkflowBuilder {
 			nodes[save.key] = JsonObject(save.value.toMutableMap().also { it["inputs"] = JsonObject(inputs) })
 		}
 		return JsonObject(nodes)
+	}
+
+	/**
+	 * Put [name] into the [index]-th `CheckpointLoaderSimple`.
+	 *
+	 * Node ids are the only ordering a recipe has, so they are sorted numerically
+	 * where they parse and left at the end where they do not. An index past the
+	 * last loader is a no-op: a single-stage graph has no second checkpoint to
+	 * give, and that is not an error worth failing a render over.
+	 */
+	private fun replaceCheckpoint(
+		nodes: MutableMap<String, JsonObject>,
+		index: Int,
+		name: String,
+	) {
+		val ordered = nodes.keys.sortedWith(
+			compareBy({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }),
+		)
+		val loaders = ordered.filter {
+			nodes[it]?.jsonObject?.get("class_type")?.jsonPrimitive?.contentOrNull ==
+				"CheckpointLoaderSimple"
+		}
+		val id = loaders.getOrNull(index) ?: return
+		val node = nodes[id] ?: return
+		val inputs = node["inputs"]?.jsonObject?.toMutableMap() ?: return
+		inputs["ckpt_name"] = JsonPrimitive(name)
+		nodes[id] = JsonObject(node.toMutableMap().also { it["inputs"] = JsonObject(inputs) })
 	}
 
 	/** The one output node a recipe must have (validated, so this cannot miss). */

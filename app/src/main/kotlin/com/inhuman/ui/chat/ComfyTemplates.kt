@@ -60,6 +60,12 @@ object ComfyTemplates {
 			needs = Choice.Checkpoint,
 		),
 		Template(
+			id = "inpaint-rect",
+			label = "局部重绘 · 遮罩",
+			summary = "只重绘你给的那块矩形（mask=x,y,w,h 比例），脸和背景原样不动。需要输入图。",
+			needs = Choice.Checkpoint,
+		),
+		Template(
 			id = "img2img-portrait",
 			label = "img2img · 保持人物",
 			summary = "把已有的图重画成新的场景，构图跟随原图（denoise 0.55）。尺寸跟随输入图。",
@@ -185,6 +191,47 @@ object ComfyTemplates {
 		}
 	""".trimIndent()
 
+	/**
+	 * Region-only repaint.
+	 *
+	 * The mask is an image the app draws from `mask=x,y,w,h`, never a file the
+	 * user has to make: `LoadImageMask` reads its red channel, white meaning
+	 * "repaint here". `InpaintModelConditioning` puts that mask into the latent,
+	 * so the sampler only works inside it -- the face and the background come out
+	 * of the render byte-identical, which is the whole point of a refine pass.
+	 */
+	fun inpaint(checkpoint: String): String = """
+		{
+		  "name": "inpaint-rect",
+		  "notes": "LoadImage + app-drawn mask -> InpaintModelConditioning -> KSampler at denoise 1.0 (the mask bounds the work, not the denoise). Everything outside the mask is untouched. Needs both an input image and a mask.",
+		  "width": 832,
+		  "height": 1216,
+		  "workflow": {
+		    "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ${quote(checkpoint)}}},
+		    "2": {"class_type": "LoadImage", "inputs": {"image": "placeholder.png"}},
+		    "3": {"class_type": "LoadImageMask", "inputs": {"image": "placeholder-mask.png", "channel": "red"}},
+		    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "6": {"class_type": "InpaintModelConditioning", "inputs": {
+		      "positive": ["4", 0], "negative": ["5", 0], "vae": ["1", 2],
+		      "pixels": ["2", 0], "mask": ["3", 0], "noise_mask": true}},
+		    "7": {"class_type": "KSampler", "inputs": {
+		      "seed": 1, "steps": 28, "cfg": 6.0, "sampler_name": "euler_ancestral",
+		      "scheduler": "normal", "denoise": 1.0, "model": ["1", 0],
+		      "positive": ["6", 0], "negative": ["6", 1], "latent_image": ["6", 2]}},
+		    "8": {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["1", 2]}},
+		    "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "comfy-inpaint", "images": ["8", 0]}}
+		  },
+		  "bindings": {
+		    "prompt": ["4", "text"],
+		    "negative": ["5", "text"],
+		    "seed": ["7", "seed"],
+		    "image": ["2", "image"],
+		    "mask": ["3", "image"]
+		  }
+		}
+	""".trimIndent()
+
 	/** The img2img graph, with [checkpoint] as its only server-specific value. */
 	fun img2img(checkpoint: String): String = """
 		{
@@ -237,6 +284,7 @@ object ComfyTemplates {
 			"txt2img" -> txt2img(trimmed)
 			"hires-fix" -> hires(trimmed)
 			"refine-2stage" -> refine(trimmed)
+			"inpaint-rect" -> inpaint(trimmed)
 			"img2img-portrait" -> img2img(trimmed)
 			"upscale-2x" -> upscale(trimmed)
 			else -> null

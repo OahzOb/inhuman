@@ -87,6 +87,27 @@ class ComfyTemplatesTest {
 		assertEquals(2, loaders)
 	}
 
+	/**
+	 * The inpaint template is the only one whose mask is drawn by the app, so the
+	 * two slots that make that work (`image` and `mask`) must both be bound --
+	 * a recipe with a mask node but no mask binding would silently repaint the
+	 * placeholder rectangle.
+	 */
+	@Test
+	fun `the inpaint template binds an image and a mask`() {
+		val recipe = recipeOf("inpaint-rect")
+		assertNotNull("inpaint: image must be bound", recipe.bindings.image)
+		assertNotNull("inpaint: mask must be bound", recipe.bindings.mask)
+		val classes = recipe.workflow.values.mapNotNull {
+			it.jsonObject["class_type"]?.jsonPrimitive?.content
+		}
+		assertTrue("inpaint: needs LoadImageMask", classes.contains("LoadImageMask"))
+		assertTrue(
+			"inpaint: needs InpaintModelConditioning",
+			classes.contains("InpaintModelConditioning"),
+		)
+	}
+
 	@Test
 	fun `an unknown id or an empty blank produces nothing`() {
 		assertNull(ComfyTemplates.json("nope", "x.safetensors"))

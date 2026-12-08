@@ -85,6 +85,7 @@ slowly.
 | `txt2img` | `EmptyLatentImage` → `KSampler` (28 steps, cfg 6) | the first step; **binds width/height**, so `size` works |
 | `hires-fix` | same + `LatentUpscaleBy 1.5` + second `KSampler` denoise 0.45 | the default for anything worth keeping |
 | `refine-2stage` | stage 1 ckpt → decode → `VAEEncode` with stage 2 ckpt → denoise 0.5 | compose clean, finish with another model |
+| `inpaint-rect` | `LoadImage` + app-drawn mask → `InpaintModelConditioning` → denoise 1.0 | repaint one region; the face and background come out of the render untouched |
 | `img2img-portrait` | `LoadImage` → `VAEEncode` → denoise 0.55 | keep the character, change the scene; size follows the input image |
 | `upscale-2x` | `UpscaleModelLoader` → `ImageUpscaleWithModel` | enlarge without re-drawing |
 
@@ -92,6 +93,23 @@ A recipe needs a `SaveImage` node and a bound prompt; width/height and negative
 bindings are what make the tool's arguments mean anything. A recipe with no
 width/height binding makes `size` a no-op — the tool now says so in its result
 instead of quietly returning another resolution.
+
+### Per-call checkpoint
+
+`comfy_image` takes `checkpoint` (and `checkpoint2` for a two-stage recipe), so
+the model can switch base models per image without writing a recipe: the name is
+checked against the server's list first, and an unknown one comes back with the
+names that do exist. The loader node is rewritten in the built graph by node-id
+order, which is the only ordering a recipe has.
+
+### Masked inpaint, without a mask file
+
+`inpaint-rect` binds a **mask** slot. The caller passes
+`mask="x,y,w,h"` as fractions of the input image; the app draws a black PNG with
+a white rectangle, uploads it, and `LoadImageMask` reads its red channel. The
+model never authors an image of a mask, and the recipe is not a one-use file.
+Measured on the author's machine: **69 s** for a 1080×1728 source at 24 steps,
+repainting the lower half only.
 
 ---
 

@@ -56,6 +56,11 @@ object ComfyRender {
 		 * fills the slot the same way a prompt fills the positive one.
 		 */
 		negative: String? = null,
+		/** A checkpoint for this call only, and the second stage's when the graph has one. */
+		checkpoint: String? = null,
+		secondCheckpoint: String? = null,
+		/** The server-side name of an uploaded mask image, for an inpaint recipe. */
+		maskName: String? = null,
 		/** Called as the server reports queue position and sampler steps. */
 		onProgress: ((ComfyProgress) -> Unit)? = null,
 	): ComfyRenderResult {
@@ -71,6 +76,9 @@ object ComfyRender {
 			seed = seed,
 			negative = negative ?: ComfyWorkflowBuilder.DEFAULT_NEGATIVE,
 			uploadedImage = imageName,
+			checkpoint = checkpoint,
+			secondCheckpoint = secondCheckpoint,
+			uploadedMask = maskName,
 			filenamePrefix = "comfy/${System.currentTimeMillis()}",
 		)
 		val started = System.currentTimeMillis()
