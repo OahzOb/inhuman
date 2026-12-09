@@ -2,6 +2,7 @@ package com.inhuman.ui.chat
 
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
+import com.inhuman.core.ai.tools.ToolWait
 import com.inhuman.core.ai.provider.qwen.QwenTokenPlanClient
 import com.inhuman.core.files.SessionWorkspace
 import kotlinx.serialization.json.JsonObject
@@ -9,7 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Submit a video task; the agent polls it with [QwenVideoStatusTool]. */
+/** Submit a video task; [QwenVideoStatusTool] waits for it and saves the file. */
 class QwenVideoTool(
 	private val client: QwenTokenPlanClient,
 	private val model: String = QwenTokenPlanClient.DEFAULT_VIDEO_MODEL,
@@ -22,8 +23,8 @@ class QwenVideoTool(
 	override val description = """
 		Start generating a video from a text prompt.
 
-		This is asynchronous and can take minutes. It returns a task id; check it
-		with video_status. Do not block the conversation waiting for the video.
+		This is asynchronous and can take minutes. It returns a task id; then call
+		video_status once -- it blocks until the video is ready and downloads it.
 	""".trimIndent()
 
 	override val parameters: Map<String, Any?> = mapOf(
@@ -53,7 +54,8 @@ class QwenVideoTool(
 				duration = duration,
 			)
 			ToolResult.ok(
-				"Video task submitted: $id. Use video_status with task_id=$id to check progress.",
+				"Video task submitted: $id. Call video_status with task_id=$id and it will wait " +
+					"for the video, then save it.",
 			)
 		}.getOrElse { ToolResult("video submission failed: ${it.message}", isError = true) }
 	}

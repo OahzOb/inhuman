@@ -2,8 +2,8 @@ package com.inhuman.ui.chat
 
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
+import com.inhuman.core.ai.tools.ToolWait
 import com.inhuman.core.ai.provider.comfy.ComfyCancelPlan
-import com.inhuman.core.ai.provider.comfy.ComfyJobWait
 import com.inhuman.core.ai.provider.comfy.ComfyRun
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.core.common.diag.Diag
@@ -147,7 +147,7 @@ internal class ComfyJobTool(
 		// budget is gone (101 calls in the conversation that prompted this).
 		val blocking = action != "status" &&
 			arguments["now"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() != true
-		val timeoutSeconds = ComfyJobWait.seconds(
+		val timeoutSeconds = ToolWait.seconds(
 			arguments["timeout"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
 		)
 		val run = if (blocking) awaitJob(id, timeoutSeconds) else client.run(id)
@@ -169,7 +169,7 @@ internal class ComfyJobTool(
 				val position = runCatching { client.queue()?.position(id) }.getOrNull()
 				if (blocking) {
 					// Not an error: the render is fine, it is just slower than the wait.
-					ToolResult.ok(ComfyJobWait.timeoutMessage(id, timeoutSeconds, position))
+					ToolResult.ok(ToolWait.timeoutMessage(id, timeoutSeconds, waitDetail(position)))
 				} else {
 					ToolResult.ok(
 						when {
@@ -190,18 +190,18 @@ internal class ComfyJobTool(
 	 * The polling is cheap and local: one small GET every 1.5 s, on the device's own
 	 * connection, costing nothing in the turn's budget -- which is the whole point.
 	 */
-	private suspend fun awaitJob(id: String, timeoutSeconds: Int): ComfyRun {
-		val deadline = System.currentTimeMillis() + timeoutSeconds * 1000L
-		while (System.currentTimeMillis() < deadline) {
-			val run = runCatching { client.run(id) }.getOrElse {
-				// A transient failure must not lose a render that is still going.
-				kotlinx.coroutines.delay(1500)
-				return@getOrElse ComfyRun.Pending
-			}
-			if (run !is ComfyRun.Pending) return run
-			kotlinx.coroutines.delay(1500)
-		}
-		return runCatching { client.run(id) }.getOrDefault(ComfyRun.Pending)
+	private suspend fun awaitJob(id: String, timeoutSeconds: Int): ComfyRun =
+		ToolWait.until(
+			timeoutSeconds = timeoutSeconds,
+			probe = { client.run(id) },
+			done = { it !is ComfyRun.Pending },
+		)
+
+	/** Where the job stands, in words the caller can act on. */
+	private fun waitDetail(position: Int?): String = when (position) {
+		0 -> "it is the job on the GPU now, so this render is simply long"
+		null -> "it has left the queue without finishing, which usually means the server restarted"
+		else -> "it is still queued at position $position"
 	}
 
 	/** Fetch a finished job's bytes and save them, refusing to overwrite. */

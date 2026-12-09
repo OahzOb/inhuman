@@ -384,6 +384,7 @@ A wait that runs out is **not an error**: the job is fine, and the message says 
 long it has been going and where it is, so the next call is another `wait` rather
 than a "failed" report about a healthy render.
 
+The mechanism is `ToolWait` (`core/ai/.../tools/ToolWait.kt`), shared with `video_status` so that any long-running tool can adopt the same "return as soon as it is done, up to a limit" behaviour instead of leaving the model to poll.
 The cost model is the reason: polling from inside a tool is one HTTP GET on the
 device's own connection; polling from inside the model is a whole conversation
 round trip per poll, and the turn has a budget for those.
