@@ -203,3 +203,53 @@ the identical graph on a warm model returns a normal image. `ComfyRender` sample
 the decoded picture and retries once when every sample is dark, so a blank frame
 is never saved as the user's picture.
 
+### Which tool for a two-person picture (measured trade-off)
+
+Three renders, same seed and checkpoint, answering "why did the hands get cut":
+
+| prompt style | result |
+| --- | --- |
+| plain `2girls`, side by side | coherent bodies and hands; the two look like the same person with different hair |
+| plain `2girls`, full-body tags | full body, feet visible, hands present, believable contact -- still twin faces |
+| `duo-region`, full-body tags, strength 0.85 | genuinely different people, **but each half plans its own pose**: hands ended on their heads and hair covered both faces |
+
+So regions are a **distinctness** tool, not a composition tool. The order that
+works:
+
+1. `txt2img` with a plain two-person prompt for the scene and the pose
+   (`2girls, standing, full body, hands visible, from head to toe`);
+2. if the two must not look alike: a character LoRA (see the section below) or
+   `inpaint-rect` on each character's region with its own description;
+3. `duo-region` only when the two must be visibly different people and the pose
+   is secondary -- then expect to fix hands.
+
+## 8. LoRAs: two different things, and only one of them is training
+
+The word covers both, which is why "I would have to train one per character" is
+half true:
+
+| kind | what it does | training needed? |
+| --- | --- | --- |
+| **style LoRA** | paints in a look: lineart, thick paint, watercolour, cel shading, 3D, photorealism | **none** -- download, drop in `models/loras/`, name it in a recipe |
+| **character LoRA** | makes one specific person recognisable across images | yes, once per character |
+| concept LoRA | a pose, an outfit, a camera angle | none |
+
+For "more styles", nothing is trained: five to ten style LoRAs give more variety
+than ten checkpoints, and 2-3 can stack (strength 0.6-0.8 each) in one recipe.
+For "this exact character every time", the cheap alternatives to training are the
+same seed plus the same prompt with `refine-2stage`/`inpaint-rect` on top, or a
+reference-conditioning model (FLUX.2 klein / Qwen-Image), which is also
+downloaded rather than trained.
+
+A recipe adds one with a `LoraLoader` between the checkpoint and the sampler:
+
+```json
+"12": {"class_type": "LoraLoader", "inputs": {
+  "model": ["1", 0], "clip": ["1", 1],
+  "lora_name": "style-lineart-v1.safetensors",
+  "strength_model": 0.75, "strength_clip": 0.75}},
+```
+
+then every node that used `["1", 0]` as its model uses `["12", 0]`, and
+`["1", 1]` as its text encoder becomes `["12", 1]`. `LoraLoader` is on the
+allowed list, so `comfy_recipe` can write it.

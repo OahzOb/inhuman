@@ -62,7 +62,7 @@ object ComfyTemplates {
 		Template(
 			id = "duo-region",
 			label = "双人物 · 分区条件",
-			summary = "左右两半各用一段提示词，两个人不会长成同一张脸。用 prompt 与 prompt2 分别写。",
+			summary = "两个人要「长得不是同一个人」时用：左右各一段提示词。代价是姿势与手容易出问题，通常还要再修一次。",
 			needs = Choice.Checkpoint,
 		),
 		Template(
@@ -211,7 +211,7 @@ object ComfyTemplates {
 	fun duo(checkpoint: String): String = """
 		{
 		  "name": "duo-region",
-		  "notes": "prompt conditions the left region and prompt2 the right; both overlap by 24% of the width to hide the seam. Landscape by default (1216x832) because two standing figures need the width. cfg 4.5 + dpmpp_2m/karras keeps Illustrious-family models from going glossy.",
+		  "notes": "prompt conditions the left region and prompt2 the right; both overlap by 24% of the width to hide the seam, and strength 0.85 leaves the model room to keep the scene coherent. Landscape by default (1216x832). TRADE-OFF (measured): regions make the two people genuinely different, but each half plans its own pose, so hands and faces need a fixup pass. For a coherent two-person scene, use txt2img with a 2girls prompt instead and repair identity afterwards.",
 		  "width": 1216,
 		  "height": 832,
 		  "workflow": {
@@ -220,9 +220,9 @@ object ComfyTemplates {
 		    "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
 		    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
 		    "5": {"class_type": "ConditioningSetAreaPercentage", "inputs": {
-		      "conditioning": ["2", 0], "width": 0.62, "height": 1.0, "x": 0.0, "y": 0.0, "strength": 1.0}},
+		      "conditioning": ["2", 0], "width": 0.62, "height": 1.0, "x": 0.0, "y": 0.0, "strength": 0.85}},
 		    "6": {"class_type": "ConditioningSetAreaPercentage", "inputs": {
-		      "conditioning": ["3", 0], "width": 0.62, "height": 1.0, "x": 0.38, "y": 0.0, "strength": 1.0}},
+		      "conditioning": ["3", 0], "width": 0.62, "height": 1.0, "x": 0.38, "y": 0.0, "strength": 0.85}},
 		    "7": {"class_type": "ConditioningCombine", "inputs": {
 		      "conditioning_1": ["5", 0], "conditioning_2": ["6", 0]}},
 		    "8": {"class_type": "EmptyLatentImage", "inputs": {"width": 1216, "height": 832, "batch_size": 1}},
