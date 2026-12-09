@@ -145,6 +145,28 @@ class WorkspaceTransferTest {
 	}
 
 	@Test
+	fun `a workspace over a shrunk quota may shrink but not grow`() {
+		// The user lowered the quota below what is already stored. Nothing is deleted
+		// for them; what waits is *growth*, and a smaller overwrite is the way back.
+		val dir = File(tmp.root, "shrunk").apply { mkdirs() }
+		val roomy = SessionWorkspace.open(dir, WorkspaceLimits(maxTotalBytes = 10_000))
+		assertTrue(transfer(roomy).import("big.bin") { bytes(800) } is WorkspaceTransfer.Outcome.Ok)
+
+		val tight = SessionWorkspace.open(dir, WorkspaceLimits(maxTotalBytes = 500))
+		val transfer = transfer(tight)
+
+		val grow = transfer.import("more.bin") { bytes(100) }
+		assertTrue("growth over the quota must be refused", grow is WorkspaceTransfer.Outcome.Failed)
+		assertTrue(
+			"the reason must say it is already over, not just full: $grow",
+			(grow as WorkspaceTransfer.Outcome.Failed).reason.contains("over its"),
+		)
+
+		val shrink = transfer.import("big.bin") { bytes(200) }
+		assertTrue("a smaller overwrite is allowed", shrink is WorkspaceTransfer.Outcome.Ok)
+	}
+
+	@Test
 	fun `import respects the total bytes ceiling`() {
 		// The side door: 1 KB at a time is inside maxWriteBytes forever, and the
 		// workspace could still be filled.

@@ -3142,6 +3142,17 @@ class SettingsViewModel(
 	}
 
 	/** Export the database and workspaces to a user-chosen document. */
+	/** What the next backup will hold, for the dialog. Null while it is being counted. */
+	private val _backupEstimate = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+	val backupEstimateBytes: kotlinx.coroutines.flow.StateFlow<Long?> = _backupEstimate
+
+	fun estimateBackup() {
+		if (_backupEstimate.value != null) return
+		viewModelScope.launch {
+			_backupEstimate.value = runCatching { backup.estimateBytes() }.getOrDefault(0L)
+		}
+	}
+
 	fun exportBackup(uri: Uri, passphrase: CharArray) {
 		if (_state.value.backupBusy) {
 			passphrase.fill('\u0000')

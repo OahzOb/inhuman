@@ -81,6 +81,27 @@ class BackupRepository(
 	private val appContext: Context = context.applicationContext
 
 	/** Write an encrypted backup to a SAF document. */
+	/**
+	 * How big this backup will be, before the user commits to it.
+	 *
+	 * Walks the workspace root and the database files; nothing is compressed or copied,
+	 * so the number is an **upper bound** (a zip of text shrinks). That is the honest
+	 * direction for a warning: "about 3 GB" that turns out to be 1.2 GB is a surprise in
+	 * the user's favour, the other way round is not.
+	 */
+	suspend fun estimateBytes(): Long = withContext(Dispatchers.IO) {
+		var total = 0L
+		var visited = 0
+		for (file in Database.workspacesRoot(appContext).walkTopDown()) {
+			// A deep tree must not hang the dialog: past this many entries the estimate
+			// already reads as "very large" and precision stops mattering.
+			if (++visited > 200_000) break
+			if (file.isFile) total += runCatching { file.length() }.getOrDefault(0L)
+		}
+		appContext.getDatabasePath(InhumanDatabase.NAME)?.parentFile?.listFiles()
+			?.forEach { file -> total += runCatching { file.length() }.getOrDefault(0L) }
+		total
+	}
 	suspend fun export(uri: Uri, passphrase: CharArray) = withContext(Dispatchers.IO) {
 		writeEncryptedArchive(uri, passphrase)
 	}

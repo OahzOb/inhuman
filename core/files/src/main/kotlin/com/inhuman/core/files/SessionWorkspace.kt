@@ -286,9 +286,20 @@ class SessionWorkspace private constructor(
 		// current total drops only by the part that is genuinely extra.
 		val currentBytes = usage.bytes - stagingBytes
 		val projected = currentBytes - replacedBytes + newBytes
-		if (projected > limits.maxTotalBytes) {
-			return "workspace is full: $projected bytes would exceed the " +
-				"${limits.maxTotalBytes}-byte limit. Delete something first."
+		// A workspace may sit **above** a quota the user has not shrunk yet. Nothing is
+		// deleted for them: growth is what waits, and shrinking (an overwrite with a
+		// smaller file) is always allowed, because that is the way back under the limit.
+		val grows = projected > currentBytes
+		if (grows && projected > limits.maxTotalBytes) {
+			val over = (currentBytes - limits.maxTotalBytes).coerceAtLeast(0)
+			return if (over > 0) {
+				"workspace is $over bytes over its ${limits.maxTotalBytes}-byte quota: " +
+					"free at least that much before adding anything. Deleting and " +
+					"overwriting with a smaller file are still allowed."
+			} else {
+				"workspace is full: $projected bytes would exceed the " +
+					"${limits.maxTotalBytes}-byte limit. Delete something first."
+			}
 		}
 		val currentFiles = usage.files - stagingFiles
 		if (addsFiles > 0 && currentFiles + addsFiles > limits.maxFileCount) {
