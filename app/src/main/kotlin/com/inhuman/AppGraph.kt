@@ -58,6 +58,9 @@ object AppGraph {
 			return conversations ?: ConversationRepository(
 				database(context),
 				DataPaths(context.applicationContext.filesDir),
+				// Read per open, so a quota the user changes applies to the next
+				// workspace call instead of after a restart.
+				limits = { com.inhuman.core.data.WorkspaceQuota.limits(secure(context)) },
 			).also { conversations = it }
 		}
 	}

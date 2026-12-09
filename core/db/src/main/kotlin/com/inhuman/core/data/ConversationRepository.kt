@@ -110,6 +110,14 @@ class ConversationRepository(
 	 * files.
 	 */
 	private val paths: DataPaths,
+	/**
+	 * Limits for a workspace, read **per open** so a quota the user changes applies to
+	 * the next call rather than after a restart. Tests and non-Android callers get the
+	 * shipped constants.
+	 */
+	private val limits: () -> com.inhuman.core.files.WorkspaceLimits = {
+		com.inhuman.core.files.WorkspaceLimits()
+	},
 ) {
 
 	private val store = ConversationStore(db)
@@ -351,7 +359,7 @@ class ConversationRepository(
 
 	/** Open a workspace by id, for the Files screen when no conversation is open. */
 	fun workspace(workspaceId: String) =
-		SessionWorkspace.open(paths.workspaceDir(workspaceId))
+		SessionWorkspace.open(paths.workspaceDir(workspaceId), limits())
 
 	fun observeWorkspace(workspaceId: String): Flow<WorkspaceEntity?> =
 		db.workspaces().observe(workspaceId)
