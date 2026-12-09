@@ -667,6 +667,47 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			fail = Color(0xFFEF2929),
 			dim = Color(0xFF888A85),
 		),
+	),
+	Ubuntu(
+		// Ubuntu's Yaru terminal defaults.
+		ConsolePalette(
+			prompt = Color(0xFF26A269),
+			user = Color(0xFF62A0EA),
+			bot = Color(0xFFDEDDDA),
+			exec = Color(0xFFE5A50A),
+			fail = Color(0xFFC01C28),
+			dim = Color(0xFF77767B),
+		),
+	),
+	Dracula(
+		ConsolePalette(
+			prompt = Color(0xFF50FA7B),
+			user = Color(0xFF8BE9FD),
+			bot = Color(0xFFF8F8F2),
+			exec = Color(0xFFF1FA8C),
+			fail = Color(0xFFFF5555),
+			dim = Color(0xFF6272A4),
+		),
+	),
+	Nord(
+		ConsolePalette(
+			prompt = Color(0xFFA3BE8C),
+			user = Color(0xFF88C0D0),
+			bot = Color(0xFFECEFF4),
+			exec = Color(0xFFEBCB8B),
+			fail = Color(0xFFBF616A),
+			dim = Color(0xFF616E88),
+		),
+	),
+	Gruvbox(
+		ConsolePalette(
+			prompt = Color(0xFFB8BB26),
+			user = Color(0xFF83A598),
+			bot = Color(0xFFEBDBB2),
+			exec = Color(0xFFFABD2F),
+			fail = Color(0xFFFB4934),
+			dim = Color(0xFF928374),
+		),
 	);
 
 	companion object {

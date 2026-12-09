@@ -1844,6 +1844,10 @@ fun SettingsScreen(
 											ConsoleScheme.Amber -> R.string.settings_console_scheme_amber
 											ConsoleScheme.Solaris -> R.string.settings_console_scheme_solaris
 											ConsoleScheme.Gnome -> R.string.settings_console_scheme_gnome
+							ConsoleScheme.Ubuntu -> R.string.settings_console_scheme_ubuntu
+							ConsoleScheme.Dracula -> R.string.settings_console_scheme_dracula
+							ConsoleScheme.Nord -> R.string.settings_console_scheme_nord
+							ConsoleScheme.Gruvbox -> R.string.settings_console_scheme_gruvbox
 										},
 									),
 								)

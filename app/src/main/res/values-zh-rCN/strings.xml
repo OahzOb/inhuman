@@ -2248,4 +2248,8 @@
     <string name="settings_console_scheme_amber">琥珀</string>
     <string name="settings_console_scheme_solaris">Solaris</string>
     <string name="settings_console_scheme_gnome">GNOME</string>
+    <string name="settings_console_scheme_ubuntu">Ubuntu</string>
+    <string name="settings_console_scheme_dracula">Dracula</string>
+    <string name="settings_console_scheme_nord">Nord</string>
+    <string name="settings_console_scheme_gruvbox">Gruvbox</string>
 </resources>
