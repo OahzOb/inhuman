@@ -249,6 +249,8 @@ data class SettingsUiState(	/** Result of the last demo/SSH action. */
 	val demoMode: Boolean = false,
 	/** Whether the follow-up tool is available to assistants at all. */
 	val suggestionsEnabled: Boolean = false,
+	/** Whether the model may name a new conversation on its first reply. */
+	val agentTitleEnabled: Boolean = true,
 	/**
 	 * Whether the anonymous Bilibili read tools are available at all.
 	 *
@@ -534,6 +536,7 @@ class SettingsViewModel(
 		_state.value = SettingsUiState(
 			demoMode = secure.get(SecureStore.KEY_DEMO_MODE) == "1",
 			suggestionsEnabled = secure.get(SecureStore.KEY_SUGGESTIONS_ENABLED) == "1",
+			agentTitleEnabled = secure.get(SecureStore.KEY_AGENT_TITLE) != "0",
 			bilibiliEnabled = secure.get(SecureStore.KEY_BILIBILI_TOOL_ENABLED) == "1",
 			bilibiliLoggedIn = BilibiliCredentials.fromStoredJson(
 				secure.get(SecureStore.KEY_BILIBILI_SESSION),
@@ -1436,6 +1439,16 @@ class SettingsViewModel(
 	fun setSuggestionsEnabled(enabled: Boolean) {
 		secure.put(SecureStore.KEY_SUGGESTIONS_ENABLED, if (enabled) "1" else "0")
 		_state.value = _state.value.copy(suggestionsEnabled = enabled)
+	}
+
+	/**
+	 * Default on: a first-reply title costs a few prompt tokens, not a request,
+	 * and the parser falls back to the first-message title when the model does
+	 * not produce a usable one.
+	 */
+	fun setAgentTitleEnabled(enabled: Boolean) {
+		secure.put(SecureStore.KEY_AGENT_TITLE, if (enabled) "1" else "0")
+		_state.value = _state.value.copy(agentTitleEnabled = enabled)
 	}
 
 	/** Turn the wire timestamp on, off, or on only after a gap. */

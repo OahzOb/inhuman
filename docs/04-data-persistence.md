@@ -771,8 +771,22 @@ view hierarchy — which `DataPaths` removes rather than works around.
   no longer fire.
   `branchesIn` keys the map by **parent id**, so a row looks its own up by
   `parentId` (`:238-259`).
-- `autoTitle` collapses whitespace, truncates at 48 characters, and appends `…`
-  only when the trimmed source was longer (`:298-305`).
+- `autoTitle` derives a title from the first user message, locally and without a
+  request: `autoTitleFrom` drops fenced code, keeps the subject of inline code,
+  keeps a Markdown link label but not a bare URL, strips heading/list/quote
+  markers, prefers the first real sentence (a dot only ends one when whitespace
+  follows, so `SessionWorkspace.resolve` is not cut), and then cuts at a word
+  boundary or the 40-character budget. The result is deterministic, so a title
+  never changes on reload, and the row is always renameable.
+- **The model may replace that title on the first reply** (Settings → 03 运行时 →
+  让助手起标题, default on). The first request's newest user message carries a
+  wire-only instruction to end the reply with one `@@title: …` line; `TitleMarker`
+  strips that line before the reply is stored, shown, copied, exported or sent
+  again, and `applyAgentTitle` renames the conversation. The instruction never
+  reaches the transcript, the pinned `AGENTS.md` block or the next request, and
+  it costs prompt tokens, not an extra request. A missing, malformed or over-long
+  title is ignored and the `autoTitle` heuristic stands; a scene keeps its
+  character title because `applyAgentTitle` refuses when a persona is frozen.
 - **`observeConversation` (`:82`) is dead code.** Verified repo-wide: nothing
   collects it; the chat screen uses the one-shot `conversation(id)` instead. It
   would also be the wrong tool — it is built on `messages().observeAll(id)`, so

@@ -2262,4 +2262,7 @@
     <string name="settings_layout_title">Window</string>
     <string name="settings_theme_mode_title">Light &amp; dark</string>
     <string name="settings_display_footnote">All of these are presentation only and never change a capability.</string>
+
+    <string name="settings_agent_title">Let the assistant name chats</string>
+    <string name="settings_agent_title_body">On a new conversation’s first reply the model names it. The title line is hidden from the transcript; if it is missing or invalid the first-message title stands. No extra request, a few more prompt tokens on the first turn.</string>
 </resources>

@@ -1068,6 +1068,36 @@ fun SettingsScreen(
 				}
 			}
 
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.toggleable(
+							value = state.agentTitleEnabled,
+							role = Role.Switch,
+							onValueChange = viewModel::setAgentTitleEnabled,
+						),
+					horizontalArrangement = Arrangement.SpaceBetween,
+					verticalAlignment = Alignment.Top,
+				) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text(
+							text = stringResource(R.string.settings_agent_title),
+							style = MaterialTheme.typography.titleMedium,
+							color = MaterialTheme.colorScheme.onBackground,
+						)
+						Text(
+							text = stringResource(R.string.settings_agent_title_body),
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					WorkbenchSwitch(
+						checked = state.agentTitleEnabled,
+						onCheckedChange = null,
+						modifier = Modifier.padding(top = 2.dp),
+					)
+				}
+
 			HorizontalDivider(
 				modifier = Modifier.padding(vertical = 8.dp),
 				color = MaterialTheme.colorScheme.outlineVariant,

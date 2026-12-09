@@ -6759,7 +6759,9 @@ class ChatViewModel(
 						// runs after this event. Handing it over now is what lets
 						// the tool describe the answer instead of asking the model
 						// to repeat it in the call's arguments.
-						val content = currentText.toString()
+						val titled = TitleMarker.extract(currentText.toString())
+						val content = titled.text
+						applyAgentTitle(titled.title)
 						scratch.answer = content
 						// A round that produced nothing is not a row. The legacy
 						// loop removed the empty placeholder, and persisting it
@@ -6982,7 +6984,9 @@ class ChatViewModel(
 					// tool result, not in this text, so there is nothing to
 					// strip here; the UI update keeps whatever the tool already
 					// put on the row.
-					val text = currentText.toString()
+					val titled = TitleMarker.extract(currentText.toString())
+					val text = titled.text
+					applyAgentTitle(titled.title)
 					val reasoning = currentReasoning.toString()
 					val calls = currentCalls.values.toList()
 					val usage = currentUsageUi
@@ -9562,6 +9566,17 @@ class ChatViewModel(
 				images = loadImages(draftAttachments),
 			)
 		}
+		// First turn only, and only while the setting is on: the newest user
+		// message carries the hidden naming instruction, the same way the scene
+		// note does. The stored row is untouched, so the transcript, search,
+		// export and the cache prefix stay exactly what the user wrote.
+		if (agentTitlesEnabled() && isFirstExchange() && card == null && scene == null) {
+			val index = out.indexOfLast { it.role == Role.User }
+			if (index >= 0) {
+				val user = out[index]
+				out[index] = user.copy(content = user.content + "\n\n" + TitleMarker.INSTRUCTION)
+			}
+		}
 		return closeDanglingCalls(out)
 	}
 
@@ -9574,6 +9589,29 @@ class ChatViewModel(
 	 * Keystore-backed preference reads happen on the IO thread that builds the
 	 * request anyway.
 	 */
+	/** Whether the model may name the conversation on its first reply. Default on. */
+	private fun agentTitlesEnabled(): Boolean = secure.get(SecureStore.KEY_AGENT_TITLE) != "0"
+
+	private fun isFirstExchange(): Boolean {
+		val rows = _state.value.messages
+		return rows.count { it.isTurnRoot } <= 1 &&
+			rows.none { !it.fromUser && it.toolResultFor == null }
+	}
+
+	/** Persist a title the model wrote for the first reply; ignore the rest. */
+	private suspend fun applyAgentTitle(title: String?) {
+		if (title.isNullOrBlank()) return
+		if (!agentTitlesEnabled()) return
+		if (roleplayScene() != null || rpSnapshot != null) return
+		if (!isFirstExchange()) return
+		runCatching { repository.rename(conversationId, title) }
+			.onSuccess {
+				_state.update { current -> current.copy(title = title) }
+				Diag.i("chat", "agent title conv=${Diag.shortId(conversationId)} chars=${title.length}")
+			}
+			.onFailure { failure -> Diag.w("chat", "agent title failed conv=${Diag.shortId(conversationId)}", failure) }
+	}
+
 	private fun timeHintPolicy(): TimeHintPolicy = TimeHintPolicy.decode(
 		secure.get(SecureStore.KEY_TIME_HINTS_MODE),
 		secure.get(SecureStore.KEY_TIME_HINTS_GAP_MINUTES),

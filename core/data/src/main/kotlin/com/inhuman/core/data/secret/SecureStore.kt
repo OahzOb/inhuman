@@ -428,6 +428,7 @@ class SecureStore(
 		 * than the mild misnomer. Both are validated before every use.
 		 */
 		const val KEY_UPDATE_SERVER_URL = "updates.server_url"
+		const val KEY_AGENT_TITLE = "chat.agent_title"
 		const val KEY_UPLOAD_SERVER_URL = "uploads.server_url"
 
 		/**
