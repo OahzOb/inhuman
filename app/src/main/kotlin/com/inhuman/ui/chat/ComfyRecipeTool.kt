@@ -135,15 +135,15 @@ class ComfyRecipeTool(
 				// The class list alone is not enough: a node with a missing required
 				// input is accepted here and refused by the server *after* a render
 				// has been queued. One line per class removes that guesswork.
-				append("\nrequired inputs per class (a node missing one is refused by the server):")
+				append("\nrequired inputs per class (a node missing one is refused by the server; optional ones are not listed):")
 				for (name in ComfyNodeWhitelist.classes.sorted()) {
 					val schema = runCatching { client.nodeSchema(name) }.getOrNull() ?: continue
 					append("\n  ")
 					append(name)
 					append(": ")
 					append(
-						if (schema.inputNames.isEmpty()) "(none)"
-						else schema.inputNames.sorted().joinToString(", "),
+						if (schema.requiredNames.isEmpty()) "(none)"
+						else schema.requiredNames.sorted().joinToString(", "),
 					)
 				}
 			},

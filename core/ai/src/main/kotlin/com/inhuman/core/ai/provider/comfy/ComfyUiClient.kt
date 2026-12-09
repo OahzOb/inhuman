@@ -427,13 +427,12 @@ class ComfyUiClient(
 			if (!response.isSuccessful) {
 				throw ComfyUiException("ComfyUI answered HTTP ${response.code} for $className")
 			}
-			val json = Json.parseToJsonElement(response.body.string()).jsonObject
-			val required = json[className]?.jsonObject?.get("input")?.jsonObject
-				?.get("required")?.jsonObject
-			val entry = required?.values?.firstOrNull()?.jsonArray ?: JsonArray(emptyList())
-			entry.firstOrNull()?.let { runCatching { it.jsonArray }.getOrNull() }
-				?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
-				.orEmpty()
+			val body = response.body.string()
+			// Throws rather than returning empty: "cannot read the list" must not
+			// become "the server has no such model", which is how a call gets refused
+			// for a file that is right there.
+			ComfyModelList.parse(body, className)
+				?: throw ComfyUiException("ComfyUI did not describe $className")
 		}
 	}
 

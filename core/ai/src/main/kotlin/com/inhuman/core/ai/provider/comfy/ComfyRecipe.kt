@@ -143,6 +143,10 @@ object ComfyNodeWhitelist {
 		"LatentUpscale",
 		"LatentUpscaleBy",
 		"KSampler",
+		// Sampling configuration, not sampling: model in, model out, one enum. A
+		// v-prediction checkpoint (`noobai-xl-vpred`) is unusable without it, and
+		// `docs/15` told the author to use it while the whitelist refused it.
+		"ModelSamplingDiscrete",
 		"KSamplerAdvanced",
 		"LatentFromBatch",
 		// images
@@ -189,6 +193,10 @@ sealed interface ComfyRecipeResult {
  * export): in that case the bindings are inferred by class.
  */
 object ComfyRecipeCodec {
+
+	/** Top-level recipe keys that must not appear as nodes inside `workflow`. */
+	private val RESERVED_KEYS = setOf("name", "workflow", "bindings", "width", "height", "notes", "version")
+
 
 	/** Parse and validate the structure; node existence is checked online. */
 	fun parse(raw: String, source: ComfyRecipeSource): ComfyRecipeResult {
@@ -305,7 +313,16 @@ object ComfyRecipeCodec {
 				continue
 			}
 			val type = node["class_type"]?.jsonPrimitive?.contentOrNull
-			if (type.isNullOrBlank()) problems += "node $id has no class_type"
+			if (type.isNullOrBlank()) {
+				// "node bindings has no class_type" is true and useless: the mistake is
+				// that `bindings` is a sibling of `workflow`, not a node inside it.
+				problems += if (id in RESERVED_KEYS) {
+					"`$id` is not a node: it belongs next to `workflow` in the recipe, " +
+						"not inside it"
+				} else {
+					"node $id has no class_type"
+				}
+			}
 			if (node["inputs"]?.jsonObject == null) problems += "node $id has no inputs object"
 			if (type != null && source == ComfyRecipeSource.Model &&
 				type !in ComfyNodeWhitelist.classes
