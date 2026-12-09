@@ -2161,6 +2161,21 @@ the *same* conversation reopened without leaving the activity -- its sheet showe
 already in it); what the run establishes is that the sheet now reads the edited
 row, which is the half that used to require an app restart.
 
+### B54. A hard swipe up in a chat snapped back to the newest turn — **FIXED**
+
+The follow flag was re-armed in the one-frame gap between a drag ending and its
+fling starting. `LazyListState.isScrollInProgress` reports `false` at the drag's
+end while the list has not moved yet, so `atBottom` was still true and the
+scroll-end observer set `followLatest` back on; the fling then carried the
+reader up, the layout observer saw "not at bottom", and `scrollToLatest` pulled
+the list to the bottom. Page-world transitions show it first because the heavier
+rows drop frames around that gap. The re-arm now waits 160ms and re-checks both
+`isScrollInProgress` and `atBottom`, a fling cancels it within a frame; the
+auto-scroll branch additionally refuses while a real `DragInteraction.Start` is
+younger than 500ms, so a gesture stays authoritative even if the flag is
+wrongly set. Verified on the pad: a hard fling stays where it lands and the
+newest turn is one tap of the jump button away.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.

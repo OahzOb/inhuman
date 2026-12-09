@@ -1343,6 +1343,9 @@ fun ChatScreen(
 	// needed. Instead, user input turns it off and reaching the bottom turns it
 	// back on; content growth never changes it.
 	var followLatest by remember { mutableStateOf(true) }
+	// When the last real drag started: the auto-follow guard keeps a user
+	// gesture authoritative for half a second after it begins.
+	var lastDragAtNanos by remember { mutableStateOf(0L) }
 	// Programmatic jumps also travel through nested scroll on some Compose
 	// versions. Without this guard their UserInput source would turn following
 	// off at the exact moment the user asked to follow again.
@@ -1378,8 +1381,17 @@ fun ChatScreen(
 		snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
 			if (!scrolling && !followLatest) {
 				// The gesture/fling has ended; if it landed at the bottom, the
-				// next content change should follow again.
-				followLatest = atBottom
+				// next content change should follow again -- but only after the
+				// gap between a drag ending and its fling starting has passed.
+				// Compose reports "not scrolling" for that one frame, the list is
+				// still at the bottom, and re-arming there let the fling carry the
+				// reader up and the follow observer drag them back to the newest
+				// turn. A fling reports scrolling again within a frame or two, so
+				// the delayed check cancels the re-arm.
+				delay(160)
+				if (!listState.isScrollInProgress && !followLatest) {
+					followLatest = atBottom
+				}
 			}
 		}
 	}
@@ -1399,6 +1411,7 @@ fun ChatScreen(
 		listState.interactionSource.interactions.collect { interaction ->
 			if (interaction is DragInteraction.Start) {
 				followLatest = false
+				lastDragAtNanos = System.nanoTime()
 			}
 		}
 	}
@@ -1419,8 +1432,9 @@ fun ChatScreen(
 				// Let the row settle first; a token that is still streaming will
 				// emit again and be handled on the next pass.
 				delay(24)
-				if (followLatest && !programmaticScroll && !listState.isScrollInProgress &&
-					!atBottom
+				val gestureIsRecent = System.nanoTime() - lastDragAtNanos < 500_000_000L
+				if (followLatest && !gestureIsRecent && !programmaticScroll &&
+					!listState.isScrollInProgress && !atBottom
 				) {
 					val lastIndex = listState.layoutInfo.totalItemsCount - 1
 					if (lastIndex >= 0) {
