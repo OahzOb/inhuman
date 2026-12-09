@@ -72,15 +72,60 @@ idempotency guarantee: a watcher that restarts must not fire twice.
 3. if a turn is streaming or queued, **wait** — queue the firing behind it, never
    interleave. Two loops writing one transcript is the bug this rule prevents.
 
-### Limits, all of them load-bearing
+### Several jobs, one loop
 
-- **Off by default.** `conversations.backgroundTriggers` (schema v37), a row in the
-  chat menu. A completion spends the user's money on a request they did not type,
-  so it is disclosed where it is turned on and in the completion notice, the same
-  way `paid` tools are.
-- **No capability.** The job carries an id and a conversation id. It cannot carry a
-  tool selection, an approval, an SSH grant or a download grant; the triggered turn
-  uses whatever the conversation has *now*, which the user controls.
+"Several background jobs" and "one turn loop" are not in tension, and the first
+draft of this proposal wrongly fused them:
+
+- **Pending jobs: as many as you like.** Starting three renders and collecting them
+  as they land is the point. The watcher walks every `pending` row; there is no
+  cap on rows, only on what the *server* can run at once (`comfy_job action="list"`
+  already reports the queue).
+- **Turn loops: one at a time.** Two `runScheduledTurn` coroutines writing one
+  transcript produce interleaved assistant rows with no defined order, and break
+  the turn-root rules `messages.injected` exists for (A29). So a completion
+  **never starts a second loop**.
+- **A completion that arrives mid-turn does not wait for the turn to end either.**
+  It goes in through the path already built for exactly this: the injected-user-row
+  channel, appended after a complete tool group, before the next request. The model
+  sees it in the same turn; no second loop is involved.
+- **Simultaneous completions coalesce.** Three jobs finishing inside two seconds
+  must not become three turns (three requests, three times the cost): the watcher
+  collects everything terminal in one pass and fires **once**, naming all of them.
+
+### Who consents, and to what
+
+A completion spends a request the user did not type, so the consent has to sit at
+the moment of the decision, not in a settings page nobody opens. (The first draft
+put it in a per-conversation switch and added a global default-off; that is the
+SSH-shaped pattern, and it is too heavy for "render this image and tell me when it
+is done".)
+
+- **The tool call is the ask.** `background=true` returns a card: *"Render in the
+  background? It will spend one request when it finishes."* One tap in the chat,
+  where the user is already looking. Nothing fires without that tap.
+- **Settings carries the relay, not the gate**: *Always allow background jobs* (off
+  by default). With it on, no per-job card; the completion notice still says a
+  request was spent.
+- **The conversation records the grant** so the audit trail exists, and so the
+  notice can be honest about which jobs were auto-allowed.
+- **Off means off**: with no card answered and the setting off, `background=true`
+  behaves like `wait=false` -- submit, return, no trigger.
+
+### Capability: the job carries intent, never authority
+
+The rule is not "a background job gets no tools". A fired turn runs the ordinary
+loop and therefore has whatever the conversation has **now**. What a job must never
+carry is a **captured tool set**: registered while `write_file` was on, firing after
+the user turned it off, is exactly the escalation the capability model forbids --
+a stored snapshot becoming authority.
+
+- the job stores parameters (recipe, prompt, path, seed) -- data;
+- it stores what it **needs** (`requires = ["comfy_image"]`) and the firing turn
+  checks that against the current selection: a removed capability becomes a
+  reported refusal, never a silently weaker turn;
+- it can never carry an approval, an SSH grant, a download grant, or a widening of
+  the conversation's tool set.
 - **Unattended rules apply.** No approvals, no retries, one attempt, refusals
   reported. A job that would need an Ask is not a background job.
 - **Role-play scenes** hide tool rows by default (A46) — the completion notice must
@@ -104,13 +149,20 @@ idempotency guarantee: a watcher that restarts must not fire twice.
 
 ## What S1 would need, in order
 
-1. schema v37 + `BackgroundJobRepository` (insert / pending / fire-once);
+1. schema v37: `background_jobs` (id, conversationId, kind, parameters, requires,
+   requestedAt, firedAt, status) + `BackgroundJobRepository` (insert / pending /
+   fire-once);
 2. `comfy_image(background=true)` and `comfy_job(action="background")` — register
-   instead of wait;
-3. `BackgroundJobWatcher` + the firing path through `runScheduledTurn`;
-4. chat-menu switch + the completion notice card;
-5. tests: fire-once, wait-behind-a-running-turn, `lost` after restart, no firing
-   when the switch is off.
+   instead of wait, and return the consent card;
+3. `BackgroundJobWatcher`: one coroutine, walks every pending row, **coalesces**
+   everything terminal in one pass into a single firing;
+4. the firing path: injected row (mid-turn) or `runScheduledTurn` (idle), with the
+   `requires` check against the current tool selection;
+5. Settings **Always allow background jobs** + the completion notice;
+6. tests: fire-once (the unique index, not a flag), three jobs finishing together
+   produce one turn, mid-turn delivery, a job whose `requires` was removed reports
+   instead of running, `lost` after restart, nothing fires with the setting off and
+   no card answered.
 
 Not in S1: video jobs (better served by a webhook), multiple job kinds, reminders.
 
