@@ -433,6 +433,9 @@ fun ChatScreen(
 	// list does not pay the parse on the frame that measures it. The map is read
 	// by MessageBubble; a miss falls back to the immediate parse.
 	val parsedMarkdown = remember { mutableStateMapOf<String, com.mikepenz.markdown.model.State>() }
+	// Width/height per reply image, prefetched from file headers so a row can
+	// reserve its picture height on the first composition (see the jump note).
+	val transcriptImageRatios = remember { mutableStateMapOf<String, Float>() }
 	val scope = rememberCoroutineScope()
 	var showModelPicker by remember { mutableStateOf(false) }
 	// Whether the context figures are open. Screen state rather than view model
@@ -1802,6 +1805,7 @@ fun ChatScreen(
 			// invalidates the list rather than the whole screen. See the note
 			// above the state reads.
 			val messages by fieldOf(viewModel.state, emptyList()) { it.messages }
+			val imageContext = LocalContext.current
 			LaunchedEffect(messages) {
 				// The walk itself runs on a background thread too: on a long
 				// transcript this is a full pass over every part on the main
@@ -1832,6 +1836,23 @@ fun ChatScreen(
 					}
 				}
 				parsed.forEach { (text, state) -> parsedMarkdown[text] = state }
+				val wsId = workspaceId
+				val imagePaths = withContext(Dispatchers.Default) {
+					buildSet {
+						for (message in messages) {
+							addAll(ReplyImages.paths(message.plainText))
+							ReplyImages.pathInResult(message.plainText)?.let { add(it) }
+						}
+					}.filter { !transcriptImageRatios.containsKey(it) }
+				}
+				if (imagePaths.isNotEmpty() && wsId != null) {
+					val loaded = withContext(Dispatchers.IO) {
+						imagePaths.mapNotNull { path ->
+							workspaceImageRatio(imageContext, wsId!!, path)?.let { path to it }
+						}
+					}
+					loaded.forEach { (path, ratio) -> transcriptImageRatios[path] = ratio }
+				}
 			}
 			// The turn index is derived once per publish in the view model, off
 			// the main thread. Reading the same list here would walk it three
@@ -2309,6 +2330,7 @@ fun ChatScreen(
 							message = message,
 							parsedMarkdown = parsedMarkdown,
 							consoleMeta = consoleMeta,
+							imageRatios = transcriptImageRatios,
 							workspaceId = workspaceId,
 							highlighted = message.id == highlightedMessageId,
 							// The strip above the composer already shows this
@@ -6124,6 +6146,8 @@ private fun MessageBubble(
 	message: ChatMessageUi,
 	parsedMarkdown: Map<String, com.mikepenz.markdown.model.State>,
 	consoleMeta: String? = null,
+	/** Width/height per reply image, prefetched by the screen. */
+	imageRatios: Map<String, Float> = emptyMap(),
 	highlighted: Boolean = false,
 	hideError: Boolean = false,
 	isLatestAssistant: Boolean,
@@ -6317,7 +6341,7 @@ private fun MessageBubble(
 				MarkdownText(
 					text = "![]($path)",
 					workspaceImages = rememberReplyImages(workspaceId, "![]($path)"),
-							imageRatios = rememberReplyImageRatios(workspaceId, "![]($path)"),
+							imageRatios = imageRatios,
 				)
 			}
 			Text(
@@ -6629,7 +6653,7 @@ private fun MessageBubble(
 								isStreaming = message.isStreaming,
 								workspaceId = workspaceId,
 								workspaceImages = rememberReplyImages(workspaceId, text),
-							imageRatios = rememberReplyImageRatios(workspaceId, text),
+							imageRatios = imageRatios,
 								allPaths = ReplyImages.paths(text),
 							)
 						}
