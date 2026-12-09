@@ -934,30 +934,29 @@ fun ConsolePalette.materialScheme(base: ColorScheme): ColorScheme {
  */
 @Composable
 fun ConsoleSchemeTheme(content: @Composable () -> Unit) {
-	// The scheme colours the console world only: switching to a paper skin while a
-	// terminal palette is stored must not repaint that skin.
-	if (LocalWorkbenchComposition.current != WorkbenchComposition.Console) {
-		content()
-		return
-	}
-
+	// Always wraps, even for Terminal and outside the console world: a wrapper
+	// that appears and disappears with the palette changes the composition
+	// structure under it, and the whole navigation tree inside would be disposed
+	// and recreated when the user switched between Terminal (no ground of its
+	// own) and a themed scheme. That recreated a conversation instead of recolouring
+	// the screen. Stability here is worth one always-present MaterialTheme.
 	val palette = LocalConsolePalette.current
-	if (palette.background == null) {
-		content()
-		return
-	}
+	val console = LocalWorkbenchComposition.current == WorkbenchComposition.Console
+	val themed = console && palette.background != null
 	val base = MaterialTheme.colorScheme
-	val scheme = remember(palette, base) { palette.materialScheme(base) }
+	val scheme = remember(themed, palette, base) {
+		if (themed) palette.materialScheme(base) else base
+	}
 	val view = LocalView.current
-	val light = palette.isLight
-	DisposableEffect(palette, view) {
+	val light = themed && palette.isLight
+	DisposableEffect(themed, palette, view) {
 		val window = view.context.findActivity()?.window
 		val controller = window?.insetsController
 		val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
 			WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
 		val previous = controller?.systemBarsAppearance ?: 0
-		controller?.setSystemBarsAppearance(if (light) mask else 0, mask)
-		onDispose { controller?.setSystemBarsAppearance(previous, mask) }
+		if (themed) controller?.setSystemBarsAppearance(if (light) mask else 0, mask)
+		onDispose { if (themed) controller?.setSystemBarsAppearance(previous, mask) }
 	}
 	MaterialTheme(colorScheme = scheme, content = content)
 }

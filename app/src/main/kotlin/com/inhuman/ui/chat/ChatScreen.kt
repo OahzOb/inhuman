@@ -1372,6 +1372,7 @@ fun ChatScreen(
 					)
 				) {
 					followLatest = false
+					Diag.i("scroll", "follow off first=${listState.firstVisibleItemIndex}")
 				}
 				return Offset.Zero
 			}
@@ -1391,6 +1392,7 @@ fun ChatScreen(
 				delay(160)
 				if (!listState.isScrollInProgress && !followLatest) {
 					followLatest = atBottom
+					Diag.i("scroll", "follow on atBottom=$atBottom first=${listState.firstVisibleItemIndex}")
 				}
 			}
 		}
@@ -1412,6 +1414,7 @@ fun ChatScreen(
 			if (interaction is DragInteraction.Start) {
 				followLatest = false
 				lastDragAtNanos = System.nanoTime()
+				Diag.i("scroll", "follow off drag first=${listState.firstVisibleItemIndex}")
 			}
 		}
 	}

@@ -2190,6 +2190,18 @@ on `(workspaceId, messages)`, skips paths already measured, and logs
 `scroll follow pull first=… total=…`, so a future report can be told apart from
 layout movement in an uploaded log.
 
+### B56. Choosing a console theme from Terminal recreated the navigation tree — **FIXED**
+
+`ConsoleSchemeTheme` wrapped its content in `MaterialTheme` only when the chosen
+palette carried its own ground, and Terminal carries none. Switching between
+Terminal and a themed scheme therefore changed the composition structure under
+the wrapper, so the whole subtree -- `InhumanRoot` and its navigation state --
+was disposed and recreated. Tapping Terminal or Phosphor from the settings
+palette row landed the user in a fresh conversation instead of recolouring the
+screen. The wrapper now always emits one `MaterialTheme` (Terminal passes the
+scheme through unchanged) and the system-bar effect is unconditional with a
+themed guard inside, so changing a palette never changes the layout tree.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.
