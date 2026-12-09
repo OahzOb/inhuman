@@ -253,3 +253,43 @@ A recipe adds one with a `LoraLoader` between the checkpoint and the sampler:
 then every node that used `["1", 0]` as its model uses `["12", 0]`, and
 `["1", 1]` as its text encoder becomes `["12", 1]`. `LoraLoader` is on the
 allowed list, so `comfy_recipe` can write it.
+
+### Which LoRAs actually work here (measured 2026-12-09)
+
+Five SDXL LoRAs were installed and validated (they load, the server lists them):
+`watercolor-sdxl`, `pixel-art-xl`, `lineart-manga-sdxl`, `offset-detail-sdxl`,
+`lcm-lora-sdxl`. On `wai-illustrious-v17`:
+
+- `watercolor-sdxl` at 1.0 -- **no visible change** from the base render.
+- `pixel-art-xl` at 1.2 and again at 2.0 -- still an ordinary anime illustration,
+  not pixel art.
+
+Cause: they are trained on **SDXL base 1.0**, and Illustrious/WAI is an anime
+finetune with a different aesthetic. A LoRA has to belong to the same family as
+the checkpoint: SDXL-base LoRA with SDXL-base checkpoint, Illustrious LoRA with
+Illustrious, Pony with Pony. Nothing is wrong with the files -- they are simply
+addressing a different model.
+
+**What works without any LoRA**: style *tags*, because the danbooru-derived
+checkpoints were trained on them. One render with
+
+```
+masterpiece, best quality, monochrome, greyscale, lineart, sketch,
+traditional media, 1girl, solo, upper body, cafe interior, window light
+```
+
+produced a clean monochrome ink drawing from the same seed that otherwise gives
+a full-colour illustration. A working vocabulary for these checkpoints:
+
+| look | tags |
+| --- | --- |
+| lineart / ink | `monochrome, greyscale, lineart, sketch, traditional media, ink` |
+| watercolour | `watercolor (medium), traditional media, painterly` |
+| pixel | `pixel art, dithering, 8-bit` |
+| cel / flat | `cel shading, flat color` |
+| retro anime | `retro artstyle, 1990s (style), film grain` |
+| painted | `impasto, painterly, oil painting (medium)` |
+
+So: for a new *look*, start with tags and the matte settings; reach for a LoRA
+only when the tag vocabulary runs out -- and then download one trained on the
+checkpoint family actually in use, not on SDXL base.
