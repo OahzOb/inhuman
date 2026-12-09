@@ -2116,7 +2116,10 @@ fun ChatScreen(
 							if (pageOnly) {
 								Modifier.pageBookRule(
 									color = MaterialTheme.colorScheme.error.copy(alpha = 0.28f),
-									x = pageGutter + 4.dp,
+									// The 版心 line belongs to the margin, not the text column: the
+			// content starts exactly at pageGutter, so drawing at +4dp put the
+			// rule through the first character.
+			x = (pageGutter - 6.dp).coerceAtLeast(4.dp),
 								)
 							} else {
 								Modifier
