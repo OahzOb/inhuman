@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import com.inhuman.ui.page.PageDropCap
+import com.inhuman.ui.page.PageProse
+import com.inhuman.ui.page.pageProseEligible
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -204,6 +206,8 @@ internal fun ReplyMarkdown(
 	paragraphIndent: Boolean = false,
 	/** Printed page: a raised initial in the margin beside the first paragraph. */
 	dropCap: Boolean = false,
+	/** Printed page: draw plain prose as a ruled page (baselines + initial). */
+	plainPage: Boolean = false,
 ) {
 	var viewing by remember(text) { mutableStateOf<String?>(null) }
 	// Only while streaming. `deltas` can still be non-null on a stored message,
@@ -221,6 +225,10 @@ internal fun ReplyMarkdown(
 			workspaceImages = workspaceImages,
 			onImageClick = { path -> viewing = path },
 		)
+	} else if (plainPage && pageProseEligible(text)) {
+		// A plain-prose reply is drawn as a ruled page: baseline under every
+		// laid line, first paragraph indented, initial raised in the flow.
+		PageProse(text = text)
 	} else {
 		val dropCapSplit = if (dropCap && ReplyImages.paths(text).isEmpty()) PageDropCap.split(text) else null
 		if (dropCapSplit != null) {

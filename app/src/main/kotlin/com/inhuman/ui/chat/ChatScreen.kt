@@ -6683,6 +6683,7 @@ private fun MessageBubble(
 							imageRatios = imageRatios,
 							paragraphIndent = pageOnly,
 							dropCap = pageOnly,
+							plainPage = pageOnly,
 								allPaths = ReplyImages.paths(text),
 							)
 						}

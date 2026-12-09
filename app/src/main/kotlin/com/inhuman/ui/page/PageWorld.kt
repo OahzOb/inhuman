@@ -792,65 +792,41 @@ fun Modifier.pageBindingHoles(color: Color, x: Dp): Modifier = drawBehind {
 	}
 }
 
-private data class GrainSpeckle(val x: Float, val y: Float, val radius: Float, val alpha: Float)
-
-private data class GrainFibre(
-	val x1: Float,
-	val y1: Float,
-	val x2: Float,
-	val y2: Float,
-	val alpha: Float,
-)
 
 /**
- * The sheet's texture: grain, a few fibres and a very soft edge shadow.
+ * The sheet's texture: laid and chain lines, not noise.
  *
- * Colour alone made the page read as a tinted reading surface; real paper has
- * tooth. This is drawn once from a seeded distribution (never per frame, never
- * random per recomposition) at alphas low enough that text contrast does not
- * move: it is meant to be felt at arm's length, not read.
+ * A speckle field read as a dirty screen. Paper's texture is structure:
+ * closely spaced laid lines with wider chain lines running across them, drawn
+ * at alphas low enough that text contrast does not move. Seeded so the sheet
+ * is identical on every launch.
  */
 @Composable
 fun PagePaperGrain(modifier: Modifier = Modifier) {
 	val ink = MaterialTheme.colorScheme.onSurface
 	val warm = MaterialTheme.colorScheme.primary
-	// Two deterministic LCG streams: the same sheet every launch.
-	val speckles = remember {
-		var seed = 0x5EED1234
-		fun next(): Float {
-			seed = seed * 1103515245 + 12345
-			return ((seed ushr 8) and 0xFFFF) / 65535f
-		}
-		List(1500) { GrainSpeckle(next(), next(), 0.35f + next() * 1.1f, 0.020f + next() * 0.035f) }
-	}
-	val fibres = remember {
-		var seed = 0x00C0FFEE
-		fun next(): Float {
-			seed = seed * 1664525 + 1013904223
-			return ((seed ushr 7) and 0xFFFF) / 65535f
-		}
-		List(110) {
-			val y = next()
-			val x = next()
-			val length = 0.004f + next() * 0.020f
-			GrainFibre(x, y, x + length, y + (next() - 0.5f) * 0.004f, 0.025f + next() * 0.030f)
-		}
-	}
 	Canvas(modifier = modifier) {
-		for (s in speckles) {
-			drawCircle(
-				color = ink.copy(alpha = s.alpha),
-				radius = s.radius.dp.toPx(),
-				center = Offset(s.x * size.width, s.y * size.height),
-			)
-		}
-		for (f in fibres) {
+		val laidGap = 3.2.dp.toPx()
+		var y = laidGap
+		while (y < size.height) {
 			drawLine(
-				color = warm.copy(alpha = f.alpha),
-				start = Offset(f.x1 * size.width, f.y1 * size.height),
-				end = Offset(f.x2 * size.width, f.y2 * size.height),
-				strokeWidth = 0.7.dp.toPx(),
+				color = ink.copy(alpha = 0.012f),
+				start = Offset(0f, y),
+				end = Offset(size.width, y),
+				strokeWidth = 0.6.dp.toPx(),
 			)
+			y += laidGap
+		}
+		val chainGap = 26.dp.toPx()
+		var x = chainGap
+		while (x < size.width) {
+			drawLine(
+				color = warm.copy(alpha = 0.014f),
+				start = Offset(x, 0f),
+				end = Offset(x, size.height),
+				strokeWidth = 0.6.dp.toPx(),
+			)
+			x += chainGap
 		}
 	}
 }
