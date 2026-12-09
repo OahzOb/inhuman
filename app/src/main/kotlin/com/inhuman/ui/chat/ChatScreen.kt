@@ -6654,11 +6654,24 @@ private fun MessageBubble(
 					toolCallCount = calls.size,
 					answerAfterCalls = message.answerAfterCalls,
 				)
+
+				
+// Only the turn being produced gets the accordion policy. A historical row
+				
+// must receive null: passing false made its sections collapse every time they
+				
+// were composed again, so scrolling an old reply back into view collapsed a
+				
+// reader-opened tool block -- hundreds of pixels changing height under the
+				
+// finger, which is the scroll pull that survived every image and follow fix.
+				
+val liveTurn = isStreaming && isLatestAssistant
 				if (reasoning.isNotBlank() && !message.fromUser && !hideInternals) {
 					CollapsibleSection(
 						summary = stringResource(R.string.chat_thinking),
 						trailing = stringResource(R.string.chat_chars, reasoning.length),
-						autoExpand = live == LiveAssistantSection.Reasoning,
+						autoExpand = if (liveTurn) live == LiveAssistantSection.Reasoning else null,
 						logName = "reasoning",
 					) {
 						ReasoningBody(reasoning)
@@ -6682,7 +6695,7 @@ private fun MessageBubble(
 						trailing = calls.count { it.state == ToolCallUi.State.Failed }
 							.takeIf { it > 0 }
 							?.let { stringResource(R.string.chat_failed_count, it) },
-						autoExpand = live == LiveAssistantSection.Tools,
+						autoExpand = if (liveTurn) live == LiveAssistantSection.Tools else null,
 						logName = "tools",
 					) {
 						Column(verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed)) {

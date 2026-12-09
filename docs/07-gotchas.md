@@ -2215,6 +2215,20 @@ A fixed box is a visible placeholder while a picture is missing, which is
 honest; a row that changes height under the reader is not. The prefetch log now
 also reports `failed=` so an unreadable header is visible in an uploaded log.
 
+### B58. Scrolling an old reply into view collapsed its tool sections — **FIXED**
+
+`CollapsibleSection` treats `autoExpand = false` as an instruction to collapse:
+the `LaunchedEffect(autoExpand)` writes `expanded = false`. Chat passed
+`autoExpand = live == LiveAssistantSection.Tools` (and Reasoning) for every row,
+so a historical turn received `false` on every composition. Scrolling such a
+reply back into view therefore collapsed a tool block the reader had opened --
+hundreds of pixels of `animateContentSize` height change under the finger. Root
+row-height probes in 0.56.60 caught it as `row height id=… from=4774 to=5347`
+(and back) while nothing was scrolling. Only the turn currently being produced
+now receives the accordion policy (`liveTurn`); a historical row gets `null`,
+which leaves the reader's own expanded state untouched. The probes stay one
+release so a remaining report can still be named from a log.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.
