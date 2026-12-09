@@ -2267,4 +2267,8 @@
     <string name="settings_agent_title_body">On a new conversation’s first reply the model names it. The title line is hidden from the transcript; if it is missing or invalid the first-message title stands. No extra request, a few more prompt tokens on the first turn.</string>
 	<string name="bg_job_ready">Background render finished</string>
 	<string name="bg_job_failed">Background render failed</string>
+	<string name="bg_job_turn_notice">[background job] The render finished: %1$s. Collect it with comfy_job (action="collect") and show it to me.</string>
+	<string name="bg_job_turn_failed">[background job] The render failed: %1$s.</string>
+	<string name="settings_comfy_report_title">Report finished jobs as a turn</string>
+	<string name="settings_comfy_report_body">When a background render finishes, start a turn that collects and shows it. That turn spends one request you did not type. Off: you get a notification instead, which costs nothing.</string>
 </resources>

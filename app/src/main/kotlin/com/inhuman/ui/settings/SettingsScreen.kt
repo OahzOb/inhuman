@@ -2487,6 +2487,8 @@ fun SettingsScreen(
 	if (state.comfy.dialogOpen) {
 		ComfyUiDialog(
 			state = state.comfy,
+			reportBackground = state.comfy.reportBackground,
+			onReportBackground = viewModel::setComfyBackgroundReport,
 			onUrl = viewModel::setComfyUrl,
 			onSaveUrl = viewModel::saveComfyUrl,
 			onTest = viewModel::testComfy,

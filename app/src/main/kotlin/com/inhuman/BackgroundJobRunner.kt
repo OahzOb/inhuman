@@ -21,7 +21,15 @@ import com.inhuman.ui.chat.ComfySettings
  * `docs/proposals/background-jobs.md` until it can be done with a consent the user
  * actually sees.
  */
-class BackgroundJobRunner(private val context: Context) {
+class BackgroundJobRunner(
+	private val context: Context,
+	/**
+	 * How a finished job is reported as a turn, supplied by the app so this class
+	 * never builds a view model itself. Left empty in tests and in builds without
+	 * the wiring: then a completion is only a notification.
+	 */
+	private val fireTurn: suspend (conversationId: String, notice: String) -> Unit = { _, _ -> },
+) {
 
 	/** Returns how many completions were reported. */
 	suspend fun sweepOnce(): Int {
@@ -61,7 +69,41 @@ class BackgroundJobRunner(private val context: Context) {
 		if (reported.isNotEmpty()) {
 			Diag.i("bgjob", "reported=${reported.size} ids=${reported.joinToString(",") { it.id }}")
 		}
+		maybeFire(reported)
 		return reported.size
+	}
+
+	/**
+	 * Start one turn per conversation, and only when the user asked for it.
+	 *
+	 * Coalesced per conversation on purpose: three renders finishing together are one
+	 * turn, not three paid requests. Skipped while that conversation already has a
+	 * turn running -- two loops writing one transcript produce interleaved assistant
+	 * rows with no defined order, and the completion keeps until the next sweep.
+	 */
+	private suspend fun maybeFire(reported: List<BackgroundJobWatcher.Completion>) {
+		if (reported.isEmpty()) return
+		if (!ComfySettings.backgroundReport(AppGraph.secure(context))) return
+		val busy = TurnNotifications.snapshot().map { it.conversationId }.toSet()
+		for ((conversationId, jobs) in reported.groupBy { it.conversationId }) {
+			if (conversationId in busy) {
+				Diag.i("bgjob", "turn skipped: conversation busy")
+				continue
+			}
+			val notice = buildString {
+				for (job in jobs) {
+					val text = if (job.detail.isBlank()) job.summary else "${job.summary} — ${job.detail}"
+					appendLine(
+						context.getString(
+							if (job.failed) R.string.bg_job_turn_failed else R.string.bg_job_turn_notice,
+							text,
+						),
+					)
+				}
+			}.trim()
+			runCatching { fireTurn(conversationId, notice) }
+				.onFailure { Diag.w("bgjob", "fired turn failed", it) }
+		}
 	}
 
 	private suspend fun probe(client: ComfyUiClient, id: String): BackgroundJobWatcher.Outcome =

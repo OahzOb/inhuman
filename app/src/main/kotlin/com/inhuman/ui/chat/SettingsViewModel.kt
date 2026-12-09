@@ -2595,7 +2595,20 @@ class SettingsViewModel(
 	private fun loadComfyState(): ComfyUiState = ComfyUiState(
 		url = secure.get(ComfySettings.KEY_URL).orEmpty(),
 		recipes = comfyStore.summaries(),
+		reportBackground = ComfySettings.backgroundReport(secure),
 	)
+
+	/**
+	 * The relay that lets a finished background job start a turn.
+	 *
+	 * Off by default and stated as a cost where it is chosen: the completion spends
+	 * one request the user did not type. With it off, a finished job is only a
+	 * notification, which spends nothing.
+	 */
+	fun setComfyBackgroundReport(on: Boolean) {
+		ComfySettings.setBackgroundReport(secure, on)
+		_state.value = _state.value.copy(comfy = loadComfyState().copy(dialogOpen = true))
+	}
 
 	fun openComfy() {
 		_state.value = _state.value.copy(comfy = loadComfyState().copy(dialogOpen = true))

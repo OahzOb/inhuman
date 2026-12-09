@@ -1,8 +1,7 @@
 # Background jobs: a completion that starts a turn
 
-Status: **partly implemented** (0.56.44): the data layer, the sweep and the report
-notification are built and tested; **firing a turn is not** -- a completion today
-posts a notification and spends nothing. Written 2026-12-09 after the ComfyUI
+Status: **implemented** (0.56.45) except the notification-only default, which is
+deliberate. Written 2026-12-09 after the ComfyUI
 wait work in 0.56.39/0.56.41.
 
 ## The problem, measured
@@ -166,8 +165,16 @@ vanished, still running, three at once).
 -- done (`app/.../BackgroundJobRunner.kt`, started from `InhumanApp`). The report is a
 notification that opens the conversation; it spends no request.
 
-5. firing a turn, and the Settings **Always allow background jobs** relay -- **not
-built**. Until then a completion is reported and the user decides.
+**5. firing a turn + the Settings relay -- done** (`BackgroundJobRunner.maybeFire`,
+`ComfySettings.backgroundReport`, the switch in the ComfyUI dialog). Off by default;
+with it on, one turn per conversation, coalesced, skipped while that conversation is
+already mid-turn (`TurnNotifications.snapshot()` is the busy check).
+
+Known rough edge, recorded rather than hidden: `startSend` always persists a user
+row, so a fired turn appears in the transcript as a user message prefixed
+`[background job]`. Making it invisible needs a `persistUser = false` path through
+the request builder, which is a change to the turn loop -- not worth it yet, and the
+prefix keeps it honest about who spoke.
 
 The original list, for reference:
 

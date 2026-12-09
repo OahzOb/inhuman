@@ -24,6 +24,13 @@ object ComfySettings {
 	const val KEY_URL = "comfy.base_url"
 
 	/**
+	 * Whether a finished background job may start a turn.
+	 *
+	 * Off by default: a fired turn spends a request the user did not type.
+	 */
+	const val KEY_REPORT = "comfy.background_report"
+
+	/**
 	 * The configured base URL, or null when it is missing or not an address this
 	 * app will call.
 	 *
@@ -36,6 +43,14 @@ object ComfySettings {
 		?.takeIf { it.isNotEmpty() && mediaEndpointScope(it).usable }
 
 	fun isConfigured(secure: SecureStore): Boolean = baseUrl(secure) != null
+
+	/** Off unless the user turned it on; a completion then spends one request. */
+	fun backgroundReport(secure: SecureStore): Boolean =
+		secure.get(KEY_REPORT)?.toBooleanStrictOrNull() == true
+
+	fun setBackgroundReport(secure: SecureStore, on: Boolean) {
+		secure.put(KEY_REPORT, on.toString())
+	}
 
 	/** One `comfy/recipes` directory per install, inside app-private storage. */
 	fun recipeDirectory(filesDir: File): File = File(filesDir, "comfy/recipes")
@@ -213,6 +228,8 @@ data class ComfyUiState(
 	val dialogOpen: Boolean = false,
 	/** Non-null while a recipe is open in the editor. */
 	val editing: ComfyRecipeEdit? = null,
+	/** Whether a finished background job may start a turn (off by default). */
+	val reportBackground: Boolean = false,
 	/** A built-in template waiting for the server value that fills its blank. */
 	val template: ComfyTemplateUi? = null,
 )

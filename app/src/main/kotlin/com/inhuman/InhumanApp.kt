@@ -54,10 +54,40 @@ class InhumanApp : Application() {
 	 * stops with it, and the next launch discovers the truth (`ComfyUI` keeps no
 	 * durable job record, so an id that is gone becomes `lost` rather than a promise).
 	 */
+	/**
+	 * Run the turn a completion asked for.
+	 *
+	 * This mirrors `ScheduledTaskWorker` on purpose -- same `chatViewModel` factory,
+	 * same `unattended = true`, same `closeForHost` -- because "a fired turn is the
+	 * ordinary turn loop with nobody present" is the whole design. A second loop here
+	 * would be the bug, not the feature.
+	 */
+	private suspend fun fireBackgroundNotice(conversationId: String, notice: String) {
+		val vm = com.inhuman.ui.chat.chatViewModel(
+			context = this,
+			repository = AppGraph.conversations(this),
+			agents = AppGraph.agents(this),
+			secure = AppGraph.secure(this),
+			conversationId = conversationId,
+			scenePageRenderer = null,
+			pageRenderer = null,
+			onTurnStatus = {},
+			unattended = true,
+		)
+		try {
+			vm.awaitReady()
+			val failure = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+				vm.runScheduledTurn(notice)
+			}
+			if (failure != null) Diag.w("bgjob", "turn ended with: $failure")
+		} finally {
+			vm.closeForHost()
+		}
+	}
 	private fun watchBackgroundJobs() {
 		startupScope.launch {
 			while (true) {
-				runCatching { BackgroundJobRunner(this@InhumanApp).sweepOnce() }
+				runCatching { BackgroundJobRunner(this@InhumanApp, ::fireBackgroundNotice).sweepOnce() }
 				delay(backgroundSweepMillis)
 			}
 		}

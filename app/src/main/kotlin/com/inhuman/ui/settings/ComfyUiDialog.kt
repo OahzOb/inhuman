@@ -12,7 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import com.inhuman.ui.page.BenchAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import com.inhuman.ui.page.BenchOutlinedTextField as OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,6 +53,9 @@ internal fun ComfyUiDialog(
 	onDeleteEdit: () -> Unit,
 	onCloseEdit: () -> Unit,
 	onDelete: (java.io.File) -> Unit,
+	/** The relay: a finished job may start a turn. Off by default. */
+	reportBackground: Boolean,
+	onReportBackground: (Boolean) -> Unit,
 	onClose: () -> Unit,
 ) {
 	AlertDialog(
@@ -97,6 +102,27 @@ internal fun ComfyUiDialog(
 							MaterialTheme.colorScheme.primary
 						},
 					)
+				}
+
+				// The relay for background jobs. Off by default and it says what it
+				// costs: with it on, a finished render spends a request the user did
+				// not type; with it off, the completion is only a notification.
+				Row(
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(10.dp),
+				) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text(
+							text = stringResource(R.string.settings_comfy_report_title),
+							style = MaterialTheme.typography.labelLarge,
+						)
+						Text(
+							text = stringResource(R.string.settings_comfy_report_body),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					Switch(checked = reportBackground, onCheckedChange = onReportBackground)
 				}
 
 				Text(
