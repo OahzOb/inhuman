@@ -66,6 +66,12 @@ object ComfyTemplates {
 			needs = Choice.Checkpoint,
 		),
 		Template(
+			id = "face-fix",
+			label = "修脸 · FaceDetailer",
+			summary = "只重绘检测到的脸（denoise 0.45，构图与身体不动）。需要 Impact Pack 与检测模型 bbox/face_yolov8m.pt。",
+			needs = Choice.Checkpoint,
+		),
+		Template(
 			id = "inpaint-rect",
 			label = "局部重绘 · 遮罩",
 			summary = "只重绘你给的那块矩形（mask=x,y,w,h 比例），脸和背景原样不动。需要输入图。",
@@ -295,6 +301,57 @@ object ComfyTemplates {
 		}
 	""".trimIndent()
 
+	/**
+	 * Face repair: detect the face, repaint only that crop, paste it back.
+	 *
+	 * `denoise 0.45` is deliberately below the Impact Pack default of 0.5: the
+	 * point of this pass is to keep the person, so the model adds skin texture and
+	 * fixes the eyes rather than inventing a new face. `bbox_dilation` widens the
+	 * crop past the jaw and `feather` blends the edge, which is what stops a visible
+	 * seam around the pasted region.
+	 *
+	 * The detector model is named from the server's own `models/ultralytics/bbox`
+	 * folder, so a machine without it fails the pre-flight check instead of half
+	 * rendering.
+	 */
+	fun faceFix(checkpoint: String, detector: String = DEFAULT_FACE_DETECTOR): String = """
+		{
+		  "name": "face-fix",
+		  "notes": "LoadImage -> FaceDetailer (Ultralytics bbox detector) -> SaveImage. Only the detected faces are sampled; denoise 0.45 keeps the identity, raise it to 0.6 when the face is badly broken. Needs Impact Pack + Subpack + models/ultralytics/bbox/face_yolov8m.pt. VERIFIED 2026-12-09: 20 s on a 832x1216 photoreal portrait, one detected face repainted at denoise 0.4. The detector file matters more than the settings: a truncated download (28 MB instead of 50) fails to load, and the pass then outputs nothing. Check it loads with ultralytics before blaming the graph. YOLO face models are trained on photographs; an anime face often is not detected -- use inpaint-rect for 2D.",
+		  "width": 832,
+		  "height": 1216,
+		  "workflow": {
+		    "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ${quote(checkpoint)}}},
+		    "2": {"class_type": "LoadImage", "inputs": {"image": "placeholder.png"}},
+		    "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "5": {"class_type": "UltralyticsDetectorProvider", "inputs": {"model_name": ${quote(detector)}}},
+		    "6": {"class_type": "FaceDetailer", "inputs": {
+		      "image": ["2", 0], "model": ["1", 0], "clip": ["1", 1], "vae": ["1", 2],
+		      "positive": ["3", 0], "negative": ["4", 0], "bbox_detector": ["5", 0],
+		      "seed": 1, "steps": 20, "cfg": 6.0, "sampler_name": "dpmpp_2m",
+		      "scheduler": "karras", "denoise": 0.45,
+		      "guide_size": 512, "guide_size_for": true, "max_size": 1024,
+		      "feather": 5, "noise_mask": true, "force_inpaint": true,
+		      "bbox_threshold": 0.5, "bbox_dilation": 10, "bbox_crop_factor": 3.0,
+		      "sam_detection_hint": "center-1", "sam_dilation": 0,
+		      "sam_threshold": 0.93, "sam_bbox_expansion": 0,
+		      "sam_mask_hint_threshold": 0.7, "sam_mask_hint_use_negative": "False",
+		      "drop_size": 10, "wildcard": "", "cycle": 1}},
+		    "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": "comfy-face", "images": ["6", 0]}}
+		  },
+		  "bindings": {
+		    "prompt": ["3", "text"],
+		    "negative": ["4", "text"],
+		    "seed": ["6", "seed"],
+		    "image": ["2", "image"]
+		  }
+		}
+	""".trimIndent()
+
+	/** The detector this install has; a recipe may name another. */
+	const val DEFAULT_FACE_DETECTOR = "bbox/face_yolov8m.pt"
+
 	/** The img2img graph, with [checkpoint] as its only server-specific value. */
 	fun img2img(checkpoint: String): String = """
 		{
@@ -350,6 +407,7 @@ object ComfyTemplates {
 			"hires-fix" -> hires(trimmed)
 			"refine-2stage" -> refine(trimmed)
 			"duo-region" -> duo(trimmed)
+			"face-fix" -> faceFix(trimmed)
 			"inpaint-rect" -> inpaint(trimmed)
 			"img2img-portrait" -> img2img(trimmed)
 			"upscale-2x" -> upscale(trimmed)

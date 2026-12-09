@@ -159,6 +159,13 @@ object ComfyNodeWhitelist {
 		// socket input.
 		"LoadImageMask",
 		"InpaintModelConditioning",
+		// Face repair (Impact Pack). `FaceDetailer` is a whole-graph node: an image
+		// and encoders in, an image out, with a text "wildcard" and a detector
+		// handle -- no path, process or socket input. The detector provider loads one
+		// file by name from the server's own bbox folder, exactly what a checkpoint
+		// loader already does.
+		"FaceDetailer",
+		"UltralyticsDetectorProvider",
 		// adapters
 		"LoraLoader",
 		"LoraLoaderModelOnly",

@@ -148,4 +148,23 @@ class ComfyTemplatesTest {
 		)
 		assertTrue(Json.parseToJsonElement(text).jsonObject.containsKey("workflow"))
 	}
+
+	/**
+	 * The face pass needs an input image and a detector; a template missing either
+	 * binding would run FaceDetailer on a placeholder with no detector handle.
+	 */
+	@Test
+	fun `the face template binds an image and carries a detector`() {
+		val recipe = recipeOf("face-fix")
+		assertNotNull("face-fix: image must be bound", recipe.bindings.image)
+		assertNotNull("face-fix: prompt must be bound", recipe.bindings.prompt)
+		val classes = recipe.workflow.values.mapNotNull {
+			it.jsonObject["class_type"]?.jsonPrimitive?.content
+		}
+		assertTrue("face-fix: needs FaceDetailer", classes.contains("FaceDetailer"))
+		assertTrue(
+			"face-fix: needs the Ultralytics detector",
+			classes.contains("UltralyticsDetectorProvider"),
+		)
+	}
 }
