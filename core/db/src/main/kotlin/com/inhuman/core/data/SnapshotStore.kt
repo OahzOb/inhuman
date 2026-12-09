@@ -52,7 +52,7 @@ private const val MAX_RECORDED_CHANGES = 100
  *
  * A turn can contain several tool calls, and the user can ask to regenerate
  * from after any completed group. A full workspace copy after each group would
- * multiply a 256 MiB workspace by the number of calls. Instead every distinct
+ * multiply a multi-gigabyte workspace by the number of calls. Instead every distinct
  * file version is stored once under `blobs/<sha256>`, and a checkpoint is a
  * manifest mapping paths to hashes. Capturing ten checkpoints that each touch
  * one file costs ten manifests and the changed bytes, not ten workspaces.

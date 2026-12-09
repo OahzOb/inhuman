@@ -28,7 +28,7 @@ data class WorkspaceLimits(
 	 * `WorkspaceTransfer`'s quota check all apply unchanged, and the model's own
 	 * writes do not get this ceiling.
 	 */
-	val maxImportBytes: Long = 64L shl 20,         // 64 MiB
+	val maxImportBytes: Long = 512L shl 20,        // 512 MiB
 
 	/**
 	 * Most entries one `list_files` call may return.
@@ -38,12 +38,28 @@ data class WorkspaceLimits(
 	 */
 	val maxListEntries: Int = 500,
 
-	/** Total bytes allowed in one workspace. */
-	val maxTotalBytes: Long = 256L shl 20,         // 256 MiB
+	/**
+	 * Total bytes allowed in one workspace.
+	 *
+	 * Raised to 4 GiB on 2026-12-09, when this app started producing images that are
+	 * themselves 4-35 MB: a 65 MP render is 22 MB, a tiled 4x is 35 MB, and a working
+	 * session of a dozen renders plus their intermediates does not fit in 256 MiB. The
+	 * number is generous because the **reserve** below is what actually protects the
+	 * device: a quota smaller than the working set only teaches the user to delete
+	 * things they still need.
+	 */
+	val maxTotalBytes: Long = 4L shl 30,           // 4 GiB
 
 	/** Total files allowed in one workspace. */
 	val maxFileCount: Int = 5_000,
 
 	/** Free space that must remain on the volume after a write. */
-	val reservedFreeBytes: Long = 64L shl 20,      // 64 MiB
+	/**
+	 * Free space that must remain on the volume after a write.
+	 *
+	 * The real safety limit, and the one that grew with the quota: 512 MiB of headroom
+	 * means a full workspace still leaves the device able to save a backup or take a
+	 * photo, which is what "the phone is full" actually costs a person.
+	 */
+	val reservedFreeBytes: Long = 512L shl 20,     // 512 MiB
 )

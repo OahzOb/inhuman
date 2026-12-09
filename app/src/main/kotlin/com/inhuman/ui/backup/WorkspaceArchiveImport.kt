@@ -8,6 +8,7 @@ import com.inhuman.core.files.SessionWorkspace
 import com.inhuman.core.files.WorkspaceTransfer
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.ui.chat.ConversationBundle
+import java.io.File
 import java.io.InputStream
 import java.util.UUID
 
@@ -36,9 +37,27 @@ internal suspend fun importWorkspaceArchive(
 	overwriteWorkshop: Boolean,
 	agent: AgentEntity?,
 	workshopName: String,
+	/** Where the archive's file bodies are staged while they are imported. */
+	stagingRoot: File,
 ): ImportedWorkspace {
-	val archive = WorkspaceArchiveReader.read(input)
+	val archive = WorkspaceArchiveReader.read(input, stagingRoot)
 		?: error("not a valid workspace archive")
+	try {
+		return importParsed(repository, archive, overwriteWorkshop, agent, workshopName)
+	} finally {
+		// The staged bodies exist only for this import.
+		archive.staging?.deleteRecursively()
+	}
+}
+
+/** The import itself, once the archive is parsed and its bodies staged. */
+private suspend fun importParsed(
+	repository: ConversationRepository,
+	archive: ParsedWorkspaceArchive,
+	overwriteWorkshop: Boolean,
+	agent: AgentEntity?,
+	workshopName: String,
+): ImportedWorkspace {
 	val manifest = archive.manifest
 		?: error("the archive has no workspace.json")
 	val bundles = manifest.conversations.mapNotNull { listed ->
@@ -107,10 +126,14 @@ private suspend fun copyFiles(
 	val transfer = WorkspaceTransfer(workspace)
 	var files = 0
 	var refused = 0
-	for ((path, bytes) in archive.files) {
-		val outcome = transfer.import(destinationPath = path, maxBytes = null) {
-			bytes.inputStream()
-		}
+	for ((path, staged) in archive.files) {
+		// Streamed from the staged file, one at a time: peak memory is one file, not one
+		// archive. The per-file ceiling still applies, so a single entry cannot exceed
+		// what a workspace would ever accept.
+		val outcome = transfer.import(
+			destinationPath = path,
+			maxBytes = workspace.limits.maxImportBytes,
+		) { staged.inputStream() }
 		if (outcome is WorkspaceTransfer.Outcome.Ok) files++ else refused++
 	}
 	return CopyOutcome(files, refused)

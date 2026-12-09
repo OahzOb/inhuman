@@ -195,11 +195,13 @@ holds six ceilings, all enforced by the tools rather than asked of the model:
 | --- | --- | --- |
 | `maxReadBytes` | 1 MiB (`:13`) | `readText` |
 | `maxWriteBytes` | 4 MiB (`:16`) | `writeText`, and incrementally in `WorkspaceTransfer.import` |
-| `maxImportBytes` | 64 MiB (`:31`) | the user's own import paths, passed to `WorkspaceTransfer.import` |
+| `maxImportBytes` | 512 MiB (`:31`) | the user's own import paths, passed to `WorkspaceTransfer.import` |
 | `maxListEntries` | 500 (`:24`) | `listEntries` |
-| `maxTotalBytes` | 256 MiB (`:27`) | `checkQuota` |
+| `maxTotalBytes` | 4 GiB (`:51`) | `checkQuota` |
 | `maxFileCount` | 5,000 (`:30`) | `checkQuota` |
-| `reservedFreeBytes` | 64 MiB (`:33`) | `checkFreeSpace` |
+| `reservedFreeBytes` | 512 MiB (`:64`) | `checkFreeSpace` |
+
+A `.iwsk` archive is read **one entry at a time**: file bodies go to a staging directory (`WorkspaceArchiveReader.read(input, stagingRoot)`) and peak memory is one file, so the export ceiling is the workspace quota rather than the heap. The caller deletes the staging directory when the import finishes.
 
 `maxImportBytes` is separate from `maxWriteBytes` on purpose. The 4 MiB ceiling
 is what the **model** may write in one call, and it is generous for text and

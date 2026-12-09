@@ -750,7 +750,7 @@ class FilesViewModel(
 	 *
 	 * The workspace's own quota still applies: "no download limit" means no
 	 * arbitrary cap on top of the storage the user actually has, not permission
-	 * to walk past the sandbox's 256 MiB ceiling. The per-file `maxWriteBytes`
+	 * to walk past the sandbox's 4 GiB ceiling. The per-file `maxWriteBytes`
 	 * limit is deliberately not used here -- a downloaded PDF or zip is not a
 	 * tool write -- so the ceiling is the space left in the workspace.
 	 *

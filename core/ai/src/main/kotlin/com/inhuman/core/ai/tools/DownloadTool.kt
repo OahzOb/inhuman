@@ -215,7 +215,7 @@ class DownloadTool(
 		 * The most one call may write.
 		 *
 		 * Large enough for a real download and small enough that a runaway
-		 * prompt cannot spend the whole 256 MiB workspace quota in one call;
+		 * prompt cannot spend the whole 4 GiB workspace quota in one call;
 		 * the quota and the free-space reserve still apply underneath.
 		 */
 		const val MAX_BYTES = 64L * 1024 * 1024

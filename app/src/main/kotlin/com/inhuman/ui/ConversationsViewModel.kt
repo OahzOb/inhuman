@@ -1166,6 +1166,7 @@ class ConversationsViewModel(
 							overwriteWorkshop = overwriteWorkshop,
 							agent = agent,
 							workshopName = context.getString(R.string.workshop_name),
+							stagingRoot = java.io.File(context.cacheDir, "iwsk-staging"),
 						)
 					}
 					imported.workspaceId
@@ -1192,8 +1193,16 @@ class ConversationsViewModel(
 		viewModelScope.launch {
 			val manifest = withContext(Dispatchers.IO) {
 				runCatching {
-					context.contentResolver.openInputStream(uri)?.use { input ->
-						com.inhuman.ui.backup.WorkspaceArchiveReader.read(input)?.manifest
+					// Manifest-only probe: the file bodies still go through the staging
+					// directory (a 4 GiB archive is no longer read into memory), so it has
+					// to be thrown away afterwards.
+					val staging = java.io.File(context.cacheDir, "iwsk-probe")
+					try {
+						context.contentResolver.openInputStream(uri)?.use { input ->
+							com.inhuman.ui.backup.WorkspaceArchiveReader.read(input, staging)?.manifest
+						}
+					} finally {
+						staging.deleteRecursively()
 					}
 				}.getOrNull()
 			}

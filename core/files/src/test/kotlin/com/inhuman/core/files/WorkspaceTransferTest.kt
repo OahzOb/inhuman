@@ -78,7 +78,7 @@ class WorkspaceTransferTest {
 			transfer.import("too-big.m4a", maxBytes = ws.limits.maxImportBytes) { bytes(9) }
 				is WorkspaceTransfer.Outcome.Failed,
 		)
-		assertEquals(64L shl 20, WorkspaceLimits().maxImportBytes)
+		assertEquals(512L shl 20, WorkspaceLimits().maxImportBytes)
 	}
 
 	@Test

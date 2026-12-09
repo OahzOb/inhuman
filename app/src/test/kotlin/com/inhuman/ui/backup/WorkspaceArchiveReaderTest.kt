@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -20,6 +21,10 @@ import java.util.zip.ZipOutputStream
  * rather than stored under a traversing name.
  */
 class WorkspaceArchiveReaderTest {
+
+	/** A fresh directory for the streamed bodies. */
+	private fun staging(): File =
+		java.nio.file.Files.createTempDirectory("iwsk-test").toFile()
 
 	private fun zip(entries: List<Pair<String, ByteArray>>): ByteArray {
 		val out = ByteArrayOutputStream()
@@ -58,7 +63,8 @@ class WorkspaceArchiveReaderTest {
 				WorkspaceArchive.conversationEntry("c1") to "{\"title\":\"会话\"}".toByteArray(),
 			),
 		)
-		val archive = WorkspaceArchiveReader.read(bytes.inputStream())
+		val staging = staging()
+		val archive = WorkspaceArchiveReader.read(bytes.inputStream(), staging)
 		assertNotNull(archive)
 		assertEquals("工坊", archive!!.manifest?.name)
 		assertEquals(
@@ -79,7 +85,8 @@ class WorkspaceArchiveReaderTest {
 				"files/ok.txt" to "x".toByteArray(),
 			),
 		)
-		val archive = WorkspaceArchiveReader.read(bytes.inputStream())!!
+		val staging = staging()
+		val archive = WorkspaceArchiveReader.read(bytes.inputStream(), staging)!!
 		assertEquals(listOf("ok.txt"), archive.files.map { it.first })
 		assertEquals(1, archive.skipped)
 	}
@@ -87,7 +94,8 @@ class WorkspaceArchiveReaderTest {
 	@Test
 	fun `a conversation bundle is not an archive`() {
 		val bytes = zip(listOf("bundle.json" to "{}".toByteArray()))
-		val archive = WorkspaceArchiveReader.read(bytes.inputStream())
+		val staging = staging()
+		val archive = WorkspaceArchiveReader.read(bytes.inputStream(), staging)
 		assertNotNull(archive)
 		assertFalse(archive!!.hasManifest)
 		assertNull(archive.manifest)
@@ -95,6 +103,8 @@ class WorkspaceArchiveReaderTest {
 
 	@Test
 	fun `rubbish is not an archive`() {
-		assertNull(WorkspaceArchiveReader.read("not a zip".toByteArray().inputStream()))
+		val staging = staging()
+		assertNull(WorkspaceArchiveReader.read("not a zip".toByteArray().inputStream(), staging))
+		staging.deleteRecursively()
 	}
 }
