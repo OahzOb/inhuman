@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.inhuman.ui.page.ConsoleTypingCursor
 import com.inhuman.ui.page.LocalConsolePalette
 import com.inhuman.ui.page.ConsoleChannelTag
@@ -276,7 +277,7 @@ import java.util.Date
  */
 
 /** The longest a flick may coast, in pixels per second. */
-private const val FLING_VELOCITY_CAP = 2_600f
+private const val FLING_VELOCITY_CAP = 60_000f
 
 @Composable
 private fun <S, T> fieldOf(
@@ -2194,6 +2195,7 @@ fun ChatScreen(
 					modifier = Modifier
 						.widthIn(max = Layout.ChatMeasure)
 						.fillMaxSize()
+						.onGloballyPositioned { reportViewportHeight(it.size.height) }
 						// Stage mode hides the app bar and floats its back and
 						// menu controls over the page. The viewport has to start
 						// below them: a content padding only moves the *first*
@@ -2434,8 +2436,10 @@ fun ChatScreen(
 								.fillMaxWidth()
 								.padding(start = 8.dp)
 								.consoleLogRule(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
+								.onGloballyPositioned { reportRowHeight(message.id, it.size.height) }
 						} else {
 							Modifier.fillMaxWidth()
+							.onGloballyPositioned { reportRowHeight(message.id, it.size.height) }
 						},
 					) {
 						MessageBubble(
@@ -11244,4 +11248,27 @@ private fun VideoDialog(
 			}
 		},
 	)
+}
+
+// Row-height probes for the scroll jump. A row that changes height after it has
+// been measured moves every row below it, and that is what a reader feels as
+// being pulled while the finger is still down. These only log; they change
+// nothing. Ids are shortened the way every other diagnostic line does it.
+private val transcriptRowHeights = java.util.concurrent.ConcurrentHashMap<String, Int>()
+private var transcriptViewportHeight = 0
+
+private fun reportRowHeight(id: String, height: Int) {
+	if (height <= 0) return
+	val old = transcriptRowHeights.put(id, height)
+	if (old != null && old != height && kotlin.math.abs(old - height) > 16) {
+		Diag.i("scroll", "row height id=${Diag.shortId(id)} from=$old to=$height")
+	}
+}
+
+private fun reportViewportHeight(height: Int) {
+	if (height <= 0) return
+	if (transcriptViewportHeight != 0 && transcriptViewportHeight != height) {
+		Diag.i("scroll", "viewport height from=$transcriptViewportHeight to=$height")
+	}
+	transcriptViewportHeight = height
 }
