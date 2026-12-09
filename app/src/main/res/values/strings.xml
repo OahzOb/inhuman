@@ -2271,4 +2271,7 @@
 	<string name="bg_job_turn_failed">[background job] The render failed: %1$s.</string>
 	<string name="settings_comfy_report_title">Report finished jobs as a turn</string>
 	<string name="settings_comfy_report_body">When a background render finishes, start a turn that collects and shows it. That turn spends one request you did not type. Off: you get a notification instead, which costs nothing.</string>
+	<string name="settings_backup_estimate">This backup holds about %1$s.</string>
+	<string name="settings_workspace_quota">Workspace size</string>
+	<string name="settings_workspace_quota_body">The ceiling for one workspace. Lowering it deletes nothing: a workspace above it simply cannot grow until you free space.</string>
 </resources>

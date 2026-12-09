@@ -58,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1465,6 +1466,41 @@ fun SettingsScreen(
 						enabled = !state.backupBusy,
 						shape = MaterialTheme.shapes.small,
 					) { Text(stringResource(R.string.settings_backup_clear_folder)) }
+				}
+				// How big the next backup will be, counted before the user commits to it:
+				// a workspace full of tiled renders is gigabytes, and learning that from a
+				// failed export is too late.
+				val estimate by viewModel.backupEstimateBytes.collectAsState()
+				LaunchedEffect(state.backupBusy) {
+					if (!state.backupBusy) viewModel.estimateBackup()
+				}
+				estimate?.let { bytes ->
+					Text(
+						text = stringResource(R.string.settings_backup_estimate, formatBytes(bytes)),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
+				Text(
+					text = stringResource(R.string.settings_workspace_quota),
+					style = MaterialTheme.typography.titleSmall,
+				)
+				Text(
+					text = stringResource(R.string.settings_workspace_quota_body),
+					modifier = Modifier
+						.widthIn(max = Layout.ReadableMeasure)
+						.fillMaxWidth(),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				FlowRowCompat {
+					for (option in com.inhuman.core.data.WorkspaceQuota.OPTIONS) {
+						FilterChip(
+							selected = state.workspaceQuotaBytes == option,
+							onClick = { viewModel.setWorkspaceQuota(option) },
+							label = { Text(formatBytes(option)) },
+						)
+					}
 				}
 			}
 			HorizontalDivider(

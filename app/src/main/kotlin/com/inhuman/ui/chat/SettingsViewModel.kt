@@ -173,7 +173,9 @@ data class ScheduledTaskRow(
 	val task: com.inhuman.schedule.ScheduledTaskUi,
 )
 
-data class SettingsUiState(	/** Result of the last demo/SSH action. */
+data class SettingsUiState(	/** The workspace ceiling the user chose (see `WorkspaceQuota`). */
+	val workspaceQuotaBytes: Long = com.inhuman.core.files.WorkspaceLimits().maxTotalBytes,
+	/** Result of the last demo/SSH action. */
 	val status: String? = null,
 	val statusIsError: Boolean = false,
 	val providers: List<ProviderProfileEntity> = emptyList(),
@@ -534,6 +536,7 @@ class SettingsViewModel(
 		// either field.
 		val servers = loadServerEndpoints(secure)
 		_state.value = SettingsUiState(
+			workspaceQuotaBytes = com.inhuman.core.data.WorkspaceQuota.bytes(secure),
 			demoMode = secure.get(SecureStore.KEY_DEMO_MODE) == "1",
 			suggestionsEnabled = secure.get(SecureStore.KEY_SUGGESTIONS_ENABLED) == "1",
 			agentTitleEnabled = secure.get(SecureStore.KEY_AGENT_TITLE) != "0",
@@ -2605,6 +2608,17 @@ class SettingsViewModel(
 	 * one request the user did not type. With it off, a finished job is only a
 	 * notification, which spends nothing.
 	 */
+	/**
+	 * Change the workspace ceiling.
+	 *
+	 * Lowering it never deletes anything: a workspace above the new number keeps its
+	 * files and only stops growing until the user frees space themselves.
+	 */
+	fun setWorkspaceQuota(bytes: Long) {
+		com.inhuman.core.data.WorkspaceQuota.set(secure, bytes)
+		_state.value = _state.value.copy(workspaceQuotaBytes = bytes)
+	}
+
 	fun setComfyBackgroundReport(on: Boolean) {
 		ComfySettings.setBackgroundReport(secure, on)
 		_state.value = _state.value.copy(comfy = loadComfyState().copy(dialogOpen = true))

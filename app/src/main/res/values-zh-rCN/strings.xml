@@ -2237,4 +2237,7 @@
 	<string name="bg_job_turn_failed">[后台任务] 渲染失败：%1$s。</string>
 	<string name="settings_comfy_report_title">完成后自动继续</string>
 	<string name="settings_comfy_report_body">后台渲染完成后，自动发起一次回合去取回并展示图片。这一回合会花掉一次你没有手动发送的请求。关闭时只发通知，不花钱。</string>
+	<string name="settings_backup_estimate">本次备份约 %1$s。</string>
+	<string name="settings_workspace_quota">工作区容量</string>
+	<string name="settings_workspace_quota_body">单个工作区的上限。调小不会删除任何文件：已超出上限的工作区只是无法继续增长，直到你自己腾出空间。</string>
 </resources>
