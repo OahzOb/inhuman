@@ -157,12 +157,47 @@ internal fun ComfyRenderDialog(
 					enabled = !busy,
 				)
 				if (busy) {
-					Row(
-						verticalAlignment = Alignment.CenterVertically,
-						horizontalArrangement = Arrangement.spacedBy(10.dp),
-					) {
-						CircularProgressIndicator(strokeWidth = 2.dp)
-						Text(stringResource(R.string.chat_generating))
+					val current = progress
+					Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+						Row(
+							verticalAlignment = Alignment.CenterVertically,
+							horizontalArrangement = Arrangement.spacedBy(10.dp),
+						) {
+							CircularProgressIndicator(strokeWidth = 2.dp)
+							Text(stringResource(R.string.chat_generating))
+						}
+						// The bar is the point: a render can take half a minute and
+						// "it is doing something" is not the same as "it is 40% through
+						// step 11 of 28". Queued is indeterminate because the server
+						// has not started this job yet, and the line under it says
+						// where it stands.
+						val fraction = current?.percent?.let { it / 100f }
+						if (fraction != null) {
+							LinearProgressIndicator(
+								progress = { fraction },
+								modifier = Modifier.fillMaxWidth(),
+							)
+						} else {
+							LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+						}
+						Text(
+							text = when {
+								current == null -> stringResource(R.string.chat_comfy_progress_running)
+								current.phase == ComfyProgress.Phase.Queued ->
+									stringResource(R.string.chat_comfy_progress_queued, current.value)
+								current.percent != null -> stringResource(
+									R.string.chat_comfy_progress_step,
+									current.value,
+									current.max,
+									current.percent ?: 0,
+								)
+								current.phase == ComfyProgress.Phase.Finishing ->
+									stringResource(R.string.chat_comfy_progress_finishing)
+								else -> stringResource(R.string.chat_comfy_progress_running)
+							},
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
 					}
 				}
 				// The input image, for an img2img or upscale recipe: the same

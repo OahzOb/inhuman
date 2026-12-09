@@ -145,7 +145,7 @@ object ComfyRender {
 					}
 				}
 				try {
-					await(client, submitted.promptId, started)
+					await(client, submitted.promptId, started, onProgress)
 				} finally {
 					watcher?.cancel()
 				}
@@ -230,13 +230,28 @@ object ComfyRender {
 		client: ComfyUiClient,
 		promptId: String,
 		started: Long,
+		onProgress: ((ComfyProgress) -> Unit)? = null,
 	): com.inhuman.core.ai.provider.comfy.ComfyImage {
 		val deadline = started + TIMEOUT_MS
+		var tick = 0
 		while (System.currentTimeMillis() < deadline) {
 			when (val run = client.run(promptId)) {
 				is ComfyRun.Completed -> return run.images.first()
 				is ComfyRun.Failed -> throw ComfyUiException(run.message)
-				ComfyRun.Pending -> delay(700)
+				ComfyRun.Pending -> {
+					// Sampler steps arrive over the websocket; the queue position does
+					// not. Emitting it here is what keeps a queued render from looking
+					// frozen when the socket never delivers a frame at all -- and it is
+					// one small GET every third tick, not every tick.
+					if (onProgress != null && tick % 3 == 0) {
+						val position = runCatching { client.queue()?.position(promptId) }.getOrNull()
+						if (position != null && position > 0) {
+							onProgress.invoke(ComfyProgress(ComfyProgress.Phase.Queued, value = position))
+						}
+					}
+					tick++
+					delay(700)
+				}
 			}
 		}
 		throw ComfyUiException(
