@@ -1,5 +1,10 @@
 package com.inhuman
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import com.inhuman.core.design.WorkbenchComposition
+import com.inhuman.core.design.workbenchComposition
+import com.inhuman.ui.page.PagePaperGrain
 import android.app.LocaleManager
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
@@ -219,6 +224,7 @@ class MainActivity : ComponentActivity() {
 				// Named Root, not InhumanApp: InhumanApp is the Application
 				// class in this same package, and a composable of the same name
 				// is an overload ambiguity rather than a shadowing warning.
+				Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
 				InhumanRoot(
 					secure = secure,
 					freshLaunch = freshLaunch,
@@ -240,6 +246,12 @@ class MainActivity : ComponentActivity() {
 					oauthCallback = pendingOAuth.value,
 					onOAuthConsumed = { pendingOAuth.value = null },
 				)
+				// The page's sheet texture rides above the screens but below the
+				// pointer: it is drawn, never measured, and takes no touches.
+				if (workbenchComposition(workbenchSkin) == WorkbenchComposition.Page) {
+					PagePaperGrain(modifier = androidx.compose.ui.Modifier.fillMaxSize())
+				}
+				}
 				}
 			}
 		}

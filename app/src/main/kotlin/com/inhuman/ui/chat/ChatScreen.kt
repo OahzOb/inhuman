@@ -366,6 +366,8 @@ fun ChatScreen(
 	// Printed composition for this screen; the chrome branches read it instead of
 	// asking the skin again.
 	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
+	// Furniture that belongs to the printed page only -- never the console.
+	val pageOnly = LocalWorkbenchComposition.current == WorkbenchComposition.Page
 	val isMaintaining by fieldOf(viewModel.state, false) { it.isMaintaining }
 	val maintenancePreparing by fieldOf(viewModel.state, false) { it.maintenancePreparing }
 	// Role-play scenes only add a menu entry here; the card and the scene are
@@ -2111,7 +2113,7 @@ fun ChatScreen(
 						.padding(top = if (immersivePage) 44.dp else 0.dp)
 						.nestedScroll(followConnection)
 						.then(
-							if (pageWorld) {
+							if (pageOnly) {
 								Modifier.pageBookRule(
 									color = MaterialTheme.colorScheme.error.copy(alpha = 0.28f),
 									x = pageGutter + 4.dp,
@@ -2696,7 +2698,7 @@ fun ChatScreen(
 
 			// The page signs itself: a centred folio and the seal at the outer
 			// edge, between the transcript and the input line. Display only.
-			if (pageWorld) {
+			if (pageOnly) {
 				PageFooter(position = turnPosition, modifier = Modifier)
 			}
 
@@ -6235,6 +6237,7 @@ private fun MessageBubble(
 	onLoadAttachmentPreview: suspend (String) -> ByteArray?,
 ) {
 	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
+		val pageOnly = LocalWorkbenchComposition.current == WorkbenchComposition.Page
 	// On a page both speakers start at the measure's left edge: the user's turn
 	// is a blockquote, not a bubble pushed to the right. The words still come
 	// from the same row and the same renderer.
@@ -6675,8 +6678,8 @@ private fun MessageBubble(
 								workspaceId = workspaceId,
 								workspaceImages = rememberReplyImages(workspaceId, text),
 							imageRatios = imageRatios,
-							paragraphIndent = pageWorld,
-							dropCap = pageWorld,
+							paragraphIndent = pageOnly,
+							dropCap = pageOnly,
 								allPaths = ReplyImages.paths(text),
 							)
 						}

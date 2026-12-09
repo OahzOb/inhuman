@@ -1,5 +1,8 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
@@ -221,17 +224,27 @@ internal fun ReplyMarkdown(
 	} else {
 		val dropCapSplit = if (dropCap && ReplyImages.paths(text).isEmpty()) PageDropCap.split(text) else null
 		if (dropCapSplit != null) {
-			Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-				Text(
-					text = dropCapSplit.initial,
-					style = MaterialTheme.typography.displaySmall,
-					color = MaterialTheme.colorScheme.onSurface,
-					modifier = Modifier.padding(end = 8.dp, top = 2.dp),
-				)
-				Box(modifier = Modifier.weight(1f)) {
-					MarkdownText(text = dropCapSplit.firstRest)
+			// The initial is raised *inside* the paragraph, not placed in a
+			// column beside it: a hanging initial shifts every line of the first
+			// paragraph and breaks the page's horizontal grid. Only the first
+			// line grows; every later line keeps the page's left margin.
+			val baseStyle = MaterialTheme.typography.bodyLarge
+			val raised = remember(dropCapSplit) {
+				buildAnnotatedString {
+					withStyle(
+						SpanStyle(fontSize = baseStyle.fontSize * 1.9f),
+					) {
+						append(dropCapSplit.initial)
+					}
+					append(dropCapSplit.firstRest)
 				}
 			}
+			Text(
+				text = raised,
+				style = baseStyle,
+				color = MaterialTheme.colorScheme.onSurface,
+				modifier = Modifier.fillMaxWidth(),
+			)
 			if (dropCapSplit.rest.isNotBlank()) {
 				Spacer(Modifier.height(8.dp))
 				MarkdownText(text = dropCapSplit.rest, paragraphIndent = paragraphIndent)

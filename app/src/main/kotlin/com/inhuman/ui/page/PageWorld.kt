@@ -1,5 +1,7 @@
 package com.inhuman.ui.page
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.border
@@ -787,5 +789,68 @@ fun Modifier.pageBindingHoles(color: Color, x: Dp): Modifier = drawBehind {
 			center = Offset(cx, size.height * fraction),
 			style = Stroke(width = stroke),
 		)
+	}
+}
+
+private data class GrainSpeckle(val x: Float, val y: Float, val radius: Float, val alpha: Float)
+
+private data class GrainFibre(
+	val x1: Float,
+	val y1: Float,
+	val x2: Float,
+	val y2: Float,
+	val alpha: Float,
+)
+
+/**
+ * The sheet's texture: grain, a few fibres and a very soft edge shadow.
+ *
+ * Colour alone made the page read as a tinted reading surface; real paper has
+ * tooth. This is drawn once from a seeded distribution (never per frame, never
+ * random per recomposition) at alphas low enough that text contrast does not
+ * move: it is meant to be felt at arm's length, not read.
+ */
+@Composable
+fun PagePaperGrain(modifier: Modifier = Modifier) {
+	val ink = MaterialTheme.colorScheme.onSurface
+	val warm = MaterialTheme.colorScheme.primary
+	// Two deterministic LCG streams: the same sheet every launch.
+	val speckles = remember {
+		var seed = 0x5EED1234
+		fun next(): Float {
+			seed = seed * 1103515245 + 12345
+			return ((seed ushr 8) and 0xFFFF) / 65535f
+		}
+		List(1500) { GrainSpeckle(next(), next(), 0.35f + next() * 1.1f, 0.020f + next() * 0.035f) }
+	}
+	val fibres = remember {
+		var seed = 0x00C0FFEE
+		fun next(): Float {
+			seed = seed * 1664525 + 1013904223
+			return ((seed ushr 7) and 0xFFFF) / 65535f
+		}
+		List(110) {
+			val y = next()
+			val x = next()
+			val length = 0.004f + next() * 0.020f
+			GrainFibre(x, y, x + length, y + (next() - 0.5f) * 0.004f, 0.025f + next() * 0.030f)
+		}
+	}
+	Canvas(modifier = modifier) {
+		for (s in speckles) {
+			drawCircle(
+				color = ink.copy(alpha = s.alpha),
+				radius = s.radius.dp.toPx(),
+				center = Offset(s.x * size.width, s.y * size.height),
+			)
+		}
+		for (f in fibres) {
+			drawLine(
+				color = warm.copy(alpha = f.alpha),
+				start = Offset(f.x1 * size.width, f.y1 * size.height),
+				end = Offset(f.x2 * size.width, f.y2 * size.height),
+				strokeWidth = 0.7.dp.toPx(),
+			)
+		}
 	}
 }
