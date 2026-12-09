@@ -11,12 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextIndent
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 
@@ -24,10 +20,16 @@ import androidx.compose.ui.unit.em
  * A plain-prose reply drawn as a ruled page.
  *
  * The page's line rule is the printed page's own grid, not a text decoration:
- * every laid line of text gets a faint baseline under it, the paragraph steps
- * in two characters, and the first letter is raised in the flow. Only a reply
- * with no Markdown structure qualifies -- a heading, list, table, fence or image
- * keeps the ordinary renderer, because ruling lines under structure is noise.
+ * every laid line of text gets a faint baseline under it and the paragraph
+ * steps in two characters. Only a reply with no Markdown structure qualifies --
+ * a heading, list, table, fence or image keeps the ordinary renderer, because
+ * ruling lines under structure is noise.
+ *
+ * The raised initial deliberately lives in `PageDropCap` instead: a 1.9x span
+ * changes the first line's metrics, and the rule positions read from the
+ * layout, so the initial and the rules disagree by half a line. Ruled prose is
+ * the more valuable of the two on a page; the initial stays on replies that are
+ * not ruled.
  */
 @Composable
 fun PageProse(text: String, modifier: Modifier = Modifier) {
@@ -35,18 +37,9 @@ fun PageProse(text: String, modifier: Modifier = Modifier) {
 		textIndent = TextIndent(firstLine = 2.em),
 	)
 	val rule = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.17f)
-	val raised = remember(text) {
-		buildAnnotatedString {
-			val first = text.firstOrNull()
-			if (first != null) {
-				withStyle(SpanStyle(fontSize = base.fontSize * 1.9f)) { append(first) }
-				append(text.drop(1))
-			}
-		}
-	}
 	var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
 	Text(
-		text = raised,
+		text = text,
 		style = base,
 		color = MaterialTheme.colorScheme.onSurface,
 		modifier = modifier
@@ -55,7 +48,7 @@ fun PageProse(text: String, modifier: Modifier = Modifier) {
 				drawContent()
 				val result = layout ?: return@drawWithContent
 				for (line in 0 until result.lineCount) {
-					val y = result.getLineBottom(line) + 1.dp.toPx()
+					val y = result.getLineBottom(line) - 1.dp.toPx()
 					drawLine(
 						color = rule,
 						start = Offset(0f, y),
