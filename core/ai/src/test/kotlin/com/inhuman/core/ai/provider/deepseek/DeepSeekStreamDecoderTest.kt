@@ -223,6 +223,21 @@ class DeepSeekStreamDecoderTest {
 		assertEquals(7, usage.reasoningTokens)
 	}
 
+	@Test
+	fun `openai style cached tokens are a cache hit too`() {
+		// A custom provider in front of DeepSeek speaks the OpenAI shape; its
+		// gateway reports the hit under prompt_tokens_details.
+		val chunks = decodeAll(
+			"""data: {"choices":[],"usage":{"prompt_tokens":1000,"completion_tokens":20,"total_tokens":1020,"prompt_tokens_details":{"cached_tokens":768}}}""",
+			"",
+			"data: [DONE]",
+			"",
+		)
+		val usage = chunks.filterIsInstance<StreamChunk.Usage>().singleOrNull()
+		assertTrue("usage frame was dropped", usage != null)
+		assertEquals(768, usage?.cachedPromptTokens)
+	}
+
 	// --- robustness ----------------------------------------------------------
 
 	@Test

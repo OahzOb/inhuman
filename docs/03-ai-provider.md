@@ -247,7 +247,7 @@ content-safety scoping, so one conversation's cache is not shared with another
 
 ### Cache is a prefix, and the request shape is part of it
 
-DeepSeek's context cache is automatic and prefix-based; `prompt_cache_hit_tokens`
+DeepSeek's context cache is automatic and prefix-based; `prompt_cache_hit_tokens`（若上游是 OpenAI 兼容网关，则回退读 `prompt_tokens_details.cached_tokens`，两种字段同一事实）
 is the part reused, and there is no explicit "write cache" call. A different
 prefix — even one that is a subset of an earlier prompt — is a different
 request.

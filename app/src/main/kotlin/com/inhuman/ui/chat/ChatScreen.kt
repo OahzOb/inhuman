@@ -2276,6 +2276,7 @@ fun ChatScreen(
 						}
 						val speakerLabel = if (message.fromUser) youLabel else assistantLabel
 						val consoleRow = LocalWorkbenchComposition.current == WorkbenchComposition.Console
+						val compactGutter = currentWindowFrame().isCompact
 					Row(
 						modifier = Modifier.fillMaxWidth(),
 						verticalAlignment = Alignment.Top,
@@ -2285,6 +2286,7 @@ fun ChatScreen(
 								index = index + 1,
 								createdAt = message.createdAt,
 								fromUser = message.fromUser,
+								compact = compactGutter,
 							)
 						}
 						// The log rule is drawn, not measured: a child that fills
@@ -2296,7 +2298,7 @@ fun ChatScreen(
 							modifier = if (consoleRow) {
 								Modifier
 									.weight(1f)
-									.padding(start = 9.dp)
+									.padding(start = if (compactGutter) 7.dp else 9.dp)
 									.consoleLogRule(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
 							} else {
 								Modifier.fillMaxWidth()

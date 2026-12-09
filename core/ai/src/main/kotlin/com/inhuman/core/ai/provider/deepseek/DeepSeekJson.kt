@@ -124,8 +124,15 @@ internal object DeepSeekJson {
 			totalTokens = total,
 			// DeepSeek reports cache hits as `prompt_cache_hit_tokens`, which
 			// is how a user learns their prefix caching is working -- and it is
-			// roughly 50x cheaper per token, so it is worth surfacing.
-			cachedPromptTokens = u.int("prompt_cache_hit_tokens"),
+			// roughly 50x cheaper per token, so it is worth surfacing. An
+			// OpenAI-compatible gateway in front of DeepSeek (a custom provider
+			// using this protocol) reports the same fact as
+			// `prompt_tokens_details.cached_tokens`; without the fallback its
+			// hits were invisible and every turn read as 0%.
+			cachedPromptTokens = u.int("prompt_cache_hit_tokens")
+				?: u["prompt_tokens_details"]
+					?.runCatching { jsonObject }?.getOrNull()
+					?.int("cached_tokens"),
 			reasoningTokens = u["completion_tokens_details"]
 				?.runCatching { jsonObject }?.getOrNull()
 				?.int("reasoning_tokens"),

@@ -423,11 +423,17 @@ fun consoleTime(createdAt: Long): String {
  * so the gutter and the body share one continuous edge.
  */
 @Composable
-fun ConsoleMessageGutter(index: Int, createdAt: Long, fromUser: Boolean) {
+fun ConsoleMessageGutter(
+	index: Int,
+	createdAt: Long,
+	fromUser: Boolean,
+	/** Narrow windows drop the time so the column does not eat the transcript. */
+	compact: Boolean = false,
+) {
 	Column(
 		modifier = Modifier
-			.width(58.dp)
-			.padding(top = 2.dp, end = 10.dp),
+			.width(if (compact) 38.dp else 52.dp)
+			.padding(top = 2.dp, end = if (compact) 6.dp else 8.dp),
 		horizontalAlignment = Alignment.End,
 	) {
 		Text(
@@ -437,7 +443,7 @@ fun ConsoleMessageGutter(index: Int, createdAt: Long, fromUser: Boolean) {
 			maxLines = 1,
 		)
 		val time = consoleTime(createdAt)
-		if (time.isNotEmpty()) {
+		if (!compact && time.isNotEmpty()) {
 			Text(
 				text = time,
 				style = MaterialTheme.typography.labelSmall,

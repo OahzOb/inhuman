@@ -375,7 +375,9 @@ Moments 的既有语言不属纸页范围。B Console 仍是 P1。
   仪表级的 0.80 硬线。
 - **日志栏**：对话列表改用 `itemsIndexed`，每行左侧增加 `#001 / 11:59 / USR`
   或 `AI` 的仪表槽与一条连续竖线，正文悬挂在竖线右侧；行号来自列表现有顺序，
-  时间来自 `messages.createdAt`，不改变任何分组或存储。
+  时间来自 `messages.createdAt`，不改变任何分组或存储。窄窗口（`isCompact`）
+  下槽宽 52dp→38dp 并隐藏时间行，只留 `#号` 与频道，正文起始内边距 9dp→7dp；
+  时间只是补足信息，不值得为它让出一条手机宽度的列。
 - **输入区仪表化**：书写线上方一条 `> INPUT // READY` 提示条；发送在纸页的
   “字按钮”基础上改为 `[ SEND ]`；Console 下附件入口是 `[+]`。
 - **裁切标记**：Console 的对话框（`BenchAlertDialog` 与 `WideDialog`）四角画
