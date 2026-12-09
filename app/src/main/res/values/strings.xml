@@ -2265,4 +2265,6 @@
 
     <string name="settings_agent_title">Let the assistant name chats</string>
     <string name="settings_agent_title_body">On a new conversation’s first reply the model names it. The title line is hidden from the transcript; if it is missing or invalid the first-message title stands. No extra request, a few more prompt tokens on the first turn.</string>
+	<string name="bg_job_ready">Background render finished</string>
+	<string name="bg_job_failed">Background render failed</string>
 </resources>

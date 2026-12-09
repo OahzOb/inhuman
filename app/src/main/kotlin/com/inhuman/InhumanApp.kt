@@ -13,6 +13,7 @@ import com.inhuman.schedule.ScheduledTasks
 import com.inhuman.ui.chat.audio.OfflineAsr
 import com.inhuman.ui.chat.ComfySettings
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -36,8 +37,35 @@ import java.io.File
 class InhumanApp : Application() {
 
 	private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	/**
+	 * How often a pending background job is checked.
+	 *
+	 * Fifteen seconds is the compromise the whole feature rests on: fast enough that
+	 * a 25-second render is reported while the user is still looking at the phone,
+	 * cheap enough that it is one small HTTP request and one indexed query.
+	 */
+	private val backgroundSweepMillis = 15_000L
 
-	override fun onCreate() {
+	/**
+	 * Watch the jobs the user left running.
+	 *
+	 * In-process on purpose: a completion is reported by a notification, not by a
+	 * fired turn, so nothing here spends a request. When the app is killed the loop
+	 * stops with it, and the next launch discovers the truth (`ComfyUI` keeps no
+	 * durable job record, so an id that is gone becomes `lost` rather than a promise).
+	 */
+	private fun watchBackgroundJobs() {
+		startupScope.launch {
+			while (true) {
+				runCatching { BackgroundJobRunner(this@InhumanApp).sweepOnce() }
+				delay(backgroundSweepMillis)
+			}
+		}
+	}
+
+	override fun onCreate() {
+		watchBackgroundJobs()
+
 		super.onCreate()
 		ensureDefaultLanguage()
 		AppDiagnostics.install(this)

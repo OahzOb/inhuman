@@ -31,7 +31,25 @@ class ComfyImageTool(
 	private val workspace: SessionWorkspace,
 	/** The recipe used when the model names none; blank means "must name one". */
 	private val defaultRecipe: String = "",
+	/**
+	 * Where a `background=true` job is recorded; null when this build cannot keep one
+	 * (no database or no conversation), in which case the call still submits and
+	 * simply reports nothing later.
+	 */
+	private val jobs: com.inhuman.core.data.db.BackgroundJobDao? = null,
+	private val conversationId: String = "",
 ) : Tool {
+
+	/**
+	 * A background job asks first.
+	 *
+	 * A completion spends a request the user did not type, so consent belongs at the
+	 * moment of the decision: the approval dialog is that moment and `approval_audit`
+	 * is the record of it. Registering without the ask would be a paid call nobody
+	 * agreed to.
+	 */
+	override fun needsApproval(arguments: JsonObject): Boolean =
+		arguments["background"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() == true
 
 	override val name = "comfy_image"
 
@@ -144,6 +162,14 @@ class ComfyImageTool(
 					"overlaps the regions so the seam does not show. Both prompts should name " +
 					"one person each ('1girl, red hair, dress'), not '2girls': the point is " +
 					"that each region is described separately.",
+			),
+			"background" to mapOf(
+				"type" to "boolean",
+				"description" to
+					"Keep the render running after this turn and report it when it finishes. " +
+					"Implies wait=false. Asks the user first, because the report spends one " +
+					"request they did not type. Use it for a render longer than the turn can " +
+					"comfortably wait for; use wait=false plus comfy_job for anything else.",
 			),
 			"lora" to mapOf(
 				"type" to "string",
@@ -437,6 +463,34 @@ class ComfyImageTool(
 			}.getOrElse {
 				Diag.w("comfy", "submit failed for ${recipe.name}", it)
 				return ToolResult(it.message ?: "ComfyUI did not accept the job", isError = true)
+			}
+			val wantsBackground = arguments["background"]?.jsonPrimitive?.contentOrNull
+				?.toBooleanStrictOrNull() == true
+			val dao = jobs
+			val registered = if (wantsBackground && dao != null && conversationId.isNotBlank()) {
+				runCatching {
+					dao.insert(
+						com.inhuman.core.data.db.BackgroundJobEntity(
+							id = submitted.promptId,
+							conversationId = conversationId,
+							kind = "comfy",
+							path = arguments["path"]?.jsonPrimitive?.contentOrNull,
+							summary = "${recipe.name}, seed $seed",
+							// What the report needs. The fired turn still uses the
+							// conversation's current tools; this only lets it say which
+							// capability went missing.
+							requires = "[\"comfy_job\"]",
+							consented = 1,
+							requestedAt = System.currentTimeMillis(),
+						),
+					)
+					true
+				}.getOrElse {
+					Diag.w("comfy", "could not record background job ${submitted.promptId}", it)
+					false
+				}
+			} else {
+				false
 			}
 			val position = runCatching { client.queue()?.position(submitted.promptId) }.getOrNull()
 			val where = when (position) {

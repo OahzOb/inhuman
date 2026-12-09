@@ -42,8 +42,8 @@ android {
 		// in a personal project.
 		minSdk = 34
 		targetSdk = 36
-		versionCode = 161
-		versionName = '0.56.43'
+		versionCode = 162
+		versionName = '0.56.44'
 
 		// Says whether the local engine is in this build; see the note above
 		// the android block. The tools that need it check this, not the model.

@@ -146,6 +146,9 @@ class ConversationRepository(
 	 */
 	fun scheduledTasks(): ScheduledTaskDao = db.scheduledTasks()
 
+	/** Background jobs: one row per render the user left running. */
+	fun backgroundJobs(): com.inhuman.core.data.db.BackgroundJobDao = db.backgroundJobs()
+
 	/**
 	 * How many messages a conversation holds.
 	 *

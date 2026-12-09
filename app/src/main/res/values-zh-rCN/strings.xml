@@ -2231,4 +2231,6 @@
 
     <string name="settings_agent_title">让助手起标题</string>
     <string name="settings_agent_title_body">新会话的第一次回复会让模型给会话起一个标题；那行对用户不可见，写坏或缺失时回退到首条消息。不额外发请求，只让首轮多一点上下文。</string>
+	<string name="bg_job_ready">后台渲染完成</string>
+	<string name="bg_job_failed">后台渲染失败</string>
 </resources>

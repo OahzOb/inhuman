@@ -859,6 +859,7 @@ interface SavedPromptDao {
 		SavedPromptEntity::class,
 		MaintenanceRunEntity::class,
 		ScheduledTaskEntity::class,
+	BackgroundJobEntity::class,
 	],
 	// Bumped when columns were added for tool calls, again for measured
 	// latency, again for assistants, again for the approval rules, again for
@@ -882,7 +883,7 @@ interface SavedPromptDao {
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 37,
+	version = 38,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -897,12 +898,13 @@ abstract class InhumanDatabase : RoomDatabase() {
 	abstract fun approvals(): ApprovalAuditDao
 	abstract fun savedPrompts(): SavedPromptDao
 	abstract fun scheduledTasks(): ScheduledTaskDao
+	abstract fun backgroundJobs(): BackgroundJobDao
 
 	companion object {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 36
+		const val VERSION = 38
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1712,6 +1714,42 @@ abstract class InhumanDatabase : RoomDatabase() {
 		 * with two values would not change which rows a table scan of a few
 		 * thousand rows reads.
 		 */
+		/**
+		 * 37 -> 38: background jobs.
+		 *
+		 * One row per job the user started and let finish after its turn ended.
+		 * `firedAt` is nullable because "has this completion been reported?" is a fact
+		 * that arrives later than the row, and the fire-once update depends on it.
+		 */
+		val MIGRATION_37_38 = object : Migration(37, 38) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"""
+					CREATE TABLE IF NOT EXISTS `background_jobs` (
+						`id` TEXT NOT NULL,
+						`conversationId` TEXT NOT NULL,
+						`kind` TEXT NOT NULL,
+						`path` TEXT,
+						`summary` TEXT NOT NULL,
+						`requires` TEXT NOT NULL,
+						`consented` INTEGER NOT NULL,
+						`requestedAt` INTEGER NOT NULL,
+						`firedAt` INTEGER,
+						`status` TEXT NOT NULL,
+						`detail` TEXT NOT NULL,
+						PRIMARY KEY(`id`),
+						FOREIGN KEY(`conversationId`) REFERENCES `conversations`(`id`)
+							ON UPDATE NO ACTION ON DELETE CASCADE
+					)
+					""".trimIndent(),
+				)
+				connection.execSQL(
+					"CREATE INDEX IF NOT EXISTS `index_background_jobs_conversationId` " +
+						"ON `background_jobs` (`conversationId`)",
+				)
+			}
+		}
+
 		val MIGRATION_36_37 = object : Migration(36, 37) {
 			override fun migrate(connection: SQLiteConnection) {
 				connection.execSQL(
@@ -1765,6 +1803,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_34_35,
 			MIGRATION_35_36,
 			MIGRATION_36_37,
+			MIGRATION_37_38,
 		)
 
 		/**

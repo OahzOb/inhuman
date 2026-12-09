@@ -142,6 +142,35 @@ object TurnNotifications {
 	 * "conversation is now visible" edge that clears that marker, so the two
 	 * cannot disagree for long.
 	 */
+	/**
+	 * Tell the user a background render finished.
+	 *
+	 * Deliberately separate from the turn-completion machinery above: that map
+	 * belongs to turns, and a background job is not one. This posts one plain
+	 * notification that opens the conversation. Nothing is read back into the
+	 * transcript and **no request is made** -- the render was already paid for by
+	 * the submit; only a fired turn would cost more.
+	 */
+	fun notifyBackgroundJob(
+		context: Context,
+		conversationId: String,
+		title: String,
+		body: String,
+	) {
+		ensureChannels(context)
+		val manager = context.getSystemService(NotificationManager::class.java) ?: return
+		val notification = NotificationCompat.Builder(context, CHANNEL_COMPLETE)
+			.setSmallIcon(R.drawable.ic_stat_turn)
+			.setContentTitle(title)
+			.setContentText(body)
+			.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+			.setContentIntent(openIntent(context, conversationId))
+			.setAutoCancel(true)
+			.setOnlyAlertOnce(true)
+			.setCategory(NotificationCompat.CATEGORY_STATUS)
+			.build()
+		manager.notify(("bg:$conversationId:$title").hashCode(), notification)
+	}
 	private fun postCompletion(context: Context, status: TurnStatus) {
 		val manager = context.getSystemService(NotificationManager::class.java) ?: return
 		val open = openIntent(context, status.conversationId)

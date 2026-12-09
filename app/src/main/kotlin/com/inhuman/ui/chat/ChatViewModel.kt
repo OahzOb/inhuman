@@ -8620,7 +8620,13 @@ class ChatViewModel(
 					add(ComfyRecipeTool(comfyClient, recipeStore))
 				}
 				if (selected?.contains("comfy_image") == true && workspace != null) {
-					add(ComfyImageTool(comfyClient, recipeStore, workspace))
+					add(
+						ComfyImageTool(
+							comfyClient, recipeStore, workspace,
+							jobs = runCatching { repository.backgroundJobs() }.getOrNull(),
+							conversationId = conversationId,
+						),
+					)
 				}
 				if (selected?.contains("comfy_job") == true && workspace != null) {
 					add(ComfyJobTool(comfyClient, workspace))

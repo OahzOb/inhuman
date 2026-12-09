@@ -1,6 +1,8 @@
 # Background jobs: a completion that starts a turn
 
-Status: **proposal** (not implemented). Written 2026-12-09 after the ComfyUI
+Status: **partly implemented** (0.56.44): the data layer, the sweep and the report
+notification are built and tested; **firing a turn is not** -- a completion today
+posts a notification and spends nothing. Written 2026-12-09 after the ComfyUI
 wait work in 0.56.39/0.56.41.
 
 ## The problem, measured
@@ -147,7 +149,27 @@ a stored snapshot becoming authority.
 | WorkManager periodic poll | no event, wakes the device, and a 15-minute minimum is wrong for a 25 s render |
 | server webhook | ComfyUI has none; the vendor video API may, and that would be a *better* S1 for video than polling |
 
-## What S1 would need, in order
+## What S1 needs, in order (done in bold)
+
+**1. schema v38 `background_jobs` + `BackgroundJobDao` (fire-once in SQL)** -- done,
+`core/db/.../BackgroundJobEntity.kt`, migration `MIGRATION_37_38`.
+
+**2. `comfy_image(background=true)`, registered with approval as the consent** --
+done: `needsApproval` asks, the row records `consented = 1`, and the call already
+submitted, so the render starts either way.
+
+**3. `BackgroundJobWatcher.sweep()` -- settle, claim exactly once, coalesce** --
+done, with `BackgroundJobWatcherTest` (6 cases: fire-once, no consent, failure,
+vanished, still running, three at once).
+
+**4. `BackgroundJobRunner` + the app-scoped 15 s loop + a completion notification**
+-- done (`app/.../BackgroundJobRunner.kt`, started from `InhumanApp`). The report is a
+notification that opens the conversation; it spends no request.
+
+5. firing a turn, and the Settings **Always allow background jobs** relay -- **not
+built**. Until then a completion is reported and the user decides.
+
+The original list, for reference:
 
 1. schema v37: `background_jobs` (id, conversationId, kind, parameters, requires,
    requestedAt, firedAt, status) + `BackgroundJobRepository` (insert / pending /
