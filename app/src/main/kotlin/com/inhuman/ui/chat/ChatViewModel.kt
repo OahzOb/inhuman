@@ -8467,6 +8467,27 @@ class ChatViewModel(
 					),
 				)
 			}
+			// The same conditions as the PDF reader: a vision-capable model, a real
+			// provider, and the user's explicit selection. "Look at the image you made"
+			// is the step that was missing between producing a render and judging it.
+			if (
+				visionWorkspace != null &&
+				visionProvider != null &&
+				visionModel != null &&
+				!demoEnabled() &&
+				_state.value.modelSupportsVision &&
+				selected?.contains(ToolCatalog.IMAGE_LOOK_TOOL) == true
+			) {
+				add(
+					ImageLookTool(
+						workspace = visionWorkspace,
+						provider = visionProvider,
+						model = visionModel,
+						reasoning = auxiliaryReasoning(),
+						userId = conversationId,
+					),
+				)
+			}
 			add(TimeTool())
 			// The platform sandbox is probed on the device. If it cannot prove
 			// no-fetch/no-require and a heap ceiling, the tool is absent rather

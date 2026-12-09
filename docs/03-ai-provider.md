@@ -1702,7 +1702,7 @@ path.
 ## `read_scanned`: DeepSeek OCR for pages a local reader cannot read
 
 The local document tools read a PDF's text layer. A scanned page has none, and
-`read_pdf_vision` is the four-page fallback through the turn's vision model.
+`read_pdf_vision` is the four-page fallback through the turn's vision model. `read_image` is the same path for one ordinary image file: it decodes with a bounds pass (a 35 MB render never becomes a 500 MB bitmap), crops the optional `region`, scales the long side to 1568, sends JPEG q88, and returns the answer with the model and dimensions. Nothing is saved: the image is request payload. It is `paid` and `optIn` for the same reason as its sibling.
 `read_scanned` is the other fallback: one paid call to DeepSeek's OCR API
 (`POST /v1/tools/ocr`) that returns page text and needs no vision-capable model.
 

@@ -63,7 +63,7 @@ conversation.
 
 - `agent.tools == null`: the ceiling is every non-remote catalogue entry that is
   not opt-in. A remote tool, `suggest_replies` (opt-in because it spends an
-  extra request), `read_pdf_vision` (opt-in because it spends one request per
+  extra request), `read_image` (opt-in, one request: look at a workspace image with the vision model, optionally cropped), `read_pdf_vision` (opt-in because it spends one request per
   page) and `read_scanned` (opt-in because it uploads a file to a paid OCR
   service) are available only if the conversation or assistant already names
   them.

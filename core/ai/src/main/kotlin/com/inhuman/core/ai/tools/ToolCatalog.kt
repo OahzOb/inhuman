@@ -37,6 +37,9 @@ object ToolCatalog {
 	 */
 	const val PDF_VISION_TOOL = "read_pdf_vision"
 
+	/** Look at an image in the workspace with the conversation-style vision model. */
+	const val IMAGE_LOOK_TOOL = "read_image"
+
 	/** One entry: the name the model calls, and what to tell a person. */
 	data class Entry(
 		val name: String,
@@ -269,6 +272,14 @@ object ToolCatalog {
 			"Read a CSV, TXT, DOCX, XLSX, PDF, DOC or XLS document",
 			mutates = false,
 			workspaceBound = true,
+		),
+		Entry(
+			IMAGE_LOOK_TOOL,
+			"Look at a workspace image with the current vision model",
+			mutates = false,
+			paid = true,
+			workspaceBound = true,
+			optIn = true,
 		),
 		Entry(
 			PDF_VISION_TOOL,

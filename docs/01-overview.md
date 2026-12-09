@@ -379,6 +379,7 @@ notes below explain what is still absent.
   tables and formatting are flattened and reported. DOCX/XLSX keep package parts
   this app does not understand and report what the neutral model cannot carry.
   The decision is [14-documents-voice.md](14-documents-voice.md).
+- **Images in the workspace can be looked at.** `read_image` sends one image to the turn's vision model and answers a question about it, optionally cropped to a region -- the step that lets the agent judge a render it just made instead of reasoning blind from `file_info`.
 - **Scanned pages can be read through two opt-in paid tools.** `read_pdf_vision`
   renders at most four pages and sends one image per page to the model that is
   already handling the conversation; `read_scanned` sends the selected pages (at
