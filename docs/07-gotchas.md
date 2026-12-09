@@ -1654,9 +1654,13 @@ also a side effect: a row composed as a small placeholder and grew to a 96dp
 attachment square or a 420dp reply picture when the decode landed, moving every
 row below it under a fling. Decode placeholders now reserve the finished size --
 the attachment preview composes its square immediately, and a reply image
-reserves `min(width / headerRatio, 420dp)` from the header-only ratio pass
-(`rememberReplyImageRatios`) before its bitmap exists. A layout that reserves
-the final size cannot jump when the picture arrives.
+reserves `min(width / headerRatio, 420dp)` from a header-only ratio pass. The
+first attempt fetched the ratio per row and still jumped -- the row composed
+short and grew when the ratio arrived -- so the screen now prefetches ratios for
+the whole transcript into one state map (`transcriptImageRatios`) and passes them
+down; a row that needs a picture reserves the final height on its first
+composition. Confirmed on the phone at 0.56.43: fast flings past image replies no
+longer push the text below them.
 
 ### B36. Two FileProvider declarations with the same class silently lose the second — **FIXED**
 
