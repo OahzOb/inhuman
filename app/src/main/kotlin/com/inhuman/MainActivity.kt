@@ -1,5 +1,6 @@
 package com.inhuman
 
+import com.inhuman.ui.page.ConsoleSchemeTheme
 import com.inhuman.ui.page.LocalConsolePalette
 import com.inhuman.ui.page.ConsoleScheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -232,6 +233,10 @@ class MainActivity : ComponentActivity() {
 				// Named Root, not InhumanApp: InhumanApp is the Application
 				// class in this same package, and a composable of the same name
 				// is an overload ambiguity rather than a shadowing warning.
+				// A console theme with its own ground recolours the whole screen, including
+				// chrome that reads Material colours; Terminal is a no-op wrapper so the
+				// default instrument surface stays exactly the checked one.
+				ConsoleSchemeTheme {
 				Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
 				InhumanRoot(
 					secure = secure,
@@ -259,6 +264,7 @@ class MainActivity : ComponentActivity() {
 				// pointer: it is drawn, never measured, and takes no touches.
 				if (workbenchComposition(workbenchSkin) == WorkbenchComposition.Page) {
 					PagePaperGrain(modifier = androidx.compose.ui.Modifier.fillMaxSize())
+				}
 				}
 				}
 				}

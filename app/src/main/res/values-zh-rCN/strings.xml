@@ -2242,7 +2242,7 @@
 	<string name="settings_workspace_quota_body">单个工作区的上限。调小不会删除任何文件：已超出上限的工作区只是无法继续增长，直到你自己腾出空间。</string>
 
     <string name="settings_console_scheme_title">控制台配色</string>
-    <string name="settings_console_scheme_body">只影响「仪器」皮肤的控制台世界：换的是角色色（提示符、通道、表），不换地面色。</string>
+    <string name="settings_console_scheme_body">整个控制台世界都随方案变色：地面、面板、正文、分隔线与提示符/通道/表的墨色。Terminal 沿用「仪器」皮肤已检验的颜色；另有四套浅色方案供亮环境使用。</string>
     <string name="settings_console_scheme_terminal">终端</string>
     <string name="settings_console_scheme_phosphor">磷光</string>
     <string name="settings_console_scheme_amber">琥珀</string>
@@ -2252,4 +2252,8 @@
     <string name="settings_console_scheme_dracula">Dracula</string>
     <string name="settings_console_scheme_nord">Nord</string>
     <string name="settings_console_scheme_gruvbox">Gruvbox</string>
+    <string name="settings_console_scheme_solaris_light">Solarized 浅色</string>
+    <string name="settings_console_scheme_gnome_light">GNOME 浅色</string>
+    <string name="settings_console_scheme_ubuntu_light">Ubuntu 浅色</string>
+    <string name="settings_console_scheme_gruvbox_light">Gruvbox 浅色</string>
 </resources>

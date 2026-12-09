@@ -1,5 +1,10 @@
 package com.inhuman.ui.page
 
+import android.view.WindowInsetsController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -597,7 +602,15 @@ fun ConsoleStatusLine(
 	}
 }
 
-/** One terminal palette: the role colours a console screen is made of. */
+/**
+ * One terminal palette: a whole screen, not only its inks.
+ *
+ * A terminal theme is its ground and its text as much as its prompt: switching
+ * Solaris must turn the panel teal, not recolour one word. The role inks stay
+ * here because they are what the console world draws with; the ground fields
+ * are null for Terminal, which inherits the checked skin colours, so the
+ * instrument look and its verify-skins ground sample never move by default.
+ */
 data class ConsolePalette(
 	val prompt: Color,
 	val user: Color,
@@ -605,15 +618,41 @@ data class ConsolePalette(
 	val exec: Color,
 	val fail: Color,
 	val dim: Color,
-)
+	val background: Color? = null,
+	val surface: Color? = null,
+	val raised: Color? = null,
+	val text: Color? = null,
+	val muted: Color? = null,
+	val outline: Color? = null,
+) {
+	/** Light grounds also want dark system bar icons; see [ConsoleSchemeTheme]. */
+	val isLight: Boolean get() = background?.let { relativeLuminance(it) > 0.45 } ?: false
+}
+
+/** WCAG relative luminance, shared by the light/dark split and the contrast test. */
+fun relativeLuminance(color: Color): Double {
+	fun channel(value: Float): Double {
+		val v = value.toDouble()
+		return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+	}
+	return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+}
+
+/** WCAG contrast ratio, between 1 and 21. */
+fun contrastRatio(a: Color, b: Color): Double {
+	val la = relativeLuminance(a)
+	val lb = relativeLuminance(b)
+	return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+}
 
 /**
- * The console's colour schemes, named after the screens people know.
+ * The console themes, named after the terminals people know.
  *
- * A scheme moves the ink role colours only, never the ground: the instrument
- * skin's surface stays the checked night panel, exactly as the page world keeps
- * its checked paper. Terminal, Phosphor, Amber and Solaris are four classic
- * families: the default, a green CRT, an amber CRT, and Solarized dark.
+ * Terminal is the instrument skin itself: the role inks brighten the chrome and
+ * the ground stays whatever the skin and light/dark rows provide. Every other
+ * entry carries a full ground, surface, text and rule set, so choosing it turns
+ * the whole screen -- not only the prompt -- into that terminal. The light
+ * entries exist because a dark ground is not the only terminal anybody used.
  */
 enum class ConsoleScheme(val palette: ConsolePalette) {
 	Terminal(
@@ -623,7 +662,7 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			bot = Color(0xFF9AE685),
 			exec = Color(0xFFE5C07B),
 			fail = Color(0xFFE06C75),
-			dim = Color(0xFF7F8C8D),
+			dim = Color(0xFF9FB2BF),
 		),
 	),
 	Phosphor(
@@ -631,9 +670,15 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			prompt = Color(0xFF4AFF7A),
 			user = Color(0xFF6CFF9A),
 			bot = Color(0xFF8CFFB0),
-			exec = Color(0xFF3BFF63),
+			exec = Color(0xFF6CFF8A),
 			fail = Color(0xFFFF6B6B),
-			dim = Color(0xFF3F7A52),
+			dim = Color(0xFF5C9E6E),
+			background = Color(0xFF041008),
+			surface = Color(0xFF08160C),
+			raised = Color(0xFF0C1F12),
+			text = Color(0xFFCBFFD6),
+			muted = Color(0xFF7FC491),
+			outline = Color(0xFF1E4A2C),
 		),
 	),
 	Amber(
@@ -643,40 +688,61 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			bot = Color(0xFFFFD97A),
 			exec = Color(0xFFFF9E2C),
 			fail = Color(0xFFFF5C5C),
-			dim = Color(0xFF8A6B33),
+			dim = Color(0xFFA88440),
+			background = Color(0xFF140D02),
+			surface = Color(0xFF1B1204),
+			raised = Color(0xFF241908),
+			text = Color(0xFFFFE6B8),
+			muted = Color(0xFFC9A45C),
+			outline = Color(0xFF4A3614),
 		),
 	),
 	Solaris(
 		ConsolePalette(
-			prompt = Color(0xFF268BD2),
-			user = Color(0xFF2AA198),
-			bot = Color(0xFF859900),
-			exec = Color(0xFFB58900),
-			fail = Color(0xFFDC322F),
-			dim = Color(0xFF586E75),
+			prompt = Color(0xFF7FB6E8),
+			user = Color(0xFF58C9BF),
+			bot = Color(0xFFA6C75A),
+			exec = Color(0xFFD9B24C),
+			fail = Color(0xFFF07167),
+			dim = Color(0xFF7E949A),
+			background = Color(0xFF002B36),
+			surface = Color(0xFF073642),
+			raised = Color(0xFF0B3E4C),
+			text = Color(0xFFE0E8E6),
+			muted = Color(0xFF93A1A1),
+			outline = Color(0xFF1C4A57),
 		),
 	),
 	Gnome(
-		// GNOME Terminal's default Tango palette: green prompt, blue channels,
-		// ivory text, yellow machine output, red failures.
 		ConsolePalette(
 			prompt = Color(0xFF8AE234),
 			user = Color(0xFF729FCF),
 			bot = Color(0xFFEEEEEC),
 			exec = Color(0xFFFCE94F),
-			fail = Color(0xFFEF2929),
-			dim = Color(0xFF888A85),
+			fail = Color(0xFFFF8A80),
+			dim = Color(0xFFA0A4A0),
+			background = Color(0xFF2E3436),
+			surface = Color(0xFF363C3E),
+			raised = Color(0xFF3F4547),
+			text = Color(0xFFD3D7CF),
+			muted = Color(0xFF9EA3A0),
+			outline = Color(0xFF4C5254),
 		),
 	),
 	Ubuntu(
-		// Ubuntu's Yaru terminal defaults.
 		ConsolePalette(
-			prompt = Color(0xFF26A269),
-			user = Color(0xFF62A0EA),
-			bot = Color(0xFFDEDDDA),
-			exec = Color(0xFFE5A50A),
-			fail = Color(0xFFC01C28),
-			dim = Color(0xFF77767B),
+			prompt = Color(0xFF33D17A),
+			user = Color(0xFF6FA8FF),
+			bot = Color(0xFFF2EDF5),
+			exec = Color(0xFFF5C211),
+			fail = Color(0xFFFF6B6B),
+			dim = Color(0xFFB49BBA),
+			background = Color(0xFF300A24),
+			surface = Color(0xFF3A1030),
+			raised = Color(0xFF45183A),
+			text = Color(0xFFF0E6F2),
+			muted = Color(0xFFC4ADC9),
+			outline = Color(0xFF5A2C4E),
 		),
 	),
 	Dracula(
@@ -685,8 +751,14 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			user = Color(0xFF8BE9FD),
 			bot = Color(0xFFF8F8F2),
 			exec = Color(0xFFF1FA8C),
-			fail = Color(0xFFFF5555),
-			dim = Color(0xFF6272A4),
+			fail = Color(0xFFFF6E6E),
+			dim = Color(0xFF8A93B8),
+			background = Color(0xFF282A36),
+			surface = Color(0xFF30323F),
+			raised = Color(0xFF3A3C4D),
+			text = Color(0xFFF8F8F2),
+			muted = Color(0xFFA8B0CF),
+			outline = Color(0xFF44475A),
 		),
 	),
 	Nord(
@@ -695,8 +767,14 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			user = Color(0xFF88C0D0),
 			bot = Color(0xFFECEFF4),
 			exec = Color(0xFFEBCB8B),
-			fail = Color(0xFFBF616A),
-			dim = Color(0xFF616E88),
+			fail = Color(0xFFF0A08A),
+			dim = Color(0xFF9AA5B8),
+			background = Color(0xFF2E3440),
+			surface = Color(0xFF353B48),
+			raised = Color(0xFF3D4452),
+			text = Color(0xFFECEFF4),
+			muted = Color(0xFFB4BECD),
+			outline = Color(0xFF434C5E),
 		),
 	),
 	Gruvbox(
@@ -705,8 +783,78 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			user = Color(0xFF83A598),
 			bot = Color(0xFFEBDBB2),
 			exec = Color(0xFFFABD2F),
-			fail = Color(0xFFFB4934),
-			dim = Color(0xFF928374),
+			fail = Color(0xFFFF7B68),
+			dim = Color(0xFFA89984),
+			background = Color(0xFF282828),
+			surface = Color(0xFF32302F),
+			raised = Color(0xFF3C3836),
+			text = Color(0xFFEBDBB2),
+			muted = Color(0xFFC4B59F),
+			outline = Color(0xFF504945),
+		),
+	),
+	SolarisLight(
+		ConsolePalette(
+			prompt = Color(0xFF145E90),
+			user = Color(0xFF17776F),
+			bot = Color(0xFF4E6B00),
+			exec = Color(0xFF8A6100),
+			fail = Color(0xFFB7301F),
+			dim = Color(0xFF6B7A7A),
+			background = Color(0xFFFDF6E3),
+			surface = Color(0xFFEEE8D5),
+			raised = Color(0xFFE4DDC8),
+			text = Color(0xFF4A5C61),
+			muted = Color(0xFF697B7B),
+			outline = Color(0xFFD5CDB6),
+		),
+	),
+	GnomeLight(
+		ConsolePalette(
+			prompt = Color(0xFF2E7D32),
+			user = Color(0xFF1C5FA8),
+			bot = Color(0xFF2E6B2E),
+			exec = Color(0xFF8A5A00),
+			fail = Color(0xFFB3261E),
+			dim = Color(0xFF6B6F70),
+			background = Color(0xFFFFFFFF),
+			surface = Color(0xFFF2F2F2),
+			raised = Color(0xFFE8E8E8),
+			text = Color(0xFF2E3436),
+			muted = Color(0xFF5F6466),
+			outline = Color(0xFFC8C8C8),
+		),
+	),
+	UbuntuLight(
+		ConsolePalette(
+			prompt = Color(0xFF1E7A3C),
+			user = Color(0xFF1C5FA8),
+			bot = Color(0xFF3A6B2A),
+			exec = Color(0xFF8A5A00),
+			fail = Color(0xFFB3261E),
+			dim = Color(0xFF6B6F70),
+			background = Color(0xFFF6F5F4),
+			surface = Color(0xFFECEBE9),
+			raised = Color(0xFFE1E0DC),
+			text = Color(0xFF2E3436),
+			muted = Color(0xFF5F6466),
+			outline = Color(0xFFC9C7C3),
+		),
+	),
+	GruvboxLight(
+		ConsolePalette(
+			prompt = Color(0xFF6B6606),
+			user = Color(0xFF076678),
+			bot = Color(0xFF4A5A1E),
+			exec = Color(0xFF855200),
+			fail = Color(0xFF9D0006),
+			dim = Color(0xFF7C6F64),
+			background = Color(0xFFFBF1C7),
+			surface = Color(0xFFF2E8BE),
+			raised = Color(0xFFE9DCA8),
+			text = Color(0xFF3C3836),
+			muted = Color(0xFF6B6154),
+			outline = Color(0xFFD5C4A1),
 		),
 	);
 
@@ -722,6 +870,103 @@ val LocalConsolePalette = staticCompositionLocalOf { ConsoleScheme.Terminal.pale
 @Composable
 private fun consolePalette(): ConsolePalette = LocalConsolePalette.current
 
+/**
+ * Material colours for a scheme that brings its own ground.
+ *
+ * Terminal returns the skin scheme unchanged: the instrument world keeps its
+ * checked colours, and so does the verify-skins ground sample. Any other scheme
+ * recolours background, surfaces, text, rules and the accent roles, which is
+ * what makes the choice read as a terminal theme instead of a recoloured word.
+ */
+fun ConsolePalette.materialScheme(base: ColorScheme): ColorScheme {
+	val ground = background ?: return base
+	val surfaceColor = surface ?: ground
+	val raisedColor = raised ?: surfaceColor
+	val ink = text ?: base.onBackground
+	val mutedColor = muted ?: base.onSurfaceVariant
+	val line = outline ?: base.outline
+	return base.copy(
+		primary = prompt,
+		onPrimary = ground,
+		primaryContainer = raisedColor,
+		onPrimaryContainer = ink,
+		secondary = user,
+		onSecondary = ground,
+		secondaryContainer = raisedColor,
+		onSecondaryContainer = ink,
+		tertiary = exec,
+		onTertiary = ground,
+		tertiaryContainer = raisedColor,
+		onTertiaryContainer = ink,
+		background = ground,
+		onBackground = ink,
+		surface = surfaceColor,
+		onSurface = ink,
+		surfaceVariant = raisedColor,
+		onSurfaceVariant = mutedColor,
+		surfaceTint = prompt,
+		inverseSurface = ink,
+		inverseOnSurface = ground,
+		inversePrimary = prompt,
+		outline = line,
+		outlineVariant = line.copy(alpha = 0.55f),
+		error = fail,
+		onError = ground,
+		errorContainer = raisedColor,
+		onErrorContainer = fail,
+		surfaceBright = raisedColor,
+		surfaceDim = surfaceColor,
+		surfaceContainerLowest = surfaceColor,
+		surfaceContainerLow = surfaceColor,
+		surfaceContainer = raisedColor,
+		surfaceContainerHigh = raisedColor,
+		surfaceContainerHighest = raisedColor,
+	)
+}
+
+/**
+ * Wraps the app in the chosen console theme, when that theme has its own ground.
+ *
+ * Terminal is a no-op wrapper, so the default instrument screen is byte-for-byte
+ * what it was. A light scheme also flips the system bar icon appearance while it
+ * is active, and restores the previous appearance on dispose: a white terminal
+ * under light status icons is unreadable.
+ */
+@Composable
+fun ConsoleSchemeTheme(content: @Composable () -> Unit) {
+	// The scheme colours the console world only: switching to a paper skin while a
+	// terminal palette is stored must not repaint that skin.
+	if (LocalWorkbenchComposition.current != WorkbenchComposition.Console) {
+		content()
+		return
+	}
+
+	val palette = LocalConsolePalette.current
+	if (palette.background == null) {
+		content()
+		return
+	}
+	val base = MaterialTheme.colorScheme
+	val scheme = remember(palette, base) { palette.materialScheme(base) }
+	val view = LocalView.current
+	val light = palette.isLight
+	DisposableEffect(palette, view) {
+		val window = view.context.findActivity()?.window
+		val controller = window?.insetsController
+		val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+			WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+		val previous = controller?.systemBarsAppearance ?: 0
+		controller?.setSystemBarsAppearance(if (light) mask else 0, mask)
+		onDispose { controller?.setSystemBarsAppearance(previous, mask) }
+	}
+	MaterialTheme(colorScheme = scheme, content = content)
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+	is android.app.Activity -> this
+	is android.content.ContextWrapper -> baseContext.findActivity()
+	else -> null
+}
 /** The block cursor a terminal leaves at the writing position. */
 @Composable
 fun ConsoleTypingCursor(

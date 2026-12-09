@@ -1852,6 +1852,10 @@ fun SettingsScreen(
 												ConsoleScheme.Dracula -> R.string.settings_console_scheme_dracula
 												ConsoleScheme.Nord -> R.string.settings_console_scheme_nord
 												ConsoleScheme.Gruvbox -> R.string.settings_console_scheme_gruvbox
+												ConsoleScheme.SolarisLight -> R.string.settings_console_scheme_solaris_light
+												ConsoleScheme.GnomeLight -> R.string.settings_console_scheme_gnome_light
+												ConsoleScheme.UbuntuLight -> R.string.settings_console_scheme_ubuntu_light
+												ConsoleScheme.GruvboxLight -> R.string.settings_console_scheme_gruvbox_light
 											},
 										),
 									)
