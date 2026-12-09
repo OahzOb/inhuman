@@ -274,6 +274,10 @@ import java.util.Date
  * of them is not free, and none of it bought anything, because every selector
  * here is a pure field read that never changes.
  */
+
+/** The longest a flick may coast, in pixels per second. */
+private const val FLING_VELOCITY_CAP = 2_600f
+
 @Composable
 private fun <S, T> fieldOf(
 	source: Flow<S>,
@@ -443,6 +447,27 @@ fun ChatScreen(
 	LaunchedEffect(Unit) { voiceReady = viewModel.canTranscribe() }
 
 	val listState = rememberLazyListState()
+
+	// A capped fling: the transcript's heavy rows (pictures, tool groups, ruled
+	// prose) turn an ordinary flick into a long slide, so a reader who stops on a
+	// message watches the list coast past it toward the newest row. The cap keeps
+	// a flick useful without making the last rows impossible to land on, and the
+	// log line says from/to so an uploaded log can tell a coast from a jump.
+	val baseFling = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
+	val flingBehavior = remember(baseFling) {
+		object : androidx.compose.foundation.gestures.FlingBehavior {
+			override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
+				initialVelocity: Float,
+			): Float {
+				val capped = initialVelocity.coerceIn(-FLING_VELOCITY_CAP, FLING_VELOCITY_CAP)
+				val from = listState.firstVisibleItemIndex
+				val result = with(baseFling) { this@performFling.performFling(capped) }
+				val to = listState.firstVisibleItemIndex
+				if (from != to) Diag.i("scroll", "fling v=$initialVelocity from=$from to=$to")
+				return result
+			}
+		}
+	}
 	// Finished Markdown is parsed off the composition, so a row entering the
 	// list does not pay the parse on the frame that measures it. The map is read
 	// by MessageBubble; a miss falls back to the immediate parse.
@@ -2165,6 +2190,7 @@ fun ChatScreen(
 				val transcript: @Composable () -> Unit = {
 				LazyColumn(
 					state = listState,
+					flingBehavior = flingBehavior,
 					modifier = Modifier
 						.widthIn(max = Layout.ChatMeasure)
 						.fillMaxSize()
