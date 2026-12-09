@@ -1843,6 +1843,7 @@ fun SettingsScreen(
 											ConsoleScheme.Phosphor -> R.string.settings_console_scheme_phosphor
 											ConsoleScheme.Amber -> R.string.settings_console_scheme_amber
 											ConsoleScheme.Solaris -> R.string.settings_console_scheme_solaris
+											ConsoleScheme.Gnome -> R.string.settings_console_scheme_gnome
 										},
 									),
 								)

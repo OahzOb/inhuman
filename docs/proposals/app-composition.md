@@ -425,7 +425,7 @@ Moments 的既有语言不属纸页范围。B Console 仍是 P1。
 灰色 dim 元数据；顶部 `TTY0 / [ CONNECTED ]` 一行作为屏幕名，通道标签、
 提示符、输入区与底部状态行都读这套颜色。流式期间回复末尾与空回复占位处
 显示闪烁块光标 `▌` 加 `RECV`（`ConsoleTypingCursor`，900ms 周期）。
-**Console 配色方案（2026-12-09）**：`ConsoleScheme` 四套终端墨色——
+**Console 配色方案（2026-12-09）**：`ConsoleScheme` 五套终端墨色——
 Terminal（默认）、Phosphor（绿色 CRT）、Amber（琥珀 CRT）、Solaris（Solarized
 dark）；设置 → 显示 → 控制台配色里切换，写入 `theme.console_scheme`，由
 MainActivity 通过 `LocalConsolePalette` 提供给整棵树。方案只换角色墨色

@@ -2281,4 +2281,5 @@
     <string name="settings_console_scheme_phosphor">Phosphor</string>
     <string name="settings_console_scheme_amber">Amber</string>
     <string name="settings_console_scheme_solaris">Solaris</string>
+    <string name="settings_console_scheme_gnome">GNOME</string>
 </resources>

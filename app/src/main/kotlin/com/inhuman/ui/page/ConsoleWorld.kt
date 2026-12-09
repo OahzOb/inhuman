@@ -655,6 +655,18 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 			fail = Color(0xFFDC322F),
 			dim = Color(0xFF586E75),
 		),
+	),
+	Gnome(
+		// GNOME Terminal's default Tango palette: green prompt, blue channels,
+		// ivory text, yellow machine output, red failures.
+		ConsolePalette(
+			prompt = Color(0xFF8AE234),
+			user = Color(0xFF729FCF),
+			bot = Color(0xFFEEEEEC),
+			exec = Color(0xFFFCE94F),
+			fail = Color(0xFFEF2929),
+			dim = Color(0xFF888A85),
+		),
 	);
 
 	companion object {
