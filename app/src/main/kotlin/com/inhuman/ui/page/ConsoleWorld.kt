@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -209,6 +210,26 @@ fun ConsoleChatHeader(
 			.statusBarsPadding()
 			.background(MaterialTheme.colorScheme.background),
 	) {
+		// The screen's top edge: a terminal names itself before it says anything.
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = 12.dp, vertical = 2.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = "TTY0",
+				style = MaterialTheme.typography.labelSmall,
+				color = ConsoleInk.prompt,
+			)
+			Spacer(Modifier.weight(1f))
+			Text(
+				text = "[ CONNECTED ]",
+				style = MaterialTheme.typography.labelSmall,
+				color = ConsoleInk.dim,
+			)
+		}
+		ConsoleRule()
 		Row(
 			modifier = Modifier
 				.fillMaxWidth()
@@ -493,7 +514,7 @@ fun ConsoleMeter(
 	Text(
 		text = consoleMeter(fraction),
 		style = MaterialTheme.typography.labelSmall,
-		color = MaterialTheme.colorScheme.onSurfaceVariant,
+		color = ConsoleInk.exec,
 		modifier = modifier
 			.then(if (onToggle != null) Modifier.clickable { onToggle() } else Modifier)
 			.padding(vertical = 2.dp),
@@ -528,19 +549,19 @@ fun ConsolePromptLine(
 		Text(
 			text = ">",
 			style = MaterialTheme.typography.labelLarge,
-			color = MaterialTheme.colorScheme.primary,
+			color = ConsoleInk.prompt,
 		)
 		Spacer(Modifier.width(6.dp))
 		Text(
 			text = if (running) "INPUT // RUNNING" else "INPUT // READY",
 			style = MaterialTheme.typography.labelSmall,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
+			color = ConsoleInk.dim,
 		)
 		Spacer(Modifier.width(4.dp))
 		Text(
 			text = "▌",
 			style = MaterialTheme.typography.labelSmall,
-			color = MaterialTheme.colorScheme.primary.copy(alpha = if (running) 0.35f else cursor),
+			color = ConsoleInk.prompt.copy(alpha = if (running) 0.35f else cursor),
 		)
 	}
 }
@@ -560,7 +581,7 @@ fun ConsoleStatusLine(
 		Text(
 			text = if (running) "-- RUNNING --" else "-- INSERT --",
 			style = MaterialTheme.typography.labelSmall,
-			color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+			color = if (running) ConsoleInk.exec else ConsoleInk.prompt,
 		)
 		Spacer(Modifier.weight(1f))
 		ConsoleMeter(fraction = fraction)
@@ -573,4 +594,62 @@ fun ConsoleStatusLine(
 			)
 		}
 	}
+}
+
+/**
+ * The terminal's own ink.
+ *
+ * A terminal is coloured by role, not by one accent: a green prompt, a cyan
+ * user channel, amber machine output, red failures. These are fixed ANSI-ish
+ * values on purpose -- they are the console world's identity, the same way the
+ * page world's vermilion is its own. Every one is high-contrast on the
+ * instrument ground.
+ */
+object ConsoleInk {
+	val prompt = Color(0xFF43D17C)
+	val user = Color(0xFF5FD7FF)
+	val bot = Color(0xFF9AE685)
+	val exec = Color(0xFFE5C07B)
+	val fail = Color(0xFFE06C75)
+	val dim = Color(0xFF7F8C8D)
+}
+
+/** The block cursor a terminal leaves at the writing position. */
+@Composable
+fun ConsoleTypingCursor(
+	modifier: Modifier = Modifier,
+	color: Color = ConsoleInk.prompt,
+) {
+	val transition = rememberInfiniteTransition(label = "typing-cursor")
+	val alpha by transition.animateFloat(
+		initialValue = 1f,
+		targetValue = 0f,
+		animationSpec = infiniteRepeatable(
+			animation = keyframes {
+				durationMillis = 900
+				1f at 0
+				1f at 430
+				0f at 470
+				0f at 860
+			},
+		),
+		label = "typing-cursor-alpha",
+	)
+	Text(
+		text = "▌",
+		style = MaterialTheme.typography.labelLarge,
+		color = color.copy(alpha = alpha),
+		modifier = modifier,
+	)
+}
+
+/** A log channel tag, coloured the way a terminal colours its channels. */
+@Composable
+fun ConsoleChannelTag(user: Boolean, modifier: Modifier = Modifier) {
+	Text(
+		text = if (user) "[USR]" else "[BOT]",
+		style = MaterialTheme.typography.labelSmall,
+		color = if (user) ConsoleInk.user else ConsoleInk.bot,
+		modifier = modifier,
+	)
 }

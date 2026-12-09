@@ -1,5 +1,8 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.page.ConsoleTypingCursor
+import com.inhuman.ui.page.ConsoleInk
+import com.inhuman.ui.page.ConsoleChannelTag
 import com.inhuman.ui.page.ConsoleStatusLine
 import com.inhuman.ui.page.ConsolePromptLine
 import com.inhuman.ui.page.ConsoleMeter
@@ -2334,7 +2337,7 @@ fun ChatScreen(
 								val time = consoleTime(message.createdAt)
 								if (time.isNotEmpty()) append("  ").append(time)
 							}
-							append(if (message.fromUser) "  [USR]" else "  [BOT]")
+							// Channel tag is drawn separately, in the terminal's own ink.
 						}
 					} else {
 						null
@@ -6439,11 +6442,15 @@ private fun MessageBubble(
 			) {
 				if (!stagedScene) {
 					if (consoleMeta != null) {
-						Text(
-							text = consoleMeta,
-							style = MaterialTheme.typography.labelSmall,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-						)
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							Text(
+								text = consoleMeta,
+								style = MaterialTheme.typography.labelSmall,
+								color = ConsoleInk.dim,
+							)
+							Spacer(Modifier.width(Layout.Space.InMessage))
+							ConsoleChannelTag(user = message.fromUser)
+						}
 						Spacer(Modifier.width(Layout.Space.InMessage))
 					}
 					// The page drops the status dot: structure comes from the
@@ -6768,11 +6775,22 @@ private fun MessageBubble(
 						verticalAlignment = Alignment.CenterVertically,
 						horizontalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
 					) {
+					if (consoleMessage) {
+						ConsoleTypingCursor()
+					} else {
 						CircularProgressIndicator(
 							modifier = Modifier.size(16.dp),
 							strokeWidth = 2.dp,
 							color = MaterialTheme.colorScheme.primary,
 						)
+					}
+					if (consoleMessage) {
+						Text(
+							text = "[RECV]",
+							style = MaterialTheme.typography.labelSmall,
+							color = ConsoleInk.dim,
+						)
+					}
 						message.retryNotice?.let { notice ->
 							Text(
 								text = notice,
@@ -6829,6 +6847,20 @@ private fun MessageBubble(
 		// Token accounting for the whole turn, once, at its end. The per-message
 		// line was repeated after every tool round; a five-round turn showed
 		// five lines and buried the answer in its own telemetry.
+		if (consoleMessage && message.isStreaming && message.parts.isNotEmpty()) {
+			Row(
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(4.dp),
+			) {
+				ConsoleTypingCursor()
+				Text(
+					text = "RECV",
+					style = MaterialTheme.typography.labelSmall,
+					color = ConsoleInk.dim,
+				)
+			}
+		}
+
 		if (isTurnEnd) {
 			turnUsage?.let { u ->
 				UsageLine(
