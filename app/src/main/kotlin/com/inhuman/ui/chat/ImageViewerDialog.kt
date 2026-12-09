@@ -275,6 +275,7 @@ internal fun ReplyMarkdown(
 								Spacer(Modifier.fillMaxWidth().height(reserved))
 							}
 						} else if (bitmap == null) {
+							// A placeholder that later grows is the image jump; the diagnostic line makes 	// the case identifiable in an uploaded log. 	LaunchedEffect(segment.path) { 		com.inhuman.core.common.diag.Diag.i( 			"image", 			"segment placeholder ratioMissing=${ratio == null} bitmap=null", 		) 	}
 							Text(
 								text = stringResource(R.string.chat_images_missing_one, segment.path),
 								style = MaterialTheme.typography.labelSmall,

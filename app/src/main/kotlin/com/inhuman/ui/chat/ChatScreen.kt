@@ -1440,6 +1440,11 @@ fun ChatScreen(
 					if (lastIndex >= 0) {
 						programmaticScroll = true
 						try {
+							Diag.i(
+								"scroll",
+								"follow pull first=${listState.firstVisibleItemIndex} " +
+									"total=${listState.layoutInfo.totalItemsCount}",
+							)
 							listState.scrollToLatest(lastIndex)
 						} finally {
 							programmaticScroll = false
@@ -1864,8 +1869,18 @@ fun ChatScreen(
 					}
 				}
 				parsed.forEach { (text, state) -> parsedMarkdown[text] = state }
-				val wsId = workspaceId
-				val imagePaths = withContext(Dispatchers.Default) {
+			}
+
+			// Ratios for inline pictures, keyed on the workspace as well as the
+			// messages: opening a conversation publishes messages before the
+			// workspace id is known, and keying only on messages skipped the
+			// prefetch for the whole session. Every inline picture then rendered
+			// as a one-line missing note and grew into a picture when its bitmap
+			// decoded, moving every row below it -- a scroll jump that looks like
+			// it is about pictures because it is.
+			LaunchedEffect(workspaceId, messages) {
+				val wsId = workspaceId ?: return@LaunchedEffect
+				val missing = withContext(Dispatchers.Default) {
 					buildSet {
 						for (message in messages) {
 							addAll(ReplyImages.paths(message.plainText))
@@ -1873,14 +1888,17 @@ fun ChatScreen(
 						}
 					}.filter { !transcriptImageRatios.containsKey(it) }
 				}
-				if (imagePaths.isNotEmpty() && wsId != null) {
-					val loaded = withContext(Dispatchers.IO) {
-						imagePaths.mapNotNull { path ->
-							workspaceImageRatio(imageContext, wsId!!, path)?.let { path to it }
-						}
+				if (missing.isEmpty()) return@LaunchedEffect
+				val loaded = withContext(Dispatchers.IO) {
+					missing.mapNotNull { path ->
+						workspaceImageRatio(imageContext, wsId, path)?.let { path to it }
 					}
-					loaded.forEach { (path, ratio) -> transcriptImageRatios[path] = ratio }
 				}
+				loaded.forEach { (path, ratio) -> transcriptImageRatios[path] = ratio }
+				Diag.i(
+					"image",
+					"ratios msgs=${messages.size} missing=${missing.size} loaded=${loaded.size}",
+				)
 			}
 			// The turn index is derived once per publish in the view model, off
 			// the main thread. Reading the same list here would walk it three

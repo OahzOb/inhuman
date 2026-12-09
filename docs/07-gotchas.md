@@ -2176,6 +2176,20 @@ younger than 500ms, so a gesture stays authoritative even if the flag is
 wrongly set. Verified on the pad: a hard fling stays where it lands and the
 newest turn is one tap of the jump button away.
 
+### B55. Inline pictures moved the transcript because the ratio prefetch never ran — **FIXED**
+
+The transcript-wide image-ratio prefetch ran inside `LaunchedEffect(messages)` and
+exited when `workspaceId` was still null. On a cold conversation open the
+message list is published before the workspace id, so the prefetch was skipped
+and never retried (the messages then did not change). Every inline picture
+therefore rendered its one-line "missing" note and grew into a 420dp image when
+its bitmap decoded; every row below moved, which reads as the scroll being
+pulled around near replies with pictures. The prefetch is its own effect keyed
+on `(workspaceId, messages)`, skips paths already measured, and logs
+`image ratios msgs=… missing=… loaded=…`; the follow pull now logs
+`scroll follow pull first=… total=…`, so a future report can be told apart from
+layout movement in an uploaded log.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.
