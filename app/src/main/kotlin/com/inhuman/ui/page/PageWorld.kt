@@ -391,7 +391,9 @@ fun PageChatHeader(
 			newConversationEnabled = newConversationEnabled,
 			onOpenMenu = onOpenMenu,
 			compactActions = compactActions,
-			turnLabel = turnLabel,
+			// The console reads the position as a channel index: `[ 6/7 ]`,
+			// not the page's `回合 6/7` sentence.
+			turnLabel = turnLabel?.substringAfter(' ')?.trim(),
 			onTurnClick = onTurnClick,
 		)
 		return

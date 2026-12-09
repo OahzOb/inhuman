@@ -1157,6 +1157,11 @@ fun ChatScreen(
 	var searchQuery by remember { mutableStateOf("") }
 	var jumpToMessageId by remember { mutableStateOf<String?>(null) }
 	var showTurnPicker by remember { mutableStateOf(false) }
+
+	// The turn position is computed inside the Scaffold's content (it needs the
+	// transcript index and the list state); the header renders it, so it is
+	// hoisted here as a tiny state instead of recomputing the whole index twice.
+	var turnPosition by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 	var creatingConversation by remember { mutableStateOf(false) }
 	fun closeSearch() {
 		searchOpen = false
@@ -1556,6 +1561,10 @@ fun ChatScreen(
 					newConversationEnabled = !creatingConversation,
 					onOpenMenu = { showChatMenu = true },
 					compactActions = currentWindowFrame().usesHeaderOverflow,
+					turnLabel = turnPosition?.let { (index, total) ->
+						stringResource(R.string.chat_turn_position, index, total)
+					},
+					onTurnClick = { showTurnPicker = true },
 				)
 			} else {
 			Column {
@@ -1626,6 +1635,15 @@ fun ChatScreen(
 					},
 					actions = {
 						val collapseHeaderActions = currentWindowFrame().usesHeaderOverflow
+						turnPosition?.let { (index, total) ->
+							TextButton(onClick = { showTurnPicker = true }) {
+								Text(
+									text = stringResource(R.string.chat_turn_position, index, total),
+									style = MaterialTheme.typography.labelSmall,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+								)
+							}
+						}
 						if (!collapseHeaderActions) {
 							IconButton(
 								onClick = {
@@ -1849,6 +1867,13 @@ fun ChatScreen(
 					}
 				}
 			}
+			LaunchedEffect(userTurns.size, currentTurnIndex) {
+				turnPosition = if (userTurns.size > 1) {
+					(currentTurnIndex + 1) to userTurns.size
+				} else {
+					null
+				}
+			}
 			// Search is computed only while the dialog is open. Doing it on every
 			// streamed token would walk the whole transcript several times a
 			// second for a field the user is not using.
@@ -1949,7 +1974,7 @@ fun ChatScreen(
 			// the transcript rather than an overlay: a chip pinned over the
 			// top-right corner would sit on the first user bubble, which is
 			// exactly where the right-aligned bubbles are.
-			if (userTurns.size > 1 && !searchOpen) {
+			if (immersivePage && userTurns.size > 1 && !searchOpen) {
 				Box(
 					modifier = Modifier.fillMaxWidth(),
 					contentAlignment = Alignment.Center,
