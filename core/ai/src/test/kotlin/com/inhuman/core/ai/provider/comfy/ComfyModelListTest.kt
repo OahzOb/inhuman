@@ -22,7 +22,7 @@ class ComfyModelListTest {
 		val raw = payload("""[["a.safetensors", "b.safetensors"], {"tooltip": "x"}]""")
 		assertEquals(
 			listOf("a.safetensors", "b.safetensors"),
-			ComfyModelList.parse(raw, "CheckpointLoaderSimple"),
+			ComfyModelList.parse(raw, "CheckpointLoaderSimple", "ckpt_name"),
 		)
 	}
 
@@ -31,20 +31,39 @@ class ComfyModelListTest {
 		val raw = payload("""["COMBO", {"multiselect": false, "options": ["RealESRGAN_x4plus.pth"]}]""")
 		assertEquals(
 			listOf("RealESRGAN_x4plus.pth"),
-			ComfyModelList.parse(raw, "CheckpointLoaderSimple"),
+			ComfyModelList.parse(raw, "CheckpointLoaderSimple", "ckpt_name"),
+		)
+	}
+
+	@Test
+	fun `the list is found by name, not by position`() {
+		// The real shape of LoraLoader: two link inputs come first, and lora_name (the
+		// only one holding files) is third. Reading positionally reported five installed
+		// LoRAs as "none installed".
+		val raw = """
+			{"LoraLoader": {"input": {"required": {
+				"model": ["MODEL", {"tooltip": "m"}],
+				"clip": ["CLIP", {"tooltip": "c"}],
+				"lora_name": [["a.safetensors", "b.safetensors"], {"tooltip": "l"}],
+				"strength_model": ["FLOAT", {"default": 1.0}]
+			}}}}
+		""".trimIndent()
+		assertEquals(
+			listOf("a.safetensors", "b.safetensors"),
+			ComfyModelList.parse(raw, "LoraLoader", "lora_name"),
 		)
 	}
 
 	@Test
 	fun `a class the server does not describe is null, not empty`() {
-		assertNull(ComfyModelList.parse("""{}""", "LoraLoader"))
-		assertNull(ComfyModelList.parse("not json", "LoraLoader"))
+		assertNull(ComfyModelList.parse("""{}""", "LoraLoader", "lora_name"))
+		assertNull(ComfyModelList.parse("not json", "LoraLoader", "lora_name"))
 	}
 
 	@Test
 	fun `a combo with no files is empty, not null`() {
 		val raw = payload("""["COMBO", {"options": []}]""")
-		assertEquals(emptyList<String>(), ComfyModelList.parse(raw, "CheckpointLoaderSimple"))
+		assertEquals(emptyList<String>(), ComfyModelList.parse(raw, "CheckpointLoaderSimple", "ckpt_name"))
 	}
 
 	@Test
@@ -52,6 +71,6 @@ class ComfyModelListTest {
 		// An input that is a link type ("MODEL", …) cannot hold file names; the caller
 		// only asks about loaders, so empty is the honest answer.
 		val raw = payload("""["MODEL", {"tooltip": "x"}]""")
-		assertEquals(emptyList<String>(), ComfyModelList.parse(raw, "CheckpointLoaderSimple"))
+		assertEquals(emptyList<String>(), ComfyModelList.parse(raw, "CheckpointLoaderSimple", "ckpt_name"))
 	}
 }

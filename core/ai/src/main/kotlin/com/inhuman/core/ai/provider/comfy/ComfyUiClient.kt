@@ -248,13 +248,13 @@ class ComfyUiClient(
 	}
 
 	/** The checkpoints this server can load, in its own order. */
-	suspend fun checkpoints(): List<String> = modelList("CheckpointLoaderSimple")
+	suspend fun checkpoints(): List<String> = modelList("CheckpointLoaderSimple", "ckpt_name")
 
 	/** The upscale models installed on the server, for a hi-res recipe. */
-	suspend fun upscaleModels(): List<String> = modelList("UpscaleModelLoader")
+	suspend fun upscaleModels(): List<String> = modelList("UpscaleModelLoader", "model_name")
 
 	/** The LoRAs this server can load. */
-	suspend fun loras(): List<String> = modelList("LoraLoader")
+	suspend fun loras(): List<String> = modelList("LoraLoader", "lora_name")
 
 	/**
 	 * How many prompts are waiting plus running.
@@ -418,7 +418,7 @@ class ComfyUiClient(
 		return problems
 	}
 
-	private suspend fun modelList(className: String): List<String> = withContext(Dispatchers.IO) {
+	private suspend fun modelList(className: String, input: String): List<String> = withContext(Dispatchers.IO) {
 		val request = Request.Builder()
 			.url("$root/object_info/${java.net.URLEncoder.encode(className, "UTF-8")}")
 			.get()
@@ -431,7 +431,7 @@ class ComfyUiClient(
 			// Throws rather than returning empty: "cannot read the list" must not
 			// become "the server has no such model", which is how a call gets refused
 			// for a file that is right there.
-			ComfyModelList.parse(body, className)
+			ComfyModelList.parse(body, className, input)
 				?: throw ComfyUiException("ComfyUI did not describe $className")
 		}
 	}

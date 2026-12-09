@@ -26,14 +26,21 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 object ComfyModelList {
 
-	/** The names [className]'s first required input offers, or null when unreadable. */
-	fun parse(raw: String, className: String): List<String>? {
+	/**
+	 * The names [className]'s [input] offers, or null when unreadable.
+	 *
+	 * [input] is named rather than "the first required one": `LoraLoader`'s first
+	 * required input is `model` -- a link, not a file list -- and `lora_name` is third.
+	 * Reading positionally reported five installed LoRAs as "none", which is how the
+	 * model came to tell the user there were no LoRAs on a server that had five.
+	 */
+	fun parse(raw: String, className: String, input: String): List<String>? {
 		val json = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
 		val required = json[className]?.let { runCatching { it.jsonObject }.getOrNull() }
 			?.get("input")?.let { runCatching { it.jsonObject }.getOrNull() }
 			?.get("required")?.let { runCatching { it.jsonObject }.getOrNull() }
 			?: return null
-		val entry = required.values.firstOrNull()?.let { runCatching { it.jsonArray }.getOrNull() }
+		val entry = required[input]?.let { runCatching { it.jsonArray }.getOrNull() }
 			?: return null
 		val first = entry.firstOrNull()
 		// old: the names are the first element itself.
