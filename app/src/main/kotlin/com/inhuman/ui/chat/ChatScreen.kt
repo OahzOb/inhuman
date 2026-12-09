@@ -3,7 +3,7 @@ package com.inhuman.ui.chat
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.lazy.itemsIndexed
-import com.inhuman.ui.page.ConsoleMessageGutter
+import com.inhuman.ui.page.consoleTime
 import androidx.compose.ui.focus.focusRequester
 import android.Manifest
 import android.content.ClipData
@@ -2275,38 +2275,40 @@ fun ChatScreen(
 							null
 						}
 						val speakerLabel = if (message.fromUser) youLabel else assistantLabel
-						val consoleRow = LocalWorkbenchComposition.current == WorkbenchComposition.Console
-						val compactGutter = currentWindowFrame().isCompact
-					Row(
-						modifier = Modifier.fillMaxWidth(),
-						verticalAlignment = Alignment.Top,
-					) {
-						if (consoleRow) {
-							ConsoleMessageGutter(
-								index = index + 1,
-								createdAt = message.createdAt,
-								fromUser = message.fromUser,
-								compact = compactGutter,
-							)
+					val consoleRow = LocalWorkbenchComposition.current == WorkbenchComposition.Console
+					val compactGutter = currentWindowFrame().isCompact
+					// Console carries the log facts in the message header instead of a
+					// left column: a numbered column cost the transcript a fifth of a
+					// phone's width for information one short line can hold. The rule
+					// is drawn, not measured (a filling child would ask a FlowRow for
+					// intrinsics), and the 8dp inset is the only width it costs.
+					val consoleMeta = if (consoleRow) {
+						buildString {
+							append("#%03d".format(index + 1))
+							if (!compactGutter) {
+								val time = consoleTime(message.createdAt)
+								if (time.isNotEmpty()) append("  ").append(time)
+							}
+							append(if (message.fromUser) "  USR" else "  AI")
 						}
-						// The log rule is drawn, not measured: a child that fills
-						// the row height would need an intrinsic measurement, and a
-						// message bubble can contain a FlowRow (SubcomposeLayout),
-						// which throws when asked for intrinsics. The padding keeps
-						// the text off the line.
-						Box(
-							modifier = if (consoleRow) {
-								Modifier
-									.weight(1f)
-									.padding(start = if (compactGutter) 7.dp else 9.dp)
-									.consoleLogRule(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
-							} else {
-								Modifier.fillMaxWidth()
-							},
-						) {
+					} else {
+						null
+					}
+					Row( 						modifier = Modifier.fillMaxWidth(), 					) {
+					Box(
+						modifier = if (consoleRow) {
+							Modifier
+								.fillMaxWidth()
+								.padding(start = 8.dp)
+								.consoleLogRule(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
+						} else {
+							Modifier.fillMaxWidth()
+						},
+					) {
 						MessageBubble(
 							message = message,
 							parsedMarkdown = parsedMarkdown,
+							consoleMeta = consoleMeta,
 							workspaceId = workspaceId,
 							highlighted = message.id == highlightedMessageId,
 							// The strip above the composer already shows this
@@ -6076,25 +6078,36 @@ private fun AttachmentPreview(
 		if (!isImage || decoded != null) return@LaunchedEffect
 		decoded = onLoadBytes(attachment.relativePath)?.let { decodeAttachmentPreview(it) }
 	}
-	val bitmap = decoded
-	if (bitmap != null) {
-		Image(
-			bitmap = bitmap,
-			contentDescription = attachment.displayName,
-			contentScale = ContentScale.Crop,
-			modifier = Modifier
-				.size(ATTACHMENT_PREVIEW_DP.dp)
-				.clip(MaterialTheme.shapes.small)
-				// A thumbnail is a picture, and a picture on a phone wants to be
-				// tappable: this is the same viewer the inline images use.
-				.clickable(enabled = onOpen != null) { onOpen?.invoke() },
-		)
-	} else {
+	if (!isImage) {
 		Text(
 			text = "📎 ${attachment.displayName}",
 			style = MaterialTheme.typography.labelLarge,
 			color = MaterialTheme.colorScheme.onSurface,
 		)
+		return
+	}
+	// Reserve the finished square before the decode lands. A chip that grows
+	// into a 96dp picture after the row is placed makes the transcript jump
+	// under a fling -- the same layout shift the markdown parse fix addressed.
+	val bitmap = decoded
+	Box(
+		modifier = Modifier
+			.size(ATTACHMENT_PREVIEW_DP.dp)
+			.clip(MaterialTheme.shapes.small)
+			.background(MaterialTheme.colorScheme.surfaceVariant)
+			.clickable(enabled = onOpen != null) { onOpen?.invoke() },
+		contentAlignment = Alignment.Center,
+	) {
+		if (bitmap != null) {
+			Image(
+				bitmap = bitmap,
+				contentDescription = attachment.displayName,
+				contentScale = ContentScale.Crop,
+				modifier = Modifier.fillMaxSize(),
+			)
+		} else {
+			CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+		}
 	}
 }
 
@@ -6110,6 +6123,7 @@ private fun Modifier.consoleLogRule(color: Color): Modifier = drawBehind {
 private fun MessageBubble(
 	message: ChatMessageUi,
 	parsedMarkdown: Map<String, com.mikepenz.markdown.model.State>,
+	consoleMeta: String? = null,
 	highlighted: Boolean = false,
 	hideError: Boolean = false,
 	isLatestAssistant: Boolean,
@@ -6303,6 +6317,7 @@ private fun MessageBubble(
 				MarkdownText(
 					text = "![]($path)",
 					workspaceImages = rememberReplyImages(workspaceId, "![]($path)"),
+							imageRatios = rememberReplyImageRatios(workspaceId, "![]($path)"),
 				)
 			}
 			Text(
@@ -6360,6 +6375,14 @@ private fun MessageBubble(
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				if (!stagedScene) {
+					if (consoleMeta != null) {
+						Text(
+							text = consoleMeta,
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+						Spacer(Modifier.width(Layout.Space.InMessage))
+					}
 					// The page drops the status dot: structure comes from the
 					// rules and the label, not from a third accent mark.
 					if (!message.fromUser && !pageWorld) {
@@ -6606,6 +6629,7 @@ private fun MessageBubble(
 								isStreaming = message.isStreaming,
 								workspaceId = workspaceId,
 								workspaceImages = rememberReplyImages(workspaceId, text),
+							imageRatios = rememberReplyImageRatios(workspaceId, text),
 								allPaths = ReplyImages.paths(text),
 							)
 						}

@@ -1649,6 +1649,15 @@ text, and `MarkdownText` renders the ready state. A miss still falls back to the
 immediate parse so a cold row cannot compose short. The follow logic, fling
 feel and streaming path are unchanged.
 
+**The same class of jump returned with images (0.56.40).** Bitmap decoding is
+also a side effect: a row composed as a small placeholder and grew to a 96dp
+attachment square or a 420dp reply picture when the decode landed, moving every
+row below it under a fling. Decode placeholders now reserve the finished size --
+the attachment preview composes its square immediately, and a reply image
+reserves `min(width / headerRatio, 420dp)` from the header-only ratio pass
+(`rememberReplyImageRatios`) before its bitmap exists. A layout that reserves
+the final size cannot jump when the picture arrives.
+
 ### B36. Two FileProvider declarations with the same class silently lose the second — **FIXED**
 
 The camera provider was first declared as a second

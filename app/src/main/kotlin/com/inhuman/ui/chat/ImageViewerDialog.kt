@@ -1,5 +1,8 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -189,6 +192,8 @@ internal fun ReplyMarkdown(
 	isStreaming: Boolean,
 	workspaceId: String?,
 	workspaceImages: Map<String, ImageBitmap>,
+	/** Width/height per image, so the decode placeholder can reserve its height. */
+	imageRatios: Map<String, Float>,
 	allPaths: List<String>,
 ) {
 	var viewing by remember(text) { mutableStateOf<String?>(null) }
@@ -215,7 +220,16 @@ internal fun ReplyMarkdown(
 					is ReplyImages.Segment.Prose -> MarkdownText(segment.text)
 					is ReplyImages.Segment.Image -> {
 						val bitmap = workspaceImages[segment.path]
-						if (bitmap == null) {
+						val ratio = imageRatios[segment.path]
+						if (bitmap == null && ratio != null && ratio > 0f) {
+							// Reserve the finished height while the decode runs: a
+							// missing-image line that grows into a 420dp picture
+							// moves every row below it (B34's jump class).
+							BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+								val reserved = minOf(maxWidth / ratio, 420.dp)
+								Spacer(Modifier.fillMaxWidth().height(reserved))
+							}
+						} else if (bitmap == null) {
 							Text(
 								text = stringResource(R.string.chat_images_missing_one, segment.path),
 								style = MaterialTheme.typography.labelSmall,

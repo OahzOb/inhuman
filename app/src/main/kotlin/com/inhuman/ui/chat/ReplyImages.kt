@@ -207,3 +207,48 @@ internal fun loadWorkspaceImage(
 		}?.asImageBitmap()
 	}.onFailure { Diag.w("image", "inline image could not be decoded") }.getOrNull()
 }
+
+/**
+ * Width/height of one reply image, read from its header only.
+ *
+ * The bitmap decode is a side effect, so a reply that scrolls into view first
+ * composes its images as placeholders and grows when the decode lands -- which
+ * moves every row below it and reads as the transcript jumping several replies
+ * under a fling. The placeholder therefore reserves the finished height, and it
+ * can do that from the ratio alone.
+ */
+internal fun workspaceImageRatio(
+	context: Context,
+	workspaceId: String,
+	path: String,
+): Float? {
+	val uri = workspaceFileUri(context, workspaceId, path)
+	val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+	val stream = runCatching { context.contentResolver.openInputStream(uri) }
+		.getOrNull() ?: return null
+	stream.use { BitmapFactory.decodeStream(it, null, bounds) }
+	if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+	return bounds.outWidth.toFloat() / bounds.outHeight.toFloat()
+}
+
+/** The aspect ratios for the placeholder pass, decoded from headers only. */
+@Composable
+internal fun rememberReplyImageRatios(workspaceId: String?, text: String): Map<String, Float> {
+	val context = LocalContext.current
+	val paths = remember(text) { ReplyImages.paths(text) }
+	var ratios by remember(workspaceId, text) {
+		mutableStateOf<Map<String, Float>>(emptyMap())
+	}
+	LaunchedEffect(workspaceId, text) {
+		if (workspaceId == null || paths.isEmpty()) {
+			ratios = emptyMap()
+			return@LaunchedEffect
+		}
+		ratios = withContext(Dispatchers.IO) {
+			paths.mapNotNull { path ->
+				workspaceImageRatio(context, workspaceId, path)?.let { path to it }
+			}.toMap()
+		}
+	}
+	return ratios
+}

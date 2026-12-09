@@ -1,5 +1,7 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.Alignment
@@ -177,11 +180,25 @@ private fun markdownImageUrl(content: String): String? {
 private fun TappableImage(
 	model: MarkdownComponentModel,
 	images: Map<String, ImageBitmap>,
+	imageRatios: Map<String, Float>,
 	onClick: (String) -> Unit,
 	inline: Boolean,
 ) {
 	val url = markdownImageUrl(model.content)
 	val bitmap = url?.let { images[it] }
+	// While the bitmap decodes, reserve the finished height from the header
+	// ratio: a placeholder that grows into a 420dp picture after the row is
+	// placed makes the transcript jump under a fling (B34's class of bug).
+	if (url != null && bitmap == null && !inline) {
+		val ratio = imageRatios[url]
+		if (ratio != null && ratio > 0f) {
+			BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+				val reserved = minOf(maxWidth / ratio, 420.dp)
+				Spacer(Modifier.fillMaxWidth().height(reserved))
+			}
+			return
+		}
+	}
 	if (url == null || bitmap == null) {
 		if (inline) {
 			MarkdownInlineImage(model.content, model.node)
@@ -232,6 +249,8 @@ fun MarkdownText(
 	 * files the caller resolved through the workspace, never a URL.
 	 */
 	workspaceImages: Map<String, ImageBitmap> = emptyMap(),
+	/** Width/height per image, so the decode placeholder can reserve its height. */
+	imageRatios: Map<String, Float> = emptyMap(),
 	/** Tapping a workspace image; null makes the image inert, as before. */
 	onImageClick: ((String) -> Unit)? = null,
 ) {
@@ -260,13 +279,13 @@ fun MarkdownText(
 	)
 
 	val math = rememberMathImageTransformer()
-	val components = remember(onImageClick, workspaceImages) {
+	val components = remember(onImageClick, workspaceImages, imageRatios) {
 		if (onImageClick == null) {
 			chatMarkdownComponents()
 		} else {
 			chatMarkdownComponents(
-				image = { model -> TappableImage(model, workspaceImages, onImageClick, inline = false) },
-				inlineImage = { model -> TappableImage(model, workspaceImages, onImageClick, inline = true) },
+				image = { model -> TappableImage(model, workspaceImages, imageRatios, onImageClick, inline = false) },
+				inlineImage = { model -> TappableImage(model, workspaceImages, imageRatios, onImageClick, inline = true) },
 			)
 		}
 	}
