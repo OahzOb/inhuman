@@ -445,6 +445,15 @@ object ComfyWorkflowBuilder {
 		/** Steps and cfg for this call, for a recipe that binds them. */
 		steps: Int? = null,
 		cfg: Double? = null,
+		/**
+		 * A LoRA to insert between the checkpoint and its consumers.
+		 *
+		 * Injected rather than bound: a recipe with a LoraLoader node can only carry
+		 * the LoRA it was written for, and stacking two would need another graph.
+		 * See [ComfyLoraInjection].
+		 */
+		lora: String? = null,
+		loraStrength: Double = 0.75,
 		filenamePrefix: String,
 	): JsonObject {
 		val nodes = LinkedHashMap<String, JsonObject>()
@@ -490,7 +499,9 @@ object ComfyWorkflowBuilder {
 			inputs["filename_prefix"] = JsonPrimitive(filenamePrefix)
 			nodes[save.key] = JsonObject(save.value.toMutableMap().also { it["inputs"] = JsonObject(inputs) })
 		}
-		return JsonObject(nodes)
+		val built = JsonObject(nodes)
+		if (lora.isNullOrBlank()) return built
+		return ComfyLoraInjection.apply(built, lora, loraStrength).first
 	}
 
 	/**

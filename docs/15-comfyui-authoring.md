@@ -334,3 +334,31 @@ Caveats worth knowing:
   the server reports as running or queued.
 - `wait=false` costs nothing extra: the graph, the sampler and the server work are
   identical; only the app stops waiting.
+
+## 10. LoRAs: one argument, injected into the graph
+
+A recipe with a `LoraLoader` node can only carry the LoRA it was written for, and
+stacking two would mean a second graph. So the tool **injects** the node instead:
+
+```
+comfy_image(recipe="hires-fix", prompt="…", lora="watercolor-sdxl.safetensors")
+comfy_image(..., lora="offset-detail-sdxl.safetensors", lora_strength=0.6)
+```
+
+`ComfyLoraInjection` copies the built workflow and inserts a `LoraLoader` between
+the checkpoint and everything that consumed it: every link to `[checkpoint, 0]`
+(model) and `[checkpoint, 1]` (clip) is re-pointed at the new node, except inside
+the new node itself. Consequences worth knowing:
+
+- it works on **any** recipe, including the templates, and on an imported graph;
+- a recipe that already chains a LoRA keeps working -- the new one is inserted
+  closest to the checkpoint, so the older ones apply on top;
+- `strength_clip` mirrors `strength_model`, because a style LoRA that only moves
+  the UNet keeps interpreting text for the old style;
+- the name is checked against the server's own list before submitting, so a typo
+  is an instant error naming the installed LoRAs rather than a server failure.
+
+Matching the base model still matters more than the strength: an SDXL-base LoRA
+does almost nothing on an Illustrious finetune (§8). Verified on this server with
+`offset-detail-sdxl.safetensors` injected into a plain txt2img graph: 16.1 s,
+832×1216, image produced.

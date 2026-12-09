@@ -145,6 +145,21 @@ class ComfyImageTool(
 					"one person each ('1girl, red hair, dress'), not '2girls': the point is " +
 					"that each region is described separately.",
 			),
+			"lora" to mapOf(
+				"type" to "string",
+				"description" to
+					"A LoRA to apply for this call, from the server's own list (comfy_recipe " +
+					"inspect shows them). It is inserted between the checkpoint and everything " +
+					"that uses it, so any recipe takes one; a second call with another lora " +
+					"stacks. Match the LoRA's base model to the checkpoint's family, or it will " +
+					"do little.",
+			),
+			"lora_strength" to mapOf(
+				"type" to "number",
+				"description" to
+					"LoRA weight for this call, -2..2, default 0.75. Style LoRAs usually want " +
+					"0.6-0.9; above 1 they start to distort.",
+			),
 			"steps" to mapOf(
 				"type" to "integer",
 				"description" to
@@ -292,6 +307,19 @@ class ComfyImageTool(
 		}
 		// Sampler knobs, for a recipe that binds them: the log showed recipes being
 		// re-saved three times just to try a different step count.
+		val loraArg = arguments["lora"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+		val loraStrengthArg = arguments["lora_strength"]?.jsonPrimitive?.contentOrNull
+			?.toDoubleOrNull()?.coerceIn(-2.0, 2.0) ?: 0.75
+		if (loraArg != null) {
+			val known = runCatching { client.loras() }.getOrNull()
+			if (known != null && loraArg !in known) {
+				return ToolResult(
+					"the server has no LoRA named \"$loraArg\"; it has: " +
+						known.ifEmpty { "(none installed)" },
+					isError = true,
+				)
+			}
+		}
 		val stepsArg = arguments["steps"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
 		val cfgArg = arguments["cfg"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
 		val stepsIgnored = stepsArg != null && recipe.bindings.steps == null
