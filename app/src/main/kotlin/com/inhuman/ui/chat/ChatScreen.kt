@@ -1,5 +1,8 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.page.ConsoleStatusLine
+import com.inhuman.ui.page.ConsolePromptLine
+import com.inhuman.ui.page.ConsoleMeter
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -368,6 +371,7 @@ fun ChatScreen(
 	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	// Furniture that belongs to the printed page only -- never the console.
 	val pageOnly = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+	val consoleOnly = LocalWorkbenchComposition.current == WorkbenchComposition.Console
 	val isMaintaining by fieldOf(viewModel.state, false) { it.isMaintaining }
 	val maintenancePreparing by fieldOf(viewModel.state, false) { it.maintenancePreparing }
 	// Role-play scenes only add a menu entry here; the card and the scene are
@@ -2330,7 +2334,7 @@ fun ChatScreen(
 								val time = consoleTime(message.createdAt)
 								if (time.isNotEmpty()) append("  ").append(time)
 							}
-							append(if (message.fromUser) "  USR" else "  AI")
+							append(if (message.fromUser) "  [USR]" else "  [BOT]")
 						}
 					} else {
 						null
@@ -2703,6 +2707,13 @@ fun ChatScreen(
 			// edge, between the transcript and the input line. Display only.
 			if (pageOnly) {
 				PageFooter(position = turnPosition, modifier = Modifier)
+			}
+			if (consoleOnly) {
+				ConsoleStatusLine(
+					turnPosition = turnPosition,
+					running = isStreaming,
+					fraction = usage.fraction,
+				)
 			}
 
 			// The composer is part of the page a scene designs: the input line
@@ -6241,6 +6252,7 @@ private fun MessageBubble(
 ) {
 	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 		val pageOnly = LocalWorkbenchComposition.current == WorkbenchComposition.Page
+		val consoleMessage = LocalWorkbenchComposition.current == WorkbenchComposition.Console
 	// On a page both speakers start at the measure's left edge: the user's turn
 	// is a blockquote, not a bubble pushed to the right. The words still come
 	// from the same row and the same renderer.
@@ -6451,7 +6463,9 @@ private fun MessageBubble(
 						// scene takes from its character.
 						else -> roleplayName.ifBlank { stringResource(R.string.chat_assistant) }
 					}
-					if (pageWorld) {
+					if (consoleMessage) {
+						// The console's channel tag rides in the log line above.
+					} else if (pageWorld) {
 						PageSpeakerLabel(text = speaker, accent = message.fromUser)
 					} else {
 						Eyebrow(
@@ -8124,24 +8138,7 @@ private fun Composer(
 		val console = LocalWorkbenchComposition.current == WorkbenchComposition.Console
 		if (console) {
 			ConsoleRule()
-			Row(
-				modifier = Modifier
-					.fillMaxWidth()
-					.padding(horizontal = gutter, vertical = 2.dp),
-				verticalAlignment = Alignment.CenterVertically,
-			) {
-				Text(
-					text = ">",
-					style = MaterialTheme.typography.labelLarge,
-					color = MaterialTheme.colorScheme.primary,
-				)
-				Spacer(Modifier.width(6.dp))
-				Text(
-					text = "INPUT // READY",
-					style = MaterialTheme.typography.labelSmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
-			}
+				ConsolePromptLine( 					running = isStreaming, 					modifier = Modifier.padding(horizontal = gutter, vertical = 2.dp), 				)
 		} else if (pageWorld) PageDoubleRule() else Hairline()
 		// The figures, and only when the ring was tapped. The compact state is
 		// the ring in the input's trailing slot: a permanent row above the field
@@ -8497,12 +8494,7 @@ private fun Composer(
 					// The context gauge is a reading of the last completed request;
 					// while a reply streams it is neither current nor actionable,
 					// and the row needs its 48dp for the send/insert/stop trio.
-					if (!isStreaming && !isContinuous && context.isKnown) {
-						ContextRing(
-							usage = context,
-							onToggle = onToggleContextDetail,
-						)
-					}
+					if (!isStreaming && !isContinuous && context.isKnown) { 						if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) { 							ConsoleMeter( 								fraction = context.fraction, 								onToggle = onToggleContextDetail, 							) 						} else { 							ContextRing( 								usage = context, 								onToggle = onToggleContextDetail, 							) 						} 					}
 
 					// While streaming, sending has two different promises: queue
 					// for the next turn, or splice this text into the current

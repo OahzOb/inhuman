@@ -1,5 +1,10 @@
 package com.inhuman.ui.page
 
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -461,5 +466,111 @@ fun ConsoleMessageGutter(
 			},
 			maxLines = 1,
 		)
+	}
+}
+
+/**
+ * An ASCII meter: the console's only way to show a proportion.
+ *
+ * Eight cells keep it narrow enough for the composer row, and an unknown value
+ * is dots rather than zero -- "not measured" and "empty" must not look alike.
+ */
+fun consoleMeter(fraction: Float?, cells: Int = 8): String {
+	if (fraction == null) return "[" + "·".repeat(cells) + "] --"
+	val clamped = fraction.coerceIn(0f, 1f)
+	val filled = (clamped * cells).toInt().coerceIn(0, cells)
+	val percent = (clamped * 100).toInt()
+	return "[" + "█".repeat(filled) + "░".repeat(cells - filled) + "] $percent%"
+}
+
+/** The composer's trailing readout in the console world; taps open the detail. */
+@Composable
+fun ConsoleMeter(
+	fraction: Float?,
+	onToggle: (() -> Unit)? = null,
+	modifier: Modifier = Modifier,
+) {
+	Text(
+		text = consoleMeter(fraction),
+		style = MaterialTheme.typography.labelSmall,
+		color = MaterialTheme.colorScheme.onSurfaceVariant,
+		modifier = modifier
+			.then(if (onToggle != null) Modifier.clickable { onToggle() } else Modifier)
+			.padding(vertical = 2.dp),
+	)
+}
+
+/** The prompt line above the field: a real console line, not a caption. */
+@Composable
+fun ConsolePromptLine(
+	running: Boolean,
+	modifier: Modifier = Modifier,
+) {
+	val transition = rememberInfiniteTransition(label = "prompt")
+	val cursor by transition.animateFloat(
+		initialValue = 1f,
+		targetValue = 0f,
+		animationSpec = infiniteRepeatable(
+			animation = keyframes {
+				durationMillis = 1100
+				1f at 0
+				1f at 520
+				0f at 560
+				0f at 1040
+			},
+		),
+		label = "cursor",
+	)
+	Row(
+		modifier = modifier.fillMaxWidth(),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Text(
+			text = ">",
+			style = MaterialTheme.typography.labelLarge,
+			color = MaterialTheme.colorScheme.primary,
+		)
+		Spacer(Modifier.width(6.dp))
+		Text(
+			text = if (running) "INPUT // RUNNING" else "INPUT // READY",
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Spacer(Modifier.width(4.dp))
+		Text(
+			text = "▌",
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.primary.copy(alpha = if (running) 0.35f else cursor),
+		)
+	}
+}
+
+/** The bottom status row: mode, memory meter and the turn position, ASCII only. */
+@Composable
+fun ConsoleStatusLine(
+	turnPosition: Pair<Int, Int>?,
+	running: Boolean,
+	fraction: Float?,
+	modifier: Modifier = Modifier,
+) {
+	Row(
+		modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Text(
+			text = if (running) "-- RUNNING --" else "-- INSERT --",
+			style = MaterialTheme.typography.labelSmall,
+			color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Spacer(Modifier.weight(1f))
+		ConsoleMeter(fraction = fraction)
+		if (turnPosition != null) {
+			Spacer(Modifier.width(10.dp))
+			Text(
+				text = "${turnPosition.first}/${turnPosition.second}",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
 	}
 }
