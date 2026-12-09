@@ -168,6 +168,10 @@ object ComfyNodeWhitelist {
 		// handle -- no path, process or socket input. The detector provider loads one
 		// file by name from the server's own bbox folder, exactly what a checkpoint
 		// loader already does.
+		// Tiled redraw: the only way to reach a large image whose pixels were drawn
+		// rather than invented. It runs the sampler over overlapping tiles and blends
+		// the seams; everything it takes is a model, a VAE, conditioning and an image.
+		"UltimateSDUpscale",
 		"FaceDetailer",
 		"UltralyticsDetectorProvider",
 		// adapters

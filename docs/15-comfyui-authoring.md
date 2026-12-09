@@ -395,3 +395,50 @@ wrote 74 MB), and it takes minutes, not seconds. Ask for `upscale-2x` unless the
 target really needs 4×, and remember that a long render outliving the turn is a
 delivery problem, not a rendering one -- the file is still on the server and a
 later `collect` fetches it.
+
+## 11. Sharpness: what is drawn, what is invented
+
+Measured 2026-12-09 on this machine (Arc B580), one source render at 832×1216
+(`wai-illustrious-v17`, 28 steps, cfg 4.5), upscaled three ways, then compared at a
+common size with the Laplacian variance of the same face crop (higher = more
+high-frequency content; it measures *texture energy*, not fidelity):
+
+| variant | file | 1:1 Laplacian | at common size | time |
+| --- | --- | --- | --- | --- |
+| source (832×1216) | 1.2 MB | — | 541 | 17 s |
+| lanczos 4× (pure interpolation) | 21.6 MB | — | 308 | — |
+| `RealESRGAN_x4plus` (photos) | 16.4 MB | **113** | 989 | 8 s |
+| `4x-UltraSharp` | 18.1 MB | 205 | 966 | 8 s |
+| `RealESRGAN_x4plus_anime_6B` | 10.8 MB | **231** | 1438 | 4 s |
+| **`UltimateSDUpscale` 2× (tiled redraw)** | 4.2 MB | **626** | 626 | **69 s** |
+
+Two conclusions, and they are the reason the tool recommends what it does:
+
+- **The photo-trained upscaler is the softest at 1:1** (113 against 231). That is
+  exactly the "post-enhancement blur" a user reports; it is the model, not the
+  sampler, and swapping it is a one-line fix.
+- **Only a tiled redraw draws pixels.** Everything else redistributes what the
+  sampler already drew. `UltimateSDUpscale` runs the sampler over overlapping 1024px
+  tiles at `denoise 0.35`, so the eyelashes come back as clean lines instead of
+  smoothed edges; the price is 69 s instead of 8 s, and it needs the node pack.
+
+### Which to use
+
+| the user wants | recipe | why |
+| --- | --- | --- |
+| a bigger file, fast | `upscale-2x` with `RealESRGAN_x4plus_anime_6B` | 4 s; good line preservation |
+| a genuinely sharp large image | **`upscale-tiled`** (UltimateSDUpscale, ×2, denoise 0.35) | pixels are drawn; 69 s |
+| photos, not line art | `RealESRGAN_x4plus` | it is trained for photographs |
+| more invented detail | raise `denoise`; less → lower it | 0.25 stays close, 0.5 lets the model add |
+
+The ceiling is the render: SDXL-family models start repeating anatomy past roughly
+1.5–2 MP, so a 4 MP "native" single pass is already beyond the safe line. Tiled
+redraw sidesteps that by keeping every tile inside the safe size.
+
+### The node pack this needs
+
+`ComfyUI_UltimateSDUpscale` (no Python dependencies). The node requires
+`upscale_model` and `batch_size` as inputs -- the template passes both, and
+`mode_type` is `Linear` (the only tiling order worth using; `None`/`Chess` exist).
+`seam_fix_mode` stays `None` at denoise 0.35 with 32px padding and 8px mask blur:
+the blends were clean at those settings, and seam fix doubles the render time.
