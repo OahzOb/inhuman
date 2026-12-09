@@ -1,5 +1,7 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.MaterialTheme
@@ -249,6 +251,8 @@ fun MarkdownText(
 	 * files the caller resolved through the workspace, never a URL.
 	 */
 	workspaceImages: Map<String, ImageBitmap> = emptyMap(),
+	/** Printed page: every paragraph steps in two characters at the first line. */
+	paragraphIndent: Boolean = false,
 	/** Width/height per image, so the decode placeholder can reserve its height. */
 	imageRatios: Map<String, Float> = emptyMap(),
 	/** Tapping a workspace image; null makes the image inert, as before. */
@@ -269,7 +273,9 @@ fun MarkdownText(
 		// renderer's default: replies are the thing people read, and the
 		// Material default line height is tuned for lists and labels.
 		text = MaterialTheme.typography.bodyLarge,
-		paragraph = MaterialTheme.typography.bodyLarge,
+		paragraph = MaterialTheme.typography.bodyLarge.copy(
+			textIndent = if (paragraphIndent) TextIndent(firstLine = 2.em) else TextIndent.None,
+		),
 		h1 = MaterialTheme.typography.headlineSmall,
 		h2 = MaterialTheme.typography.titleLarge,
 		h3 = MaterialTheme.typography.titleMedium,

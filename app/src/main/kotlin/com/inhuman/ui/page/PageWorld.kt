@@ -1,5 +1,8 @@
 package com.inhuman.ui.page
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.inhuman.R
 import com.inhuman.core.design.Hairline
@@ -229,17 +233,25 @@ fun PageHomeHeader(
 	val gutter = if (wide) 32.dp else 20.dp
 	Column(modifier = Modifier.statusBarsPadding()) {
 		Column(modifier = Modifier.padding(horizontal = gutter, vertical = 12.dp)) {
-			Text(
-				text = "inhuman",
-				style = MaterialTheme.typography.displaySmall,
-				color = MaterialTheme.colorScheme.onBackground,
-				maxLines = 1,
-			)
-			PageLabel(
-				text = stringResource(R.string.home_tagline),
-				modifier = Modifier.padding(top = 2.dp),
-			)
+			Row(verticalAlignment = Alignment.Top) {
+				Column(modifier = Modifier.weight(1f)) {
+					Text(
+						text = "inhuman",
+						style = MaterialTheme.typography.displaySmall,
+						color = MaterialTheme.colorScheme.onBackground,
+						maxLines = 1,
+					)
+					PageLabel(
+						text = stringResource(R.string.home_tagline),
+						modifier = Modifier.padding(top = 2.dp),
+					)
+				}
+				// The masthead carries the page's seal: a printed page signs
+				// itself, and the square is the one mark no reading list has.
+				PageSeal(modifier = Modifier.padding(top = 6.dp, end = 2.dp))
+			}
 		}
+
 		PageDoubleRule()
 		Row(
 			modifier = Modifier
@@ -690,5 +702,68 @@ fun PageSearchLine(
 			}
 		}
 		PageRule()
+	}
+}
+
+/**
+ * The 版心 rule: one vertical hairline at the text column's inner edge.
+ *
+ * This is the paper world's strongest single cue -- a ruled writing sheet has a
+ * margin line, a neutral reading page does not. Drawn on the scrolling viewport
+ * so it reads as the page's margin rather than a box around one message.
+ */
+fun Modifier.pageBookRule(color: Color, x: Dp): Modifier = drawBehind {
+	drawRect(
+		color = color,
+		topLeft = Offset(x.toPx(), 0f),
+		size = Size(1.dp.toPx(), size.height),
+	)
+}
+
+/** A folio: the printed page number under the text, in the page's own voice. */
+@Composable
+fun PageFolio(text: String, modifier: Modifier = Modifier) {
+	Text(
+		text = "— $text —",
+		style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
+		color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+		modifier = modifier,
+	)
+}
+
+/** The colophon seal: a small vermilion square, the page's signature. */
+@Composable
+fun PageSeal(modifier: Modifier = Modifier) {
+	val ink = MaterialTheme.colorScheme.error
+	Box(
+		modifier = modifier
+			.size(26.dp)
+			.border(1.dp, ink.copy(alpha = 0.55f))
+			.background(ink.copy(alpha = 0.07f)),
+		contentAlignment = Alignment.Center,
+	) {
+		Text(
+			text = "人",
+			style = MaterialTheme.typography.titleMedium,
+			color = ink.copy(alpha = 0.85f),
+		)
+	}
+}
+
+/**
+ * The page's bottom furniture: a centred folio and the seal at the outer edge.
+ *
+ * It sits between the transcript and the composer, so it belongs to the page
+ * being read, not to the message list: scrolling moves the text under a fixed
+ * folio exactly as a printed page's number stays at the foot.
+ */
+@Composable
+fun PageFooter(position: Pair<Int, Int>?, modifier: Modifier = Modifier) {
+	val label = position?.let { (index, total) -> "$index / $total" } ?: "·"
+	Box(modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)) {
+		PageFolio(text = label, modifier = Modifier.align(Alignment.Center))
+		Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
+			PageSeal()
+		}
 	}
 }

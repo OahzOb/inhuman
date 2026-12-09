@@ -235,7 +235,9 @@ import com.inhuman.ui.common.openWorkspaceFile
 import com.inhuman.ui.page.ConsoleRule
 import com.inhuman.ui.page.PageChatHeader
 import com.inhuman.ui.page.PageDoubleRule
+import com.inhuman.ui.page.PageFooter
 import com.inhuman.ui.page.PageSpeakerLabel
+import com.inhuman.ui.page.pageBookRule
 import com.inhuman.ui.page.pageQuoteRule
 import com.inhuman.ui.roleplay.rememberCardImage
 import com.inhuman.ui.common.WorkspaceAudioPlayer
@@ -361,6 +363,9 @@ fun ChatScreen(
 	// transcript's banner/status rows, the composer's gauge, and the error action.
 	val sessionMode by fieldOf(viewModel.state, SessionMode.CLASSIC) { it.sessionMode }
 	val isContinuous = sessionMode == SessionMode.CONTINUOUS
+	// Printed composition for this screen; the chrome branches read it instead of
+	// asking the skin again.
+	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	val isMaintaining by fieldOf(viewModel.state, false) { it.isMaintaining }
 	val maintenancePreparing by fieldOf(viewModel.state, false) { it.maintenancePreparing }
 	// Role-play scenes only add a menu entry here; the card and the scene are
@@ -2104,7 +2109,17 @@ fun ChatScreen(
 						// scrolling area is inset, which leaves the controls on
 						// bare page.
 						.padding(top = if (immersivePage) 44.dp else 0.dp)
-						.nestedScroll(followConnection),
+						.nestedScroll(followConnection)
+						.then(
+							if (pageWorld) {
+								Modifier.pageBookRule(
+									color = MaterialTheme.colorScheme.error.copy(alpha = 0.28f),
+									x = pageGutter + 4.dp,
+								)
+							} else {
+								Modifier
+							},
+						),
 					contentPadding = PaddingValues(
 						start = pageGutter,
 						end = pageGutter,
@@ -2677,6 +2692,12 @@ fun ChatScreen(
 						}
 					},
 				)
+			}
+
+			// The page signs itself: a centred folio and the seal at the outer
+			// edge, between the transcript and the input line. Display only.
+			if (pageWorld) {
+				PageFooter(position = turnPosition, modifier = Modifier)
 			}
 
 			// The composer is part of the page a scene designs: the input line
@@ -6654,6 +6675,7 @@ private fun MessageBubble(
 								workspaceId = workspaceId,
 								workspaceImages = rememberReplyImages(workspaceId, text),
 							imageRatios = imageRatios,
+							paragraphIndent = pageWorld,
 								allPaths = ReplyImages.paths(text),
 							)
 						}

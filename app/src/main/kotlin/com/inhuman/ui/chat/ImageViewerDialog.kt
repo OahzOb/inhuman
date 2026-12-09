@@ -195,6 +195,8 @@ internal fun ReplyMarkdown(
 	/** Width/height per image, so the decode placeholder can reserve its height. */
 	imageRatios: Map<String, Float>,
 	allPaths: List<String>,
+	/** Printed page: step every paragraph in at its first line. */
+	paragraphIndent: Boolean = false,
 ) {
 	var viewing by remember(text) { mutableStateOf<String?>(null) }
 	// Only while streaming. `deltas` can still be non-null on a stored message,
@@ -217,7 +219,7 @@ internal fun ReplyMarkdown(
 		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 			segments.forEach { segment ->
 				when (segment) {
-					is ReplyImages.Segment.Prose -> MarkdownText(segment.text)
+					is ReplyImages.Segment.Prose -> MarkdownText(segment.text, paragraphIndent = paragraphIndent)
 					is ReplyImages.Segment.Image -> {
 						val bitmap = workspaceImages[segment.path]
 						val ratio = imageRatios[segment.path]
