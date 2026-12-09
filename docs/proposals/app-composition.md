@@ -380,7 +380,10 @@ Moments 的既有语言不属纸页范围。B Console 仍是 P1。
   “字按钮”基础上改为 `[ SEND ]`；Console 下附件入口是 `[+]`。
 - **裁切标记**：Console 的对话框（`BenchAlertDialog` 与 `WideDialog`）四角画
   L 形 crop marks（新的 `Modifier.consoleCropMarks`，core/design 共享），
-  像压印纸的裁切线/仪表面板的安装爪。
+  像压印纸的裁切线/仪表面板的安装爪。- **回合索引进页头**：原先对话顶部 `回合 6/7` 的整条 chip 行取消，改为页头
+  右侧的紧凑读数（Page 是等宽小字，Console 是 `[ 6/7 ]`，Workbench 是文本
+  按钮）；只有沉浸模式隐藏页头时，才保留那条兜底条。跳转行为、数据与
+  `chat_turn_position` 文案不变。
 - **不影响默认世界**：工作台与手稿仍在 `WorkbenchComposition.Workbench`；
   纸页回归截图 `build/page-proto/page-regression-home.png` 与实际入口动作
   一致。证据（原型，可复现）：`console-home.png`、`console-chat.png`、

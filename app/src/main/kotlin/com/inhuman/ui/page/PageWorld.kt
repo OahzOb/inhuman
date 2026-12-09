@@ -373,6 +373,9 @@ fun PageChatHeader(
 	newConversationEnabled: Boolean,
 	onOpenMenu: () -> Unit,
 	compactActions: Boolean,
+	/** `6/7`, drawn at the header's right instead of taking a strip row. */
+	turnLabel: String? = null,
+	onTurnClick: (() -> Unit)? = null,
 ) {
 	if (consoleWorld) {
 		ConsoleChatHeader(
@@ -388,6 +391,8 @@ fun PageChatHeader(
 			newConversationEnabled = newConversationEnabled,
 			onOpenMenu = onOpenMenu,
 			compactActions = compactActions,
+			turnLabel = turnLabel,
+			onTurnClick = onTurnClick,
 		)
 		return
 	}
@@ -412,6 +417,19 @@ fun PageChatHeader(
 				)
 			}
 			Spacer(Modifier.weight(1f))
+			if (turnLabel != null && onTurnClick != null) {
+				TextButton(
+					onClick = onTurnClick,
+					contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+				) {
+					Text(
+						text = turnLabel,
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						maxLines = 1,
+					)
+				}
+			}
 			if (!compactActions) {
 				IconButton(onClick = onToggleSearch) {
 					Icon(

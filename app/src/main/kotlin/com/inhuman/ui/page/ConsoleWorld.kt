@@ -195,6 +195,9 @@ fun ConsoleChatHeader(
 	newConversationEnabled: Boolean,
 	onOpenMenu: () -> Unit,
 	compactActions: Boolean,
+	/** `6/7`, drawn as a channel readout in the header instead of a strip. */
+	turnLabel: String? = null,
+	onTurnClick: (() -> Unit)? = null,
 ) {
 	Column(
 		modifier = Modifier
@@ -231,6 +234,16 @@ fun ConsoleChatHeader(
 					.weight(1f)
 					.clickable(onClickLabel = changeModelLabel, onClick = onTitleClick),
 			)
+			if (turnLabel != null && onTurnClick != null) {
+				TextButton(onClick = onTurnClick) {
+					Text(
+						text = "[ $turnLabel ]",
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						maxLines = 1,
+					)
+				}
+			}
 			if (!compactActions) {
 				ConsoleIconAction(
 					icon = WorkbenchIcon.Search,
