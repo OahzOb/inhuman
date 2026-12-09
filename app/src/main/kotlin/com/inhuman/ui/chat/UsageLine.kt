@@ -147,7 +147,17 @@ internal fun summaryOf(
 	// Zero is shown, not omitted: a missing "cache" span read as "the cache
 	// feature broke" after a regenerate, when the honest answer was that this
 	// request hit nothing. The detail row still spells out the split.
-	u.cacheHitRatio?.let { parts += "$cacheLabel %.0f%%".format(it * 100) }
+	// A usage block with prompt tokens but no cache field is a full miss: the
+	// provider only reports the field when something was cached. Omitting it
+	// used to read as "the cache readout stopped working", and in a continuous
+	// session -- where a rewritten brief can miss on every turn -- that was the
+	// normal case rather than an exception.
+	val ratio = u.cacheHitRatio
+	if (ratio != null) {
+		parts += "$cacheLabel %.0f%%".format(ratio * 100)
+	} else if (u.promptTokens != null && u.promptTokens > 0) {
+		parts += "$cacheLabel 0%"
+	}
 
 	return parts.joinToString(" · ")
 }
