@@ -1,6 +1,7 @@
 package com.inhuman.ui.chat
 
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.inhuman.ui.page.ConsoleMessageGutter
 import androidx.compose.ui.focus.focusRequester
@@ -2275,32 +2276,32 @@ fun ChatScreen(
 						}
 						val speakerLabel = if (message.fromUser) youLabel else assistantLabel
 						val consoleRow = LocalWorkbenchComposition.current == WorkbenchComposition.Console
-						Row(
-							modifier = Modifier
-								.fillMaxWidth()
-								.height(IntrinsicSize.Min),
-							verticalAlignment = Alignment.Top,
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						verticalAlignment = Alignment.Top,
+					) {
+						if (consoleRow) {
+							ConsoleMessageGutter(
+								index = index + 1,
+								createdAt = message.createdAt,
+								fromUser = message.fromUser,
+							)
+						}
+						// The log rule is drawn, not measured: a child that fills
+						// the row height would need an intrinsic measurement, and a
+						// message bubble can contain a FlowRow (SubcomposeLayout),
+						// which throws when asked for intrinsics. The padding keeps
+						// the text off the line.
+						Box(
+							modifier = if (consoleRow) {
+								Modifier
+									.weight(1f)
+									.padding(start = 9.dp)
+									.consoleLogRule(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
+							} else {
+								Modifier.fillMaxWidth()
+							},
 						) {
-							if (consoleRow) {
-								ConsoleMessageGutter(
-									index = index + 1,
-									createdAt = message.createdAt,
-									fromUser = message.fromUser,
-								)
-								Box(
-									modifier = Modifier
-										.fillMaxHeight()
-										.width(1.dp)
-										.background(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)),
-								)
-							}
-							Box(
-								modifier = if (consoleRow) {
-									Modifier.weight(1f)
-								} else {
-									Modifier.fillMaxWidth()
-								},
-							) {
 						MessageBubble(
 							message = message,
 							parsedMarkdown = parsedMarkdown,
@@ -6095,6 +6096,14 @@ private fun AttachmentPreview(
 	}
 }
 
+/** The console transcript's vertical rule, drawn along the measured content. */
+private fun Modifier.consoleLogRule(color: Color): Modifier = drawBehind {
+	drawRect(
+		color = color,
+		topLeft = Offset(0f, 0f),
+		size = Size(1.dp.toPx(), size.height),
+	)
+}
 @Composable
 private fun MessageBubble(
 	message: ChatMessageUi,
