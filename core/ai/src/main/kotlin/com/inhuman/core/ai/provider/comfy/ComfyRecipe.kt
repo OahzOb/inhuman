@@ -47,10 +47,15 @@ data class ComfyBindings(
 	 * separately (two characters, each with its own description).
 	 */
 	val prompt2: ComfySlot? = null,
+	/** The sampler's step count, so a call can tune it without a new recipe. */
+	val steps: ComfySlot? = null,
+	/** The sampler's cfg, same reason. */
+	val cfg: ComfySlot? = null,
 ) {
 	val isEmpty: Boolean
 		get() = prompt == null && negative == null && width == null &&
-			height == null && seed == null && image == null && mask == null && prompt2 == null
+			height == null && seed == null && image == null && mask == null && prompt2 == null &&
+			steps == null && cfg == null
 
 	fun all(): List<Pair<String, ComfySlot>> = listOf(
 		"prompt" to prompt,
@@ -61,6 +66,8 @@ data class ComfyBindings(
 		"image" to image,
 		"mask" to mask,
 		"prompt2" to prompt2,
+		"steps" to steps,
+		"cfg" to cfg,
 	).mapNotNull { (slot, bound) -> bound?.let { slot to it } }
 }
 
@@ -249,6 +256,8 @@ object ComfyRecipeCodec {
 			image = slot("image"),
 			mask = slot("mask"),
 			prompt2 = slot("prompt2"),
+			steps = slot("steps"),
+			cfg = slot("cfg"),
 		)
 	}
 
@@ -378,6 +387,14 @@ object ComfyRecipeCodec {
 				ComfySlot(it, "height")
 			},
 			seed = if (sampler != null && seedInput != null) ComfySlot(sampler, seedInput) else null,
+			// steps and cfg live on the sampler too, so an imported workflow can be
+			// tuned per call without being re-saved.
+			steps = sampler?.takeIf { inputs(it)?.containsKey("steps") == true }?.let {
+				ComfySlot(it, "steps")
+			},
+			cfg = sampler?.takeIf { inputs(it)?.containsKey("cfg") == true }?.let {
+				ComfySlot(it, "cfg")
+			},
 			image = image?.let { ComfySlot(it, "image") },
 			mask = mask?.let { ComfySlot(it, "image") },
 		)
@@ -418,6 +435,9 @@ object ComfyWorkflowBuilder {
 		uploadedMask: String? = null,
 		/** The second region's prompt, for a recipe that binds `prompt2`. */
 		prompt2: String? = null,
+		/** Steps and cfg for this call, for a recipe that binds them. */
+		steps: Int? = null,
+		cfg: Double? = null,
 		filenamePrefix: String,
 	): JsonObject {
 		val nodes = LinkedHashMap<String, JsonObject>()
@@ -440,6 +460,8 @@ object ComfyWorkflowBuilder {
 		if (uploadedImage != null) write(recipe.bindings.image, JsonPrimitive(uploadedImage))
 		if (uploadedMask != null) write(recipe.bindings.mask, JsonPrimitive(uploadedMask))
 		if (!prompt2.isNullOrBlank()) write(recipe.bindings.prompt2, JsonPrimitive(prompt2))
+		if (steps != null) write(recipe.bindings.steps, JsonPrimitive(steps))
+		if (cfg != null) write(recipe.bindings.cfg, JsonPrimitive(cfg))
 		// A per-call checkpoint rewrites the loader node itself: node ids are the
 		// only ordering a recipe has, so "first" and "second" mean id order, and
 		// a single-stage graph simply has no second loader to rewrite.

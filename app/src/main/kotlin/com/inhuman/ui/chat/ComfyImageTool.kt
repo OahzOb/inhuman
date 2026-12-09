@@ -145,6 +145,20 @@ class ComfyImageTool(
 					"one person each ('1girl, red hair, dress'), not '2girls': the point is " +
 					"that each region is described separately.",
 			),
+			"steps" to mapOf(
+				"type" to "integer",
+				"description" to
+					"Sampler steps for this call, when the recipe binds a steps slot (the " +
+					"shipped templates do). 20-30 is the useful range for SDXL-family models; " +
+					"a recipe without the slot ignores it and the result says so.",
+			),
+			"cfg" to mapOf(
+				"type" to "number",
+				"description" to
+					"Classifier-free guidance for this call, when the recipe binds a cfg slot. " +
+					"Illustrious/NoobAI 4-6 (lower is what removes the glossy look), Pony 5-7, " +
+					"photoreal 5-7. A recipe without the slot ignores it and says so.",
+			),
 			"checkpoint" to mapOf(
 				"type" to "string",
 				"description" to
@@ -276,6 +290,12 @@ class ComfyImageTool(
 				}
 			}
 		}
+		// Sampler knobs, for a recipe that binds them: the log showed recipes being
+		// re-saved three times just to try a different step count.
+		val stepsArg = arguments["steps"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+		val cfgArg = arguments["cfg"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+		val stepsIgnored = stepsArg != null && recipe.bindings.steps == null
+		val cfgIgnored = cfgArg != null && recipe.bindings.cfg == null
 		val seed = arguments["seed"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
 			?: ComfyRender.randomSeed()
 
@@ -485,8 +505,26 @@ class ComfyImageTool(
 		} else {
 			""
 		}
+		val knobNote = buildString {
+			if (stepsIgnored) {
+				append("\nNote: recipe \"${recipe.name}\" has no steps slot, so steps was ignored.")
+			}
+			if (cfgIgnored) {
+				append("\nNote: recipe \"${recipe.name}\" has no cfg slot, so cfg was ignored.")
+			}
+			// The log shows nine single-image calls in eleven minutes, each of which
+			// made the model re-read the whole transcript. `count` is the cheap way to
+			// ask for variants, and this is where the model actually sees it.
+			if (count == 1 && !hasImageSlot) {
+				append(
+					"\nTip: several similar images belong in ONE call with count=N " +
+						"(each separate call re-reads this conversation); seeds are " +
+						"consecutive, so they are genuine variants.",
+				)
+			}
+		}
 		return ToolResult.ok(
-			"Generated ${saved.size} image(s):\n$lines$partial$sizeNote",
+			"Generated ${saved.size} image(s):\n$lines$partial$sizeNote$knobNote",
 		)
 	}
 

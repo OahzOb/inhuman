@@ -98,6 +98,24 @@ class ComfyCheckpointTest {
 	}
 
 	@Test
+	fun `steps and cfg are written into the sampler`() {
+		val parsed = recipe(single)
+		val built = ComfyWorkflowBuilder.build(
+			recipe = parsed,
+			prompt = "p",
+			width = 512,
+			height = 512,
+			seed = 1,
+			steps = 12,
+			cfg = 3.5,
+			filenamePrefix = "t",
+		)
+		val inputs = built["3"]!!.jsonObject["inputs"]!!.jsonObject
+		assertEquals("12", inputs["steps"]!!.jsonPrimitive.content)
+		assertEquals("3.5", inputs["cfg"]!!.jsonPrimitive.content)
+	}
+
+	@Test
 	fun `an uploaded mask is written into the mask slot`() {
 		val withMask = """
 			{

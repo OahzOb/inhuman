@@ -111,7 +111,9 @@ object ComfyTemplates {
 		    "negative": ["3", "text"],
 		    "width": ["4", "width"],
 		    "height": ["4", "height"],
-		    "seed": ["5", "seed"]
+		    "seed": ["5", "seed"],
+		    "steps": ["5", "steps"],
+		    "cfg": ["5", "cfg"]
 		  }
 		}
 	""".trimIndent()
@@ -149,7 +151,9 @@ object ComfyTemplates {
 		    "negative": ["3", "text"],
 		    "width": ["4", "width"],
 		    "height": ["4", "height"],
-		    "seed": ["5", "seed"]
+		    "seed": ["5", "seed"],
+		    "steps": ["5", "steps"],
+		    "cfg": ["5", "cfg"]
 		  }
 		}
 	""".trimIndent()
@@ -192,7 +196,9 @@ object ComfyTemplates {
 		    "negative": ["3", "text"],
 		    "width": ["4", "width"],
 		    "height": ["4", "height"],
-		    "seed": ["5", "seed"]
+		    "seed": ["5", "seed"],
+		    "steps": ["5", "steps"],
+		    "cfg": ["5", "cfg"]
 		  }
 		}
 	""".trimIndent()
@@ -239,7 +245,9 @@ object ComfyTemplates {
 		    "negative": ["4", "text"],
 		    "width": ["8", "width"],
 		    "height": ["8", "height"],
-		    "seed": ["9", "seed"]
+		    "seed": ["9", "seed"],
+		    "steps": ["9", "steps"],
+		    "cfg": ["9", "cfg"]
 		  }
 		}
 	""".trimIndent()
@@ -279,6 +287,8 @@ object ComfyTemplates {
 		    "prompt": ["4", "text"],
 		    "negative": ["5", "text"],
 		    "seed": ["7", "seed"],
+		    "steps": ["7", "steps"],
+		    "cfg": ["7", "cfg"],
 		    "image": ["2", "image"],
 		    "mask": ["3", "image"]
 		  }
@@ -309,6 +319,8 @@ object ComfyTemplates {
 		    "prompt": ["4", "text"],
 		    "negative": ["5", "text"],
 		    "seed": ["6", "seed"],
+		    "steps": ["6", "steps"],
+		    "cfg": ["6", "cfg"],
 		    "image": ["2", "image"]
 		  }
 		}
