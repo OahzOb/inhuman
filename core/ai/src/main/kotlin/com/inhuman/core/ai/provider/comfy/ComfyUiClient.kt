@@ -266,11 +266,56 @@ class ComfyUiClient(
 	}
 
 	/**
+	 * The server's queue, with the ids a caller needs to poll or cancel.
+	 *
+	 * `/queue` is the only place a *queued* job can be addressed by id; `/history`
+	 * only knows jobs that already finished. Null when the server does not answer.
+	 */
+	suspend fun queue(): ComfyQueue? = withContext(Dispatchers.IO) {
+		runCatching {
+			val request = Request.Builder().url("$root/queue").get().build()
+			client.newCall(request).execute().use { response ->
+				if (!response.isSuccessful) return@use null
+				ComfyQueueCodec.parse(response.body.string())
+			}
+		}.getOrNull()
+	}
+
+	/**
+	 * Cancel one job, and only that job.
+	 *
+	 * A queued job is removed by id (`POST /queue {"delete":[id]}`), which cannot
+	 * touch anyone else's work. A *running* job can only be stopped by
+	 * `/interrupt`, which stops whatever is running -- so it is used only when the
+	 * id is the one the server reports as running.
+	 */
+	suspend fun cancel(promptId: String): ComfyCancelPlan = withContext(Dispatchers.IO) {
+		val queue = queue()
+		when (ComfyQueueCodec.cancelPlan(queue ?: ComfyQueue(), promptId)) {
+			ComfyCancelPlan.DeleteQueued -> {
+				val removed = runCatching {
+					val body = """{"delete":["$promptId"]}"""
+					val request = Request.Builder()
+						.url("$root/queue")
+						.post(body.toRequestBody(JSON))
+						.build()
+					client.newCall(request).execute().use { it.isSuccessful }
+				}.getOrDefault(false)
+				if (removed) ComfyCancelPlan.DeleteQueued else ComfyCancelPlan.NotFound
+			}
+			ComfyCancelPlan.InterruptRunning ->
+				if (interrupt()) ComfyCancelPlan.InterruptRunning else ComfyCancelPlan.NotFound
+			ComfyCancelPlan.NotFound -> ComfyCancelPlan.NotFound
+		}
+	}
+
+	/**
 	 * Ask the server to stop whatever is running.
 	 *
 	 * ComfyUI's `/interrupt` is global: it cancels the current prompt, not "the
 	 * one this call made". The caller must decide whether that is its own job
-	 * (see `docs/proposals/comfyui-backend.md` §9) rather than fire it blindly.
+	 * (see `docs/proposals/comfyui-backend.md` §9) rather than fire it blindly;
+	 * `cancel(id)` is the version that checks first.
 	 */
 	suspend fun interrupt(): Boolean = withContext(Dispatchers.IO) {
 		runCatching {

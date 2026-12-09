@@ -3,6 +3,7 @@ package com.inhuman.ui.chat
 import com.inhuman.core.ai.provider.comfy.ComfyRecipe
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.ai.provider.comfy.ComfyRun
+import com.inhuman.core.ai.provider.comfy.ComfySubmit
 import com.inhuman.core.ai.provider.comfy.ComfyProgress
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.core.ai.provider.comfy.ComfyUiException
@@ -37,6 +38,50 @@ object ComfyRender {
 	/** The whole job's budget, including waiting behind someone else's image. */
 	const val TIMEOUT_MS: Long = 300_000
 
+	/**
+	 * Build and submit the graph without waiting for it.
+	 *
+	 * This is what a non-blocking call needs: the prompt id comes back at once and
+	 * the caller can poll `ComfyUiClient.queue()` / `run(id)` or cancel it. The
+	 * blocking [run] is this plus the wait, so both share one builder.
+	 */
+	suspend fun submit(
+		client: ComfyUiClient,
+		recipe: ComfyRecipe,
+		prompt: String,
+		width: Int,
+		height: Int,
+		seed: Long,
+		imageName: String? = null,
+		negative: String? = null,
+		checkpoint: String? = null,
+		secondCheckpoint: String? = null,
+		maskName: String? = null,
+		prompt2: String? = null,
+	): ComfySubmit {
+		val problems = client.validate(recipe)
+		if (problems.isNotEmpty()) {
+			throw ComfyUiException(
+				"this recipe cannot run on that server: " + problems.joinToString("; "),
+			)
+		}
+		val workflow = ComfyWorkflowBuilder.build(
+			recipe = recipe,
+			prompt = prompt,
+			width = width,
+			height = height,
+			seed = seed,
+			negative = negative ?: ComfyWorkflowBuilder.DEFAULT_NEGATIVE,
+			uploadedImage = imageName,
+			checkpoint = checkpoint,
+			secondCheckpoint = secondCheckpoint,
+			uploadedMask = maskName,
+			prompt2 = prompt2,
+			filenamePrefix = "comfy/${System.currentTimeMillis()}",
+		)
+		return client.submit(workflow)
+	}
+
 	suspend fun run(
 		client: ComfyUiClient,
 		recipe: ComfyRecipe,
@@ -62,34 +107,34 @@ object ComfyRender {
 		secondCheckpoint: String? = null,
 		/** The server-side name of an uploaded mask image, for an inpaint recipe. */
 		maskName: String? = null,
+		/** The second region's prompt, for a two-region recipe. */
+		prompt2: String? = null,
 		/** Called as the server reports queue position and sampler steps. */
 		onProgress: ((ComfyProgress) -> Unit)? = null,
 		/** Internal: set on the single automatic retry after a blank frame. */
 		retried: Boolean = false,
 	): ComfyRenderResult {
-		val problems = client.validate(recipe)
-		if (problems.isNotEmpty()) {
-			throw ComfyUiException("this recipe cannot run on that server: " + problems.joinToString("; "))
-		}
-		val workflow = ComfyWorkflowBuilder.build(
-			recipe = recipe,
-			prompt = prompt,
-			width = width,
-			height = height,
-			seed = seed,
-			negative = negative ?: ComfyWorkflowBuilder.DEFAULT_NEGATIVE,
-			uploadedImage = imageName,
-			checkpoint = checkpoint,
-			secondCheckpoint = secondCheckpoint,
-			uploadedMask = maskName,
-			filenamePrefix = "comfy/${System.currentTimeMillis()}",
-		)
 		val started = System.currentTimeMillis()
 		val queuedBehind = runCatching { client.queueDepth() }.getOrNull() ?: 0
 		if (queuedBehind > 0) {
 			onProgress?.invoke(ComfyProgress(ComfyProgress.Phase.Queued, value = queuedBehind))
 		}
-		val submitted = client.submit(workflow)
+		// One builder for both paths: waiting and not-waiting must submit exactly
+		// the same graph, or a collected job would differ from a waited one.
+		val submitted = submit(
+			client = client,
+			recipe = recipe,
+			prompt = prompt,
+			width = width,
+			height = height,
+			seed = seed,
+			imageName = imageName,
+			negative = negative,
+			checkpoint = checkpoint,
+			secondCheckpoint = secondCheckpoint,
+			maskName = maskName,
+			prompt2 = prompt2,
+		)
 		val image = try {
 			coroutineScope {
 				val watcher = onProgress?.let { listen ->

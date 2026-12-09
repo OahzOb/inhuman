@@ -127,6 +127,15 @@ class ComfyImageTool(
 					"everything else, including the face, stays exactly as it was. Requires " +
 					"image= as well. A recipe without a mask slot refuses it.",
 			),
+			"wait" to mapOf(
+				"type" to "boolean",
+				"description" to
+					"Default true: wait for the image and return it. Set false to submit and " +
+					"return at once with the server's prompt id -- the render then runs without " +
+					"blocking this turn, and `comfy_job` (status/collect/cancel) works with that " +
+					"id. Use this for a long render the user is happy to wait for in the " +
+					"background, or when you want to start several and collect them as they land.",
+			),
 			"prompt2" to mapOf(
 				"type" to "string",
 				"description" to
@@ -354,6 +363,44 @@ class ComfyImageTool(
 				Diag.w("comfy", "mask upload failed", it)
 				return ToolResult(it.message ?: "the mask could not be uploaded", isError = true)
 			}
+		}
+
+		// wait=false: submit and return the handle. Nothing is written to the
+		// workspace here -- comfy_job collect does that -- so a non-blocking call
+		// cannot leave half a result behind.
+		val waitForImage = arguments["wait"]?.jsonPrimitive?.contentOrNull
+			?.toBooleanStrictOrNull() ?: true
+		if (!waitForImage) {
+			val submitted = runCatching {
+				ComfyRender.submit(
+					client = client,
+					recipe = recipe,
+					prompt = prompt,
+					width = size.first,
+					height = size.second,
+					seed = seed,
+					imageName = uploadedImage,
+					negative = negative,
+					checkpoint = checkpoint,
+					secondCheckpoint = secondCheckpoint,
+					maskName = maskName,
+					prompt2 = prompt2,
+				)
+			}.getOrElse {
+				Diag.w("comfy", "submit failed for ${recipe.name}", it)
+				return ToolResult(it.message ?: "ComfyUI did not accept the job", isError = true)
+			}
+			val position = runCatching { client.queue()?.position(submitted.promptId) }.getOrNull()
+			val where = when (position) {
+				0 -> "running now"
+				null -> "queued"
+				else -> "queued at position $position"
+			}
+			return ToolResult.ok(
+				"Submitted job ${submitted.promptId} ($where, recipe ${recipe.name}, seed $seed). " +
+					"Nothing is saved yet: call comfy_job action=\"status\" id=${submitted.promptId} " +
+					"to check it, action=\"collect\" to save the image, or action=\"cancel\" to drop it.",
+			)
 		}
 
 		val rendered = runCatching {

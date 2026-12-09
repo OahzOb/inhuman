@@ -293,3 +293,44 @@ a full-colour illustration. A working vocabulary for these checkpoints:
 So: for a new *look*, start with tags and the matte settings; reach for a LoRA
 only when the tag vocabulary runs out -- and then download one trained on the
 checkpoint family actually in use, not on SDXL base.
+
+## 9. Non-blocking renders, and where progress actually lives
+
+**A tool call is atomic.** The engine has no per-tool progress channel: a tool
+returns one result when it is done. So `comfy_image` waits for the image and
+reports the queue it waited behind *afterwards*; the live progress bar exists only
+in the manual render dialog (`ComfyRenderDialog` passes `onProgress`). Showing live
+progress inside a tool call would need a new hook on the `Tool` contract plus a
+state slot in the chat UI -- it is an engine change, not a ComfyUI one.
+
+**Long renders can run in the background.** `comfy_image` takes `wait`:
+
+```
+comfy_image(recipe="hires-fix", prompt="…", wait=false)
+→ Submitted job 0f3c… (queued at position 1, recipe hires-fix, seed 812)
+```
+
+Nothing is saved at that point. The prompt id is the handle for
+`comfy_job`:
+
+| action | what it does |
+| --- | --- |
+| `list` | the server's queue right now (running + pending ids) |
+| `status id=…` | running / queued at position N / finished (file name) / failed (server error) |
+| `collect id=…` | if finished, download and save into the workspace, returning the path and the `![]()` line; an existing file is refused |
+| `cancel id=…` | a **queued** job is deleted by id; a **running** one is stopped with the server's global `/interrupt` -- the call checks the queue first, so it never interrupts a job that is not that id |
+
+Verified against the real server: two submissions put one job in `queue_running`
+and the other in `queue_pending` with their ids; deleting the second by id left
+`queue_pending` empty and it never ran; the first finished in 11.3 s and its
+output was in `/history`.
+
+Caveats worth knowing:
+
+- ComfyUI keeps no durable job record: a job leaves `/queue` when it finishes and
+  appears in `/history` only until the server restarts. Collect before then.
+- `/interrupt` is global by design. Cancelling a job that the *user* started in the
+  ComfyUI web UI would kill it too, which is why `cancel` only acts on an id that
+  the server reports as running or queued.
+- `wait=false` costs nothing extra: the graph, the sampler and the server work are
+  identical; only the app stops waiting.

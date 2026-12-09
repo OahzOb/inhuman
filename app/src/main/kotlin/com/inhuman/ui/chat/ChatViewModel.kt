@@ -8617,6 +8617,9 @@ class ChatViewModel(
 				if (selected?.contains("comfy_image") == true && workspace != null) {
 					add(ComfyImageTool(comfyClient, recipeStore, workspace))
 				}
+				if (selected?.contains("comfy_job") == true && workspace != null) {
+					add(ComfyJobTool(comfyClient, workspace))
+				}
 			}
 			// The address book is information: it connects nothing, needs no
 			// workspace and asks for no consent. It is still hidden while the

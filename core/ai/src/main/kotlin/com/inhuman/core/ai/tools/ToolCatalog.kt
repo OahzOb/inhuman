@@ -540,6 +540,14 @@ object ToolCatalog {
 			gatedByComfy = true,
 		),
 		Entry(
+			"comfy_job",
+			"Inspect, collect or cancel a render started with comfy_image wait=false",
+			mutates = true,
+			workspaceBound = true,
+			optIn = true,
+			gatedByComfy = true,
+		),
+		Entry(
 			"comfy_recipe",
 			"Inspect the ComfyUI server's models, or save a recipe for it",
 			mutates = true,
