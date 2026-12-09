@@ -1,6 +1,7 @@
 package com.inhuman.ui.chat
 
 import com.inhuman.core.ai.provider.comfy.ComfyRecipe
+import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.ai.provider.comfy.ComfyRun
 import com.inhuman.core.ai.provider.comfy.ComfyProgress
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
@@ -63,6 +64,8 @@ object ComfyRender {
 		maskName: String? = null,
 		/** Called as the server reports queue position and sampler steps. */
 		onProgress: ((ComfyProgress) -> Unit)? = null,
+		/** Internal: set on the single automatic retry after a blank frame. */
+		retried: Boolean = false,
 	): ComfyRenderResult {
 		val problems = client.validate(recipe)
 		if (problems.isNotEmpty()) {
@@ -110,6 +113,29 @@ object ComfyRender {
 			throw cancel
 		}
 		val bytes = client.image(image)
+		// A cold server occasionally returns an all-black frame for the first
+		// render after a model load; the same parameters on a warm model produce a
+		// normal image (verified on the author's machine: identical graph, 4 KB
+		// black frame cold, a full image warm). Saving that as the user's picture
+		// is the worst possible outcome, so one retry is spent before believing it.
+		if (!retried && isBlankFrame(bytes)) {
+			Diag.w("comfy", "blank frame from the server; retrying once recipe=${recipe.name}")
+			return run(
+				client = client,
+				recipe = recipe,
+				prompt = prompt,
+				width = width,
+				height = height,
+				seed = seed,
+				imageName = imageName,
+				negative = negative,
+				checkpoint = checkpoint,
+				secondCheckpoint = secondCheckpoint,
+				maskName = maskName,
+				onProgress = onProgress,
+				retried = true,
+			)
+		}
 		return ComfyRenderResult(
 			bytes = bytes,
 			filename = image.filename,
@@ -119,6 +145,39 @@ object ComfyRender {
 			height = height,
 			seed = seed,
 		)
+	}
+
+	/**
+	 * True when the decoded picture is essentially one dark colour.
+	 *
+	 * Sampling a grid instead of every pixel keeps this cheap next to the render
+	 * it is judging, and a real picture never has all of its samples below ~6%.
+	 */
+	private fun isBlankFrame(bytes: ByteArray): Boolean {
+		val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+		val bitmap = runCatching {
+			android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+		}.getOrNull() ?: return false
+		var dark = 0
+		var total = 0
+		val stepX = (bitmap.width / 16).coerceAtLeast(1)
+		val stepY = (bitmap.height / 16).coerceAtLeast(1)
+		var y = 0
+		while (y < bitmap.height) {
+			var x = 0
+			while (x < bitmap.width) {
+				val pixel = bitmap.getPixel(x, y)
+				val luma = (android.graphics.Color.red(pixel) * 299 +
+					android.graphics.Color.green(pixel) * 587 +
+					android.graphics.Color.blue(pixel) * 114) / 1000
+				if (luma < 16) dark++
+				total++
+				x += stepX
+			}
+			y += stepY
+		}
+		bitmap.recycle()
+		return total > 0 && dark == total
 	}
 
 	/** Poll until the job finishes, fails, or the budget runs out. */

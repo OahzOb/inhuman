@@ -60,6 +60,12 @@ object ComfyTemplates {
 			needs = Choice.Checkpoint,
 		),
 		Template(
+			id = "duo-region",
+			label = "双人物 · 分区条件",
+			summary = "左右两半各用一段提示词，两个人不会长成同一张脸。用 prompt 与 prompt2 分别写。",
+			needs = Choice.Checkpoint,
+		),
+		Template(
 			id = "inpaint-rect",
 			label = "局部重绘 · 遮罩",
 			summary = "只重绘你给的那块矩形（mask=x,y,w,h 比例），脸和背景原样不动。需要输入图。",
@@ -192,6 +198,53 @@ object ComfyTemplates {
 	""".trimIndent()
 
 	/**
+	 * Two characters, each conditioned on its own half of the frame.
+	 *
+	 * Measured on the author's machine with `wai-illustrious-v17`: a plain
+	 * "2girls" prompt already draws two figures, but they come out as near-twins --
+	 * same face, same build. Conditioning each half separately gives genuinely
+	 * different people; the cost is a seam where the two regions meet, so the
+	 * regions **overlap** (0.62 + 0.62 of the width) instead of splitting at 0.5.
+	 * Nothing here needs a custom node: both conditioning nodes are on the model's
+	 * allowed list.
+	 */
+	fun duo(checkpoint: String): String = """
+		{
+		  "name": "duo-region",
+		  "notes": "prompt conditions the left region and prompt2 the right; both overlap by 24% of the width to hide the seam. Landscape by default (1216x832) because two standing figures need the width. cfg 4.5 + dpmpp_2m/karras keeps Illustrious-family models from going glossy.",
+		  "width": 1216,
+		  "height": 832,
+		  "workflow": {
+		    "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ${quote(checkpoint)}}},
+		    "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
+		    "5": {"class_type": "ConditioningSetAreaPercentage", "inputs": {
+		      "conditioning": ["2", 0], "width": 0.62, "height": 1.0, "x": 0.0, "y": 0.0, "strength": 1.0}},
+		    "6": {"class_type": "ConditioningSetAreaPercentage", "inputs": {
+		      "conditioning": ["3", 0], "width": 0.62, "height": 1.0, "x": 0.38, "y": 0.0, "strength": 1.0}},
+		    "7": {"class_type": "ConditioningCombine", "inputs": {
+		      "conditioning_1": ["5", 0], "conditioning_2": ["6", 0]}},
+		    "8": {"class_type": "EmptyLatentImage", "inputs": {"width": 1216, "height": 832, "batch_size": 1}},
+		    "9": {"class_type": "KSampler", "inputs": {
+		      "seed": 1, "steps": 28, "cfg": 4.5, "sampler_name": "dpmpp_2m",
+		      "scheduler": "karras", "denoise": 1.0, "model": ["1", 0],
+		      "positive": ["7", 0], "negative": ["4", 0], "latent_image": ["8", 0]}},
+		    "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["1", 2]}},
+		    "11": {"class_type": "SaveImage", "inputs": {"filename_prefix": "comfy-duo", "images": ["10", 0]}}
+		  },
+		  "bindings": {
+		    "prompt": ["2", "text"],
+		    "prompt2": ["3", "text"],
+		    "negative": ["4", "text"],
+		    "width": ["8", "width"],
+		    "height": ["8", "height"],
+		    "seed": ["9", "seed"]
+		  }
+		}
+	""".trimIndent()
+
+	/**
 	 * Region-only repaint.
 	 *
 	 * The mask is an image the app draws from `mask=x,y,w,h`, never a file the
@@ -284,6 +337,7 @@ object ComfyTemplates {
 			"txt2img" -> txt2img(trimmed)
 			"hires-fix" -> hires(trimmed)
 			"refine-2stage" -> refine(trimmed)
+			"duo-region" -> duo(trimmed)
 			"inpaint-rect" -> inpaint(trimmed)
 			"img2img-portrait" -> img2img(trimmed)
 			"upscale-2x" -> upscale(trimmed)

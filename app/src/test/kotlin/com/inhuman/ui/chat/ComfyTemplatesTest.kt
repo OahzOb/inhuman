@@ -93,6 +93,28 @@ class ComfyTemplatesTest {
 	 * a recipe with a mask node but no mask binding would silently repaint the
 	 * placeholder rectangle.
 	 */
+	/**
+	 * Two characters need two prompts and an overlapping pair of regions: a 0.5
+	 * split leaves a visible seam where the halves meet, which is why the template
+	 * uses 0.62 + 0.62 at x 0 and 0.38.
+	 */
+	@Test
+	fun `the duo template binds two prompts and overlaps its regions`() {
+		val recipe = recipeOf("duo-region")
+		assertNotNull("duo: prompt must be bound", recipe.bindings.prompt)
+		assertNotNull("duo: prompt2 must be bound", recipe.bindings.prompt2)
+		assertNotNull("duo: width must be bound", recipe.bindings.width)
+		assertNotNull("duo: negative must be bound", recipe.bindings.negative)
+		val areas = recipe.workflow.values.count {
+			it.jsonObject["class_type"]?.jsonPrimitive?.content == "ConditioningSetAreaPercentage"
+		}
+		assertEquals("duo: two regions", 2, areas)
+		val combined = recipe.workflow.values.count {
+			it.jsonObject["class_type"]?.jsonPrimitive?.content == "ConditioningCombine"
+		}
+		assertEquals("duo: one combine", 1, combined)
+	}
+
 	@Test
 	fun `the inpaint template binds an image and a mask`() {
 		val recipe = recipeOf("inpaint-rect")

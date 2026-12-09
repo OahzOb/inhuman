@@ -154,3 +154,52 @@ content, so it reaches new conversations in that workspace):
   else's job on the same server (the result says how many jobs it waited behind).
 - It must not promise that a second pass keeps a face: below denoise ~0.4 it
   mostly does, above ~0.6 it does not.
+
+---
+
+## 7. Three things measured on this machine (2026-12-09, B580 12 GB)
+
+### The Illustrious-family "oily skin" look
+
+Same checkpoint (`wai-illustrious-v17`), same seed and prompt, two settings:
+
+| | sampler / cfg | negative | result |
+| --- | --- | --- | --- |
+| A | `euler_ancestral`, `normal`, cfg 6 | `worst quality, low quality` | glossy, high-contrast, the "oily" look |
+| B | `dpmpp_2m`, `karras`, cfg 4.5 | the list below | matte, flatter, crisper fabric |
+
+The negative list that did it:
+
+```
+worst quality, low quality, shiny skin, oily skin, glossy,
+specular highlights, plastic, 3d render, overexposed
+```
+
+So bf **cfg 6 -> 4.5** and **euler_ancestral/normal -> dpmpp_2m/karras** are the
+two levers, and the negative is the third. A hires pass at denoise 0.4 then adds
+texture instead of sheen.
+
+### Two characters
+
+- A plain prompt (`2girls, standing side by side, one with red hair, one with
+  blue hair`) **does** draw two figures on this checkpoint, but they come out as
+  near-twins: same face, same build, same pose.
+- `duo-region` conditions each half of the frame with its own prompt
+  (`ConditioningSetAreaPercentage` twice, then `ConditioningCombine`; both nodes
+  are on the allowed list) and the two people become genuinely different --
+  different age, hair, clothing, expression.
+- **The seam is real**: splitting at 0.5 leaves a visible vertical line. The
+  template uses width `0.62` at `x = 0` and `x = 0.38`, overlapping by 24%, and
+  the line disappears.
+- What it still cannot do: characters that **interact** (hugging, holding hands,
+  overlapping bodies). The regions are compositionally independent, so depth and
+  contact are stitched rather than reasoned about. For that, compose one
+  character, then `inpaint-rect` the area where the second one goes.
+
+### Blank frames on a cold server
+
+The first render after a model load can come back **all black** (a 4 KB PNG);
+the identical graph on a warm model returns a normal image. `ComfyRender` samples
+the decoded picture and retries once when every sample is dark, so a blank frame
+is never saved as the user's picture.
+

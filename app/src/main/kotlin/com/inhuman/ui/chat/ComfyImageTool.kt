@@ -127,6 +127,15 @@ class ComfyImageTool(
 					"everything else, including the face, stays exactly as it was. Requires " +
 					"image= as well. A recipe without a mask slot refuses it.",
 			),
+			"prompt2" to mapOf(
+				"type" to "string",
+				"description" to
+					"The second character's description, for a two-region recipe (duo-region): " +
+					"prompt conditions the left of the frame and prompt2 the right, and the app " +
+					"overlaps the regions so the seam does not show. Both prompts should name " +
+					"one person each ('1girl, red hair, dress'), not '2girls': the point is " +
+					"that each region is described separately.",
+			),
 			"checkpoint" to mapOf(
 				"type" to "string",
 				"description" to
@@ -229,6 +238,16 @@ class ComfyImageTool(
 		// base-model specific, so the caller may override it; otherwise the
 		// generic quality list below is better than an empty slot.
 		val negative = arguments["negative"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+		// The second region's prompt: only a two-region recipe has somewhere to put
+		// it, and saying so is better than silently drawing one character.
+		val prompt2 = arguments["prompt2"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+		if (prompt2 != null && recipe.bindings.prompt2 == null) {
+			return ToolResult(
+				"recipe \"${recipe.name}\" describes one region, so prompt2 has nowhere to go: " +
+					"use duo-region (or a recipe that binds prompt2) for two characters.",
+				isError = true,
+			)
+		}
 		// A per-call checkpoint is checked against the server's own list before
 		// anything is queued: an unknown name would otherwise fail deep inside the
 		// server with a message that does not say which names exist.

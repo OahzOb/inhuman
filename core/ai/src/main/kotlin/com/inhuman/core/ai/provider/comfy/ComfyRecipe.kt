@@ -42,10 +42,15 @@ data class ComfyBindings(
 	 * region" instead of handing over a picture of a mask.
 	 */
 	val mask: ComfySlot? = null,
+	/**
+	 * A second positive prompt, for a recipe that conditions two regions
+	 * separately (two characters, each with its own description).
+	 */
+	val prompt2: ComfySlot? = null,
 ) {
 	val isEmpty: Boolean
 		get() = prompt == null && negative == null && width == null &&
-			height == null && seed == null && image == null && mask == null
+			height == null && seed == null && image == null && mask == null && prompt2 == null
 
 	fun all(): List<Pair<String, ComfySlot>> = listOf(
 		"prompt" to prompt,
@@ -55,6 +60,7 @@ data class ComfyBindings(
 		"seed" to seed,
 		"image" to image,
 		"mask" to mask,
+		"prompt2" to prompt2,
 	).mapNotNull { (slot, bound) -> bound?.let { slot to it } }
 }
 
@@ -119,6 +125,10 @@ object ComfyNodeWhitelist {
 		"CLIPTextEncodeSDXL",
 		"ConditioningCombine",
 		"ConditioningSetArea",
+		// The same region, expressed as fractions of the latent instead of pixels:
+		// that is what makes a two-character recipe independent of the size the
+		// caller picks. Conditioning plus five floats, nothing reachable.
+		"ConditioningSetAreaPercentage",
 		"ConditioningAverage",
 		// latents and sampling
 		"EmptyLatentImage",
@@ -238,6 +248,7 @@ object ComfyRecipeCodec {
 			seed = slot("seed"),
 			image = slot("image"),
 			mask = slot("mask"),
+			prompt2 = slot("prompt2"),
 		)
 	}
 
@@ -405,6 +416,8 @@ object ComfyWorkflowBuilder {
 		secondCheckpoint: String? = null,
 		/** The server-side name of an uploaded mask image, for an inpaint recipe. */
 		uploadedMask: String? = null,
+		/** The second region's prompt, for a recipe that binds `prompt2`. */
+		prompt2: String? = null,
 		filenamePrefix: String,
 	): JsonObject {
 		val nodes = LinkedHashMap<String, JsonObject>()
@@ -426,6 +439,7 @@ object ComfyWorkflowBuilder {
 		write(recipe.bindings.seed, JsonPrimitive(seed))
 		if (uploadedImage != null) write(recipe.bindings.image, JsonPrimitive(uploadedImage))
 		if (uploadedMask != null) write(recipe.bindings.mask, JsonPrimitive(uploadedMask))
+		if (!prompt2.isNullOrBlank()) write(recipe.bindings.prompt2, JsonPrimitive(prompt2))
 		// A per-call checkpoint rewrites the loader node itself: node ids are the
 		// only ordering a recipe has, so "first" and "second" mean id order, and
 		// a single-stage graph simply has no second loader to rewrite.
