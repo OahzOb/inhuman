@@ -1,6 +1,7 @@
 package com.inhuman.ui.page
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.infiniteRepeatable
@@ -220,13 +221,13 @@ fun ConsoleChatHeader(
 			Text(
 				text = "TTY0",
 				style = MaterialTheme.typography.labelSmall,
-				color = ConsoleInk.prompt,
+				color = consolePalette().prompt,
 			)
 			Spacer(Modifier.weight(1f))
 			Text(
 				text = "[ CONNECTED ]",
 				style = MaterialTheme.typography.labelSmall,
-				color = ConsoleInk.dim,
+				color = consolePalette().dim,
 			)
 		}
 		ConsoleRule()
@@ -514,7 +515,7 @@ fun ConsoleMeter(
 	Text(
 		text = consoleMeter(fraction),
 		style = MaterialTheme.typography.labelSmall,
-		color = ConsoleInk.exec,
+		color = consolePalette().exec,
 		modifier = modifier
 			.then(if (onToggle != null) Modifier.clickable { onToggle() } else Modifier)
 			.padding(vertical = 2.dp),
@@ -549,19 +550,19 @@ fun ConsolePromptLine(
 		Text(
 			text = ">",
 			style = MaterialTheme.typography.labelLarge,
-			color = ConsoleInk.prompt,
+			color = consolePalette().prompt,
 		)
 		Spacer(Modifier.width(6.dp))
 		Text(
 			text = if (running) "INPUT // RUNNING" else "INPUT // READY",
 			style = MaterialTheme.typography.labelSmall,
-			color = ConsoleInk.dim,
+			color = consolePalette().dim,
 		)
 		Spacer(Modifier.width(4.dp))
 		Text(
 			text = "▌",
 			style = MaterialTheme.typography.labelSmall,
-			color = ConsoleInk.prompt.copy(alpha = if (running) 0.35f else cursor),
+			color = consolePalette().prompt.copy(alpha = if (running) 0.35f else cursor),
 		)
 	}
 }
@@ -581,7 +582,7 @@ fun ConsoleStatusLine(
 		Text(
 			text = if (running) "-- RUNNING --" else "-- INSERT --",
 			style = MaterialTheme.typography.labelSmall,
-			color = if (running) ConsoleInk.exec else ConsoleInk.prompt,
+			color = if (running) consolePalette().exec else consolePalette().prompt,
 		)
 		Spacer(Modifier.weight(1f))
 		ConsoleMeter(fraction = fraction)
@@ -596,29 +597,83 @@ fun ConsoleStatusLine(
 	}
 }
 
+/** One terminal palette: the role colours a console screen is made of. */
+data class ConsolePalette(
+	val prompt: Color,
+	val user: Color,
+	val bot: Color,
+	val exec: Color,
+	val fail: Color,
+	val dim: Color,
+)
+
 /**
- * The terminal's own ink.
+ * The console's colour schemes, named after the screens people know.
  *
- * A terminal is coloured by role, not by one accent: a green prompt, a cyan
- * user channel, amber machine output, red failures. These are fixed ANSI-ish
- * values on purpose -- they are the console world's identity, the same way the
- * page world's vermilion is its own. Every one is high-contrast on the
- * instrument ground.
+ * A scheme moves the ink role colours only, never the ground: the instrument
+ * skin's surface stays the checked night panel, exactly as the page world keeps
+ * its checked paper. Terminal, Phosphor, Amber and Solaris are four classic
+ * families: the default, a green CRT, an amber CRT, and Solarized dark.
  */
-object ConsoleInk {
-	val prompt = Color(0xFF43D17C)
-	val user = Color(0xFF5FD7FF)
-	val bot = Color(0xFF9AE685)
-	val exec = Color(0xFFE5C07B)
-	val fail = Color(0xFFE06C75)
-	val dim = Color(0xFF7F8C8D)
+enum class ConsoleScheme(val palette: ConsolePalette) {
+	Terminal(
+		ConsolePalette(
+			prompt = Color(0xFF43D17C),
+			user = Color(0xFF5FD7FF),
+			bot = Color(0xFF9AE685),
+			exec = Color(0xFFE5C07B),
+			fail = Color(0xFFE06C75),
+			dim = Color(0xFF7F8C8D),
+		),
+	),
+	Phosphor(
+		ConsolePalette(
+			prompt = Color(0xFF4AFF7A),
+			user = Color(0xFF6CFF9A),
+			bot = Color(0xFF8CFFB0),
+			exec = Color(0xFF3BFF63),
+			fail = Color(0xFFFF6B6B),
+			dim = Color(0xFF3F7A52),
+		),
+	),
+	Amber(
+		ConsolePalette(
+			prompt = Color(0xFFFFB000),
+			user = Color(0xFFFFC64D),
+			bot = Color(0xFFFFD97A),
+			exec = Color(0xFFFF9E2C),
+			fail = Color(0xFFFF5C5C),
+			dim = Color(0xFF8A6B33),
+		),
+	),
+	Solaris(
+		ConsolePalette(
+			prompt = Color(0xFF268BD2),
+			user = Color(0xFF2AA198),
+			bot = Color(0xFF859900),
+			exec = Color(0xFFB58900),
+			fail = Color(0xFFDC322F),
+			dim = Color(0xFF586E75),
+		),
+	);
+
+	companion object {
+		fun fromStored(value: String?): ConsoleScheme =
+			entries.firstOrNull { it.name == value } ?: Terminal
+	}
 }
+
+/** The scheme in force for this composition; MainActivity provides it. */
+val LocalConsolePalette = staticCompositionLocalOf { ConsoleScheme.Terminal.palette }
+
+@Composable
+private fun consolePalette(): ConsolePalette = LocalConsolePalette.current
 
 /** The block cursor a terminal leaves at the writing position. */
 @Composable
 fun ConsoleTypingCursor(
 	modifier: Modifier = Modifier,
-	color: Color = ConsoleInk.prompt,
+	color: Color = consolePalette().prompt,
 ) {
 	val transition = rememberInfiniteTransition(label = "typing-cursor")
 	val alpha by transition.animateFloat(
@@ -649,7 +704,7 @@ fun ConsoleChannelTag(user: Boolean, modifier: Modifier = Modifier) {
 	Text(
 		text = if (user) "[USR]" else "[BOT]",
 		style = MaterialTheme.typography.labelSmall,
-		color = if (user) ConsoleInk.user else ConsoleInk.bot,
+		color = if (user) consolePalette().user else consolePalette().bot,
 		modifier = modifier,
 	)
 }

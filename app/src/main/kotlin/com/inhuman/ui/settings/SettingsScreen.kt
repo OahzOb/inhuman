@@ -1,5 +1,6 @@
 package com.inhuman.ui.settings
 
+import com.inhuman.ui.page.ConsoleScheme
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import android.app.LocaleManager
 import android.content.Context
@@ -166,6 +167,8 @@ fun SettingsScreen(
 	onThemeModeChange: (com.inhuman.core.design.ThemeMode) -> Unit = {},
 	onSurfaceFamilyChange: (com.inhuman.core.design.SurfaceFamily) -> Unit = {},
 	onWorkbenchSkinChange: (WorkbenchSkin) -> Unit = {},
+	/** Ink palette for the console world; only that composition reads it. */
+	onConsoleSchemeChange: (ConsoleScheme) -> Unit = {},
 	/** Open with the backup section expanded, for the home reminder's action. */
 	startBackup: Boolean = false,
 	onBackupStarted: () -> Unit = {},
@@ -1819,6 +1822,42 @@ fun SettingsScreen(
 					}
 				}
 				DisplayNote(stringResource(R.string.settings_skin_body))
+				HorizontalDivider(
+					modifier = Modifier.padding(vertical = 8.dp),
+					color = MaterialTheme.colorScheme.outlineVariant,
+				)
+				DisplayGroupTitle(stringResource(R.string.settings_console_scheme_title))
+				FlowRowCompat {
+					ConsoleScheme.entries.forEach { scheme ->
+						FilterChip(
+							selected = state.consoleScheme == scheme,
+							onClick = {
+								viewModel.setConsoleScheme(scheme)
+								onConsoleSchemeChange(scheme)
+							},
+							label = {
+								Text(
+									stringResource(
+										when (scheme) {
+											ConsoleScheme.Terminal -> R.string.settings_console_scheme_terminal
+											ConsoleScheme.Phosphor -> R.string.settings_console_scheme_phosphor
+											ConsoleScheme.Amber -> R.string.settings_console_scheme_amber
+											ConsoleScheme.Solaris -> R.string.settings_console_scheme_solaris
+										},
+									),
+								)
+							},
+							leadingIcon = {
+								Box(
+									modifier = Modifier
+										.size(12.dp)
+										.background(scheme.palette.prompt),
+								)
+							},
+						)
+					}
+				}
+				DisplayNote(stringResource(R.string.settings_console_scheme_body))
 				HorizontalDivider(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,

@@ -1,7 +1,7 @@
 package com.inhuman.ui.chat
 
 import com.inhuman.ui.page.ConsoleTypingCursor
-import com.inhuman.ui.page.ConsoleInk
+import com.inhuman.ui.page.LocalConsolePalette
 import com.inhuman.ui.page.ConsoleChannelTag
 import com.inhuman.ui.page.ConsoleStatusLine
 import com.inhuman.ui.page.ConsolePromptLine
@@ -6446,7 +6446,7 @@ private fun MessageBubble(
 							Text(
 								text = consoleMeta,
 								style = MaterialTheme.typography.labelSmall,
-								color = ConsoleInk.dim,
+								color = LocalConsolePalette.current.dim,
 							)
 							Spacer(Modifier.width(Layout.Space.InMessage))
 							ConsoleChannelTag(user = message.fromUser)
@@ -6788,7 +6788,7 @@ private fun MessageBubble(
 						Text(
 							text = "[RECV]",
 							style = MaterialTheme.typography.labelSmall,
-							color = ConsoleInk.dim,
+							color = LocalConsolePalette.current.dim,
 						)
 					}
 						message.retryNotice?.let { notice ->
@@ -6856,7 +6856,7 @@ private fun MessageBubble(
 				Text(
 					text = "RECV",
 					style = MaterialTheme.typography.labelSmall,
-					color = ConsoleInk.dim,
+					color = LocalConsolePalette.current.dim,
 				)
 			}
 		}

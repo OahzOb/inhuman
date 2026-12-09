@@ -416,6 +416,7 @@ class SecureStore(
 		const val KEY_THEME_MODE = "theme.mode"
 		const val KEY_SURFACE_FAMILY = "theme.surface"
 		const val KEY_WORKBENCH_SKIN = "theme.skin"
+	const val KEY_CONSOLE_SCHEME = "theme.console_scheme"
 
 		/**
 		 * Base URL for update checks, and the separate base URL for uploads.

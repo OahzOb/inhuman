@@ -1,5 +1,7 @@
 package com.inhuman
 
+import com.inhuman.ui.page.LocalConsolePalette
+import com.inhuman.ui.page.ConsoleScheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import com.inhuman.core.design.WorkbenchComposition
@@ -199,6 +201,9 @@ class MainActivity : ComponentActivity() {
 			var workbenchSkin by remember {
 				mutableStateOf(WorkbenchSkin.fromStored(secure.get(SecureStore.KEY_WORKBENCH_SKIN)))
 			}
+			var consoleScheme by remember {
+				mutableStateOf(ConsoleScheme.fromStored(secure.get(SecureStore.KEY_CONSOLE_SCHEME)))
+			}
 			// The bundled serif subset is resolved here, in the app layer where
 			// `res/font` lives; the theme only spends it on skins whose reading
 			// face is serif, and a glyph outside the subset falls back through
@@ -212,7 +217,10 @@ class MainActivity : ComponentActivity() {
 			// set lives in this module because Material fallbacks do, and the
 			// theme only knows which arrangement a skin draws in.
 			val icons = remember(workbenchSkin) { workbenchIconSet(workbenchSkin) }
-			CompositionLocalProvider(LocalWorkbenchIcons provides icons) {
+			CompositionLocalProvider(
+					LocalWorkbenchIcons provides icons,
+					LocalConsolePalette provides consoleScheme.palette,
+				) {
 				InhumanTheme(
 					palette = themePalette,
 					mode = themeMode,
@@ -232,6 +240,7 @@ class MainActivity : ComponentActivity() {
 					onThemeModeChange = { themeMode = it },
 					onSurfaceFamilyChange = { surfaceFamily = it },
 					onWorkbenchSkinChange = { workbenchSkin = it },
+					onConsoleSchemeChange = { consoleScheme = it },
 					deepLinkedConversation = pendingConversationId.value,
 					onDeepLinkConsumed = { pendingConversationId.value = null },
 					shared = pendingShare.value,
@@ -284,6 +293,7 @@ private fun InhumanRoot(
 	onThemeModeChange: (ThemeMode) -> Unit,
 	onSurfaceFamilyChange: (SurfaceFamily) -> Unit,
 	onWorkbenchSkinChange: (WorkbenchSkin) -> Unit,
+	onConsoleSchemeChange: (ConsoleScheme) -> Unit,
 	deepLinkedConversation: String?,
 	onDeepLinkConsumed: () -> Unit,
 	shared: SharedContent?,
@@ -655,6 +665,7 @@ private fun InhumanRoot(
 				onThemeModeChange = onThemeModeChange,
 				onSurfaceFamilyChange = onSurfaceFamilyChange,
 				onWorkbenchSkinChange = onWorkbenchSkinChange,
+				onConsoleSchemeChange = onConsoleSchemeChange,
 				startBackup = startBackupSection,
 				onBackupStarted = { startBackupSection = false },
 				startSection = startSettingsSection,

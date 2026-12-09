@@ -2274,4 +2274,11 @@
 	<string name="settings_backup_estimate">This backup holds about %1$s.</string>
 	<string name="settings_workspace_quota">Workspace size</string>
 	<string name="settings_workspace_quota_body">The ceiling for one workspace. Lowering it deletes nothing: a workspace above it simply cannot grow until you free space.</string>
+
+    <string name="settings_console_scheme_title">Console palette</string>
+    <string name="settings_console_scheme_body">Only the instrument skin’s console world: it moves the role colours (prompt, channels, meter), never the ground.</string>
+    <string name="settings_console_scheme_terminal">Terminal</string>
+    <string name="settings_console_scheme_phosphor">Phosphor</string>
+    <string name="settings_console_scheme_amber">Amber</string>
+    <string name="settings_console_scheme_solaris">Solaris</string>
 </resources>

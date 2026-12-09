@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.page.ConsoleScheme
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -253,6 +254,8 @@ data class SettingsUiState(	/** The workspace ceiling the user chose (see `Works
 	val suggestionsEnabled: Boolean = false,
 	/** Whether the model may name a new conversation on its first reply. */
 	val agentTitleEnabled: Boolean = true,
+	/** The console world's ink palette; only that composition reads it. */
+	val consoleScheme: ConsoleScheme = ConsoleScheme.Terminal,
 	/**
 	 * Whether the anonymous Bilibili read tools are available at all.
 	 *
@@ -540,6 +543,7 @@ class SettingsViewModel(
 			demoMode = secure.get(SecureStore.KEY_DEMO_MODE) == "1",
 			suggestionsEnabled = secure.get(SecureStore.KEY_SUGGESTIONS_ENABLED) == "1",
 			agentTitleEnabled = secure.get(SecureStore.KEY_AGENT_TITLE) != "0",
+			consoleScheme = ConsoleScheme.fromStored(secure.get(SecureStore.KEY_CONSOLE_SCHEME)),
 			bilibiliEnabled = secure.get(SecureStore.KEY_BILIBILI_TOOL_ENABLED) == "1",
 			bilibiliLoggedIn = BilibiliCredentials.fromStoredJson(
 				secure.get(SecureStore.KEY_BILIBILI_SESSION),
@@ -1452,6 +1456,12 @@ class SettingsViewModel(
 	fun setAgentTitleEnabled(enabled: Boolean) {
 		secure.put(SecureStore.KEY_AGENT_TITLE, if (enabled) "1" else "0")
 		_state.value = _state.value.copy(agentTitleEnabled = enabled)
+	}
+
+	/** Ink palette for the console world. Persisted; MainActivity re-reads it. */
+	fun setConsoleScheme(scheme: ConsoleScheme) {
+		secure.put(SecureStore.KEY_CONSOLE_SCHEME, scheme.name)
+		_state.value = _state.value.copy(consoleScheme = scheme)
 	}
 
 	/** Turn the wire timestamp on, off, or on only after a gap. */
