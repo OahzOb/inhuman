@@ -1456,6 +1456,29 @@ fun ChatScreen(
 				}
 			}
 	}
+	// A watchdog for the one move none of the above explains: the viewport lands
+	// somewhere else while nothing is scrolling. If an uploaded log shows one of
+	// these, the states printed say whether a jump was ours or the list was
+	// rebuilt by new content.
+	LaunchedEffect(listState) {
+		var previousIndex = listState.firstVisibleItemIndex
+		snapshotFlow {
+			val firstItem = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+			Triple(firstItem?.index ?: -1, firstItem?.offset ?: 0, listState.isScrollInProgress)
+		}.collect { (index, offset, scrolling) ->
+			if (!scrolling && index >= 0 && previousIndex >= 0 && kotlin.math.abs(index - previousIndex) >= 5) {
+				Diag.i(
+					"scroll",
+					"silent move from=$previousIndex to=$index offset=$offset " +
+						"follow=$followLatest atBottom=$atBottom " +
+						"total=${listState.layoutInfo.totalItemsCount} " +
+						"sinceDragMs=${(System.nanoTime() - lastDragAtNanos) / 1_000_000}",
+				)
+			}
+			if (index >= 0) previousIndex = index
+		}
+	}
+
 	// There is deliberately no `LaunchedEffect(atBottom) { followLatest = true }`
 	// here. A fast fling passes through the bottom for a frame, which turned
 	// following back on mid-gesture and let the next content tick yank the list
@@ -2577,6 +2600,7 @@ fun ChatScreen(
 				if (!followLatest && messages.isNotEmpty() && !searchOpen) {
 					FilledIconButton(
 						onClick = {
+							// A tap that lands within a third of a second of the last drag is almost 							// always the thumb coming to rest on the floating control, not a request 							// to jump; ignoring it keeps a scroll from teleporting to the bottom. 							if (System.nanoTime() - lastDragAtNanos < 350_000_000L) return@FilledIconButton 							Diag.i("scroll", "jump latest tapped first=${listState.firstVisibleItemIndex}")
 							followLatest = true
 							programmaticScroll = true
 							scope.launch {
