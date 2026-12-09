@@ -63,7 +63,13 @@ function Shot([string]$name) {
 		for ($y = 0; $y -lt $bmp.Height; $y += 24) { $sum += $bmp.GetPixel($x, $y).R; $cnt++ }
 	}
 	$mean = $sum / $cnt
-	$script:bgSamples[$name] = @($bmp.GetPixel(30, [int]($bmp.Height * 0.55)), $bmp.GetPixel($bmp.Width - 30, 60))
+	# The page world draws aged carrier edges over its ground, so its copy also
+	# records the centre, where the palette ground is untouched.
+	$script:bgSamples[$name] = @(
+		$bmp.GetPixel(30, [int]($bmp.Height * 0.55)),
+		$bmp.GetPixel($bmp.Width - 30, 60),
+		$bmp.GetPixel([int]($bmp.Width / 2), [int]($bmp.Height * 0.55))
+	)
 	$bmp.Dispose()
 	Write-Host ("  [shot] {0}  mean {1:N1}/255" -f $name, $mean)
 	return [double]$mean
@@ -212,7 +218,7 @@ function NearColor([System.Drawing.Color]$a, [int]$r, [int]$g, [int]$b) {
 $wb = $bgSamples['home-workbench-native'][0]
 $mm = $bgSamples['home-manuscript-native'][0]
 $in = $bgSamples['home-instrument-native'][0]
-$pg = $bgSamples['home-page-native'][0]
+$pg = $bgSamples['home-page-native'][2] # centre: the page''s carrier ageing lives at the edges
 $colourOk = (NearColor $wb 0xF3 0xEF 0xE5) -and (NearColor $mm 0xE8 0xDB 0xBD) -and (NearColor $in 0x0C 0x12 0x16) -and (NearColor $pg 0xF3 0xEF 0xE5)
 Write-Host ("  grounds match the skins' families: {0}  wb=0x{1:X6} mm=0x{2:X6} inst=0x{3:X6} page=0x{4:X6}" -f $colourOk, ($wb.ToArgb() -band 0xFFFFFF), ($mm.ToArgb() -band 0xFFFFFF), ($in.ToArgb() -band 0xFFFFFF), ($pg.ToArgb() -band 0xFFFFFF))
 if (-not $colourOk) { throw 'a skin did not carry its family ground' }
