@@ -1822,47 +1822,52 @@ fun SettingsScreen(
 					}
 				}
 				DisplayNote(stringResource(R.string.settings_skin_body))
-				HorizontalDivider(
-					modifier = Modifier.padding(vertical = 8.dp),
-					color = MaterialTheme.colorScheme.outlineVariant,
-				)
-				DisplayGroupTitle(stringResource(R.string.settings_console_scheme_title))
-				FlowRowCompat {
-					ConsoleScheme.entries.forEach { scheme ->
-						FilterChip(
-							selected = state.consoleScheme == scheme,
-							onClick = {
-								viewModel.setConsoleScheme(scheme)
-								onConsoleSchemeChange(scheme)
-							},
-							label = {
-								Text(
-									stringResource(
-										when (scheme) {
-											ConsoleScheme.Terminal -> R.string.settings_console_scheme_terminal
-											ConsoleScheme.Phosphor -> R.string.settings_console_scheme_phosphor
-											ConsoleScheme.Amber -> R.string.settings_console_scheme_amber
-											ConsoleScheme.Solaris -> R.string.settings_console_scheme_solaris
-											ConsoleScheme.Gnome -> R.string.settings_console_scheme_gnome
-							ConsoleScheme.Ubuntu -> R.string.settings_console_scheme_ubuntu
-							ConsoleScheme.Dracula -> R.string.settings_console_scheme_dracula
-							ConsoleScheme.Nord -> R.string.settings_console_scheme_nord
-							ConsoleScheme.Gruvbox -> R.string.settings_console_scheme_gruvbox
-										},
-									),
-								)
-							},
-							leadingIcon = {
-								Box(
-									modifier = Modifier
-										.size(12.dp)
-										.background(scheme.palette.prompt),
-								)
-							},
-						)
+				// A console palette only means something in the instrument world; in
+				// the other worlds the group is noise between the skin rows and the
+				// theme rows. Every world-specific control follows this rule.
+				if (state.workbenchSkin == WorkbenchSkin.Instrument) {
+					HorizontalDivider(
+						modifier = Modifier.padding(vertical = 8.dp),
+						color = MaterialTheme.colorScheme.outlineVariant,
+					)
+					DisplayGroupTitle(stringResource(R.string.settings_console_scheme_title))
+					FlowRowCompat {
+						ConsoleScheme.entries.forEach { scheme ->
+							FilterChip(
+								selected = state.consoleScheme == scheme,
+								onClick = {
+									viewModel.setConsoleScheme(scheme)
+									onConsoleSchemeChange(scheme)
+								},
+								label = {
+									Text(
+										stringResource(
+											when (scheme) {
+												ConsoleScheme.Terminal -> R.string.settings_console_scheme_terminal
+												ConsoleScheme.Phosphor -> R.string.settings_console_scheme_phosphor
+												ConsoleScheme.Amber -> R.string.settings_console_scheme_amber
+												ConsoleScheme.Solaris -> R.string.settings_console_scheme_solaris
+												ConsoleScheme.Gnome -> R.string.settings_console_scheme_gnome
+												ConsoleScheme.Ubuntu -> R.string.settings_console_scheme_ubuntu
+												ConsoleScheme.Dracula -> R.string.settings_console_scheme_dracula
+												ConsoleScheme.Nord -> R.string.settings_console_scheme_nord
+												ConsoleScheme.Gruvbox -> R.string.settings_console_scheme_gruvbox
+											},
+										),
+									)
+								},
+								leadingIcon = {
+									Box(
+										modifier = Modifier
+											.size(12.dp)
+											.background(scheme.palette.prompt),
+									)
+								},
+							)
+						}
 					}
+					DisplayNote(stringResource(R.string.settings_console_scheme_body))
 				}
-				DisplayNote(stringResource(R.string.settings_console_scheme_body))
 				HorizontalDivider(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,
@@ -1939,7 +1944,7 @@ fun SettingsScreen(
 							},
 						)
 					}
-				}
+			}
 				HorizontalDivider(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,
