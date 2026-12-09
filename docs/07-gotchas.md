@@ -2202,6 +2202,19 @@ screen. The wrapper now always emits one `MaterialTheme` (Terminal passes the
 scheme through unchanged) and the system-bar effect is unconditional with a
 themed guard inside, so changing a palette never changes the layout tree.
 
+### B57. A picture whose header cannot be measured still moved the rows — **FIXED**
+
+The ratio prefetch is best-effort: a conversation with 184 messages reported
+`missing=37 loaded=33`, so four inline images never received a ratio. For those
+the transcript showed a one-line missing note (or the renderer placeholder) and
+the row grew into a picture when the bitmap decoded, moving every row below —
+the jump that survived the prefetch fix. Both image paths now decide the height
+before the bitmap exists: a measured ratio reserves the exact height, an
+unmeasured one reserves a fixed 16:9 box and the picture is fitted inside it.
+A fixed box is a visible placeholder while a picture is missing, which is
+honest; a row that changes height under the reader is not. The prefetch log now
+also reports `failed=` so an unreadable header is visible in an uploaded log.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.

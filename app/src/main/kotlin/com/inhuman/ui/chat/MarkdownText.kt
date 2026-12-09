@@ -1,5 +1,7 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.foundation.layout.Spacer
@@ -188,18 +190,57 @@ private fun TappableImage(
 ) {
 	val url = markdownImageUrl(model.content)
 	val bitmap = url?.let { images[it] }
-	// While the bitmap decodes, reserve the finished height from the header
-	// ratio: a placeholder that grows into a 420dp picture after the row is
-	// placed makes the transcript jump under a fling (B34's class of bug).
-	if (url != null && bitmap == null && !inline) {
-		val ratio = imageRatios[url]
-		if (ratio != null && ratio > 0f) {
+	val ratio = url?.let { imageRatios[it] }
+	// Non-inline pictures decide their height before the bitmap exists. A known
+	// header ratio reserves the exact finished height; a file whose header could
+	// not be measured gets a fixed 16:9 box and the picture is fitted inside it.
+	// Both keep the row height final, so a late decode can never grow the row and
+	// move every reply below it -- the jump that kept surviving the ratio
+	// prefetch because a few images simply cannot be measured.
+	if (url != null && !inline) {
+		if (ratio == null || ratio <= 0f) {
+			BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+				val reserved = minOf(maxWidth * 9f / 16f, 420.dp)
+				Box(
+					modifier = Modifier
+						.fillMaxWidth()
+						.height(reserved)
+						.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+						.clickable(enabled = bitmap != null) { onClick(url) },
+					contentAlignment = Alignment.Center,
+				) {
+					bitmap?.let { decoded ->
+						Image(
+							bitmap = decoded,
+							contentDescription = null,
+							contentScale = ContentScale.Fit,
+							modifier = Modifier.fillMaxSize(),
+						)
+					}
+				}
+			}
+			return
+		}
+		if (bitmap == null) {
 			BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
 				val reserved = minOf(maxWidth / ratio, 420.dp)
 				Spacer(Modifier.fillMaxWidth().height(reserved))
 			}
 			return
 		}
+		Box(
+			modifier = Modifier
+				.fillMaxWidth()
+				.clickable { onClick(url) },
+		) {
+			Image(
+				bitmap = bitmap,
+				contentDescription = null,
+				contentScale = ContentScale.Fit,
+				modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+			)
+		}
+		return
 	}
 	if (url == null || bitmap == null) {
 		if (inline) {
@@ -211,18 +252,13 @@ private fun TappableImage(
 	}
 	Box(
 		modifier = Modifier
-			.then(if (inline) Modifier else Modifier.fillMaxWidth())
 			.clickable { onClick(url) },
 	) {
 		Image(
 			bitmap = bitmap,
 			contentDescription = null,
 			contentScale = ContentScale.Fit,
-			modifier = if (inline) {
-				Modifier.sizeIn(maxWidth = 240.dp, maxHeight = 240.dp)
-			} else {
-				Modifier.fillMaxWidth().heightIn(max = 420.dp)
-			},
+			modifier = Modifier.sizeIn(maxWidth = 240.dp, maxHeight = 240.dp),
 		)
 	}
 }

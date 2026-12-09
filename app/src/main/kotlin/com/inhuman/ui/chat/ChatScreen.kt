@@ -1900,7 +1900,8 @@ fun ChatScreen(
 				loaded.forEach { (path, ratio) -> transcriptImageRatios[path] = ratio }
 				Diag.i(
 					"image",
-					"ratios msgs=${messages.size} missing=${missing.size} loaded=${loaded.size}",
+					"ratios msgs=${messages.size} missing=${missing.size} loaded=${loaded.size} " +
+						"failed=${missing.size - loaded.size}",
 				)
 			}
 			// The turn index is derived once per publish in the view model, off

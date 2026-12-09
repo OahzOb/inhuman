@@ -266,21 +266,41 @@ internal fun ReplyMarkdown(
 					is ReplyImages.Segment.Image -> {
 						val bitmap = workspaceImages[segment.path]
 						val ratio = imageRatios[segment.path]
-						if (bitmap == null && ratio != null && ratio > 0f) {
-							// Reserve the finished height while the decode runs: a
-							// missing-image line that grows into a 420dp picture
-							// moves every row below it (B34's jump class).
+						// Unknown ratio: a fixed 16:9 box decides the height before the
+						// bitmap exists, so the row never grows when the decode lands.
+						// A few files cannot be measured at all, and the old one-line
+						// missing note grew into a 420dp picture -- the jump that kept
+						// surviving the ratio prefetch.
+						if (ratio == null || ratio <= 0f) {
+							LaunchedEffect(segment.path) {
+								com.inhuman.core.common.diag.Diag.i("image", "unknown ratio, fixed box")
+							}
+							BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+								val reserved = minOf(maxWidth * 9f / 16f, 420.dp)
+								Box(
+									modifier = Modifier
+										.fillMaxWidth()
+										.height(reserved)
+										.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+										.clickable(enabled = bitmap != null) { viewing = segment.path },
+									contentAlignment = Alignment.Center,
+								) {
+									bitmap?.let { decoded ->
+										Image(
+											bitmap = decoded,
+											contentDescription = null,
+											contentScale = ContentScale.Fit,
+											modifier = Modifier.fillMaxSize(),
+										)
+									}
+								}
+							}
+						} else if (bitmap == null) {
+							// Reserve the finished height while the decode runs.
 							BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
 								val reserved = minOf(maxWidth / ratio, 420.dp)
 								Spacer(Modifier.fillMaxWidth().height(reserved))
 							}
-						} else if (bitmap == null) {
-							// A placeholder that later grows is the image jump; the diagnostic line makes 	// the case identifiable in an uploaded log. 	LaunchedEffect(segment.path) { 		com.inhuman.core.common.diag.Diag.i( 			"image", 			"segment placeholder ratioMissing=${ratio == null} bitmap=null", 		) 	}
-							Text(
-								text = stringResource(R.string.chat_images_missing_one, segment.path),
-								style = MaterialTheme.typography.labelSmall,
-								color = MaterialTheme.colorScheme.error,
-							)
 						} else {
 							Box(
 								modifier = Modifier
