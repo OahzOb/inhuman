@@ -3,6 +3,7 @@ package com.inhuman.ui.chat
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.ai.provider.comfy.ComfyLimits
+import com.inhuman.core.ai.provider.comfy.ComfyRecipe
 import com.inhuman.core.ai.provider.comfy.ComfyNodeWhitelist
 import com.inhuman.core.ai.provider.comfy.ComfyRecipeCodec
 import com.inhuman.core.ai.provider.comfy.ComfyRecipeResult
@@ -11,6 +12,7 @@ import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.core.common.diag.Diag
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -130,6 +132,20 @@ class ComfyRecipeTool(
 				append(if (saved.isEmpty()) "(none)" else saved.joinToString(", "))
 				append("\nallowed node classes for a recipe you write: ")
 				append(classes)
+				// The class list alone is not enough: a node with a missing required
+				// input is accepted here and refused by the server *after* a render
+				// has been queued. One line per class removes that guesswork.
+				append("\nrequired inputs per class (a node missing one is refused by the server):")
+				for (name in ComfyNodeWhitelist.classes.sorted()) {
+					val schema = runCatching { client.nodeSchema(name) }.getOrNull() ?: continue
+					append("\n  ")
+					append(name)
+					append(": ")
+					append(
+						if (schema.inputNames.isEmpty()) "(none)"
+						else schema.inputNames.sorted().joinToString(", "),
+					)
+				}
 			},
 		)
 	}
@@ -155,6 +171,12 @@ class ComfyRecipeTool(
 						isError = true,
 					)
 				}
+				// Legal classes, but are their inputs complete? A node missing a
+				// required input costs a full render when the server refuses it, and
+				// the refusal names only one node at a time.
+				schemaProblems(recipe)?.let { shape ->
+					return ToolResult("the recipe was refused: $shape", isError = true)
+				}
 				recipes.save(recipe)
 				Diag.i("comfy", "recipe saved name=${recipe.name} nodes=${recipe.nodeIds.size}")
 				return ToolResult.ok(
@@ -164,5 +186,28 @@ class ComfyRecipeTool(
 				)
 			}
 		}
+	}
+
+	/**
+	 * The first node whose required inputs are not all present, or null.
+	 *
+	 * A link (`[id, output]`) counts as present: the value is supplied by another
+	 * node, not written into this one. A class the server does not describe is
+	 * skipped -- `client.validate` already reported unknown classes.
+	 */
+	private suspend fun schemaProblems(recipe: ComfyRecipe): String? {
+		for (id in recipe.workflow.keys) {
+			val node = runCatching { recipe.workflow[id]?.jsonObject }.getOrNull() ?: continue
+			val className = node["class_type"]?.jsonPrimitive?.contentOrNull ?: continue
+			val schema = runCatching { client.nodeSchema(className) }.getOrNull() ?: continue
+			if (schema.requiredNames.isEmpty()) continue
+			val inputs = node["inputs"]?.let { runCatching { it.jsonObject }.getOrNull() }
+			val missing = schema.requiredNames.filter { inputs?.get(it) == null }
+			if (missing.isNotEmpty()) {
+				return "node $id ($className) is missing required input(s): " +
+					missing.joinToString(", ")
+			}
+		}
+		return null
 	}
 }

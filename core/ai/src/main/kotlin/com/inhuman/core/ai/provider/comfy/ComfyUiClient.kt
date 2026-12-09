@@ -38,7 +38,19 @@ sealed interface ComfyRun {
 }
 
 /** A node schema as `/object_info` describes it, reduced to what is validated. */
-data class ComfyNodeSchema(val className: String, val inputNames: Set<String>)
+data class ComfyNodeSchema(
+	val className: String,
+	/** Every input the server lists, required or optional (used by `inspect`). */
+	val inputNames: Set<String>,
+	/**
+	 * The inputs the server refuses to run without.
+	 *
+	 * Kept apart from [inputNames] because they answer different questions: a
+	 * recipe may legally omit an optional input, and refusing it for that would be
+	 * a worse bug than the one the check exists for.
+	 */
+	val requiredNames: Set<String> = inputNames,
+)
 
 /**
  * The ComfyUI HTTP API, as much of it as this app uses.
@@ -229,7 +241,9 @@ class ComfyUiClient(
 			for (section in listOf("required", "optional")) {
 				input?.get(section)?.jsonObject?.keys?.let { names += it }
 			}
-			ComfyNodeSchema(className, names)
+			val required = linkedSetOf<String>()
+			input?.get("required")?.jsonObject?.keys?.let { required += it }
+			ComfyNodeSchema(className, names, required)
 		}
 	}
 
