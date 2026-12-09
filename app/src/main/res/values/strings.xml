@@ -1568,6 +1568,8 @@
 	<string name="chat_speech_empty">There is no text to read.</string>
 	<string name="chat_rewind_turn">Rewind this turn</string>
 	<string name="chat_changed_files">Changed files</string>
+    <string name="chat_changed_files_more">Show the other %1$d files</string>
+    <string name="chat_changed_files_less">Collapse the file list</string>
 	<string name="chat_attach_image">Attach an image</string>
 	<string name="chat_attach_from_files">Choose from files</string>
 	<string name="chat_attach_take_photo">Take a photo</string>

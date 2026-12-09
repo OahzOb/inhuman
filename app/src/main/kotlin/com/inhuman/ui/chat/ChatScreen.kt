@@ -7498,6 +7498,13 @@ private fun ChangedFilesSummary(
 	changes: List<WorkspaceChange>,
 	modifier: Modifier = Modifier,
 ) {
+	// A long change list used to run the whole height of the transcript: twenty
+	// touched files became twenty lines under one reply. Four are enough to
+	// recognise the work; the rest sit behind one tap and the count says how
+	// many. The expansion is per message and keyed by the list itself.
+	var expanded by remember(changes) { mutableStateOf(false) }
+	val collapsedLimit = 4
+	val shown = if (expanded) changes else changes.take(collapsedLimit)
 	Column(
 		modifier = modifier.fillMaxWidth(),
 		verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -7507,7 +7514,7 @@ private fun ChangedFilesSummary(
 			style = MaterialTheme.typography.labelLarge,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
-		changes.forEach { change ->
+		shown.forEach { change ->
 			Text(
 				text = "${changeMark(change.kind)} ${change.path}",
 				style = MaterialTheme.typography.bodySmall,
@@ -7517,6 +7524,20 @@ private fun ChangedFilesSummary(
 					WorkspaceChange.Kind.Modified -> MaterialTheme.colorScheme.onSurface
 					WorkspaceChange.Kind.Deleted -> MaterialTheme.colorScheme.error
 				},
+			)
+		}
+		if (changes.size > collapsedLimit) {
+			Text(
+				text = if (expanded) {
+					stringResource(R.string.chat_changed_files_less)
+				} else {
+					stringResource(R.string.chat_changed_files_more, changes.size - collapsedLimit)
+				},
+				style = MaterialTheme.typography.labelLarge,
+				color = MaterialTheme.colorScheme.primary,
+				modifier = Modifier
+					.clickable { expanded = !expanded }
+					.padding(vertical = 4.dp),
 			)
 		}
 	}

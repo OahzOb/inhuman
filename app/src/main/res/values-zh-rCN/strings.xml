@@ -1543,6 +1543,8 @@
 	<string name="chat_speech_empty">没有可朗读的文字。</string>
 	<string name="chat_rewind_turn">回退这一回合</string>
 	<string name="chat_changed_files">更改的文件</string>
+    <string name="chat_changed_files_more">展开其余 %1$d 个文件</string>
+    <string name="chat_changed_files_less">收起文件列表</string>
 	<string name="chat_attach_image">添加图片</string>
 	<string name="chat_attach_from_files">从文件中选择</string>
 	<string name="chat_attach_take_photo">拍照</string>
