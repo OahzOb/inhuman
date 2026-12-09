@@ -446,8 +446,8 @@ class ComfyImageTool(
 			}
 			return ToolResult.ok(
 				"Submitted job ${submitted.promptId} ($where, recipe ${recipe.name}, seed $seed). " +
-					"Nothing is saved yet: call comfy_job action=\"status\" id=${submitted.promptId} " +
-					"to check it, action=\"collect\" to save the image, or action=\"cancel\" to drop it.",
+					"Nothing is saved yet: call comfy_job action=\"collect\" id=${submitted.promptId} and it " +
+					"will wait for the render, then save the image. action=\"cancel\" drops it.",
 			)
 		}
 

@@ -362,3 +362,35 @@ Matching the base model still matters more than the strength: an SDXL-base LoRA
 does almost nothing on an Illustrious finetune (§8). Verified on this server with
 `offset-detail-sdxl.safetensors` injected into a plain txt2img graph: 16.1 s,
 832×1216, image produced.
+
+### Waiting is a tool's job, not the model's
+
+A model has no way to sleep. Given a job it cannot finish waiting for, it does the
+only thing it can: it calls again. The uploaded conversation shows the shape of
+that failure verbatim -- *"I can't sleep... I can call status repeatedly"* -- and
+**101 `comfy_job` calls** later the turn died on its tool-call budget, with the
+render still going.
+
+So the waiting happens inside the tool:
+
+| call | behaviour |
+| --- | --- |
+| `status` | one peek, never blocks |
+| `wait` | blocks up to `timeout` (default 180 s, max 300 s) and reports the result |
+| `collect` | blocks the same way, **then saves the image** -- the default for "give me the picture" |
+| `collect now=true` | the old non-blocking behaviour, for a poll you actually want |
+
+A wait that runs out is **not an error**: the job is fine, and the message says how
+long it has been going and where it is, so the next call is another `wait` rather
+than a "failed" report about a healthy render.
+
+The cost model is the reason: polling from inside a tool is one HTTP GET on the
+device's own connection; polling from inside the model is a whole conversation
+round trip per poll, and the turn has a budget for those.
+
+Two things worth knowing about heavy graphs, from the same conversation: a
+1672×2444 two-pass render followed by a 4× upscale is 65 megapixels (the server
+wrote 74 MB), and it takes minutes, not seconds. Ask for `upscale-2x` unless the
+target really needs 4×, and remember that a long render outliving the turn is a
+delivery problem, not a rendering one -- the file is still on the server and a
+later `collect` fetches it.

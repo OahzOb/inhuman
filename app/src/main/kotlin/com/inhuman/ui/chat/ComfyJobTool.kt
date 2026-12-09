@@ -3,6 +3,7 @@ package com.inhuman.ui.chat
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.ai.provider.comfy.ComfyCancelPlan
+import com.inhuman.core.ai.provider.comfy.ComfyJobWait
 import com.inhuman.core.ai.provider.comfy.ComfyRun
 import com.inhuman.core.ai.provider.comfy.ComfyUiClient
 import com.inhuman.core.common.diag.Diag
@@ -59,7 +60,7 @@ internal class ComfyJobTool(
 		"properties" to mapOf(
 			"action" to mapOf(
 				"type" to "string",
-				"enum" to listOf("list", "status", "collect", "cancel"),
+				"enum" to listOf("list", "status", "wait", "collect", "cancel"),
 				"description" to "What to do with the job.",
 			),
 			"id" to mapOf(
@@ -67,6 +68,19 @@ internal class ComfyJobTool(
 				"description" to
 					"The prompt id returned by comfy_image when it was called with " +
 					"wait=false. Required for status, collect and cancel; ignored by list.",
+			),
+			"timeout" to mapOf(
+				"type" to "integer",
+				"description" to
+					"Seconds to block for wait/collect, default 180, max 300. Do not poll: one " +
+					"call blocks on the device until the render ends. A wait that runs out is " +
+					"not a failure and its message says how far along the job is.",
+			),
+			"now" to mapOf(
+				"type" to "boolean",
+				"description" to
+					"For collect: return immediately instead of waiting, if you only want to " +
+					"check whether it is done. Default false -- collect waits.",
 			),
 			"path" to mapOf(
 				"type" to "string",
@@ -120,32 +134,74 @@ internal class ComfyJobTool(
 			}
 		}
 
-		return when (val run = client.run(id)) {
+		if (action !in setOf("status", "wait", "collect")) {
+			return ToolResult(
+				"unknown action \"$action\"; use list, status, wait, collect or cancel",
+				isError = true,
+			)
+		}
+
+		// `status` is a peek. `wait` and `collect` block until the job ends or the
+		// wait runs out -- because a model with no blocking wait has no way to pass
+		// time, and the only other option it has is polling until the turn's tool
+		// budget is gone (101 calls in the conversation that prompted this).
+		val blocking = action != "status" &&
+			arguments["now"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() != true
+		val timeoutSeconds = ComfyJobWait.seconds(
+			arguments["timeout"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
+		)
+		val run = if (blocking) awaitJob(id, timeoutSeconds) else client.run(id)
+
+		return when (run) {
 			is ComfyRun.Completed -> {
 				val image = run.images.firstOrNull()
 					?: return ToolResult("$id finished without an image", isError = true)
-				if (action == "status") {
-					return ToolResult.ok("$id finished: ${image.filename}. Collect it to save a copy.")
-				}
-				if (action != "collect") {
-					return ToolResult("unknown action \"$action\"", isError = true)
+				if (action == "status" || action == "wait") {
+					return ToolResult.ok(
+						"$id finished: ${image.filename}." +
+							if (action == "status") " Collect it to save a copy." else "",
+					)
 				}
 				collect(id, image, arguments["path"]?.jsonPrimitive?.contentOrNull)
 			}
 			is ComfyRun.Failed -> ToolResult("$id failed on the server: ${run.message}", isError = true)
 			ComfyRun.Pending -> {
-				val queue = client.queue()
-				val position = queue?.position(id)
-				ToolResult.ok(
-					when {
-						position == 0 -> "$id is running now."
-						position != null -> "$id is queued at position $position."
-						else -> "$id is not in the queue and has not finished: the server may have " +
-							"been restarted, or it is between queues."
-					},
-				)
+				val position = runCatching { client.queue()?.position(id) }.getOrNull()
+				if (blocking) {
+					// Not an error: the render is fine, it is just slower than the wait.
+					ToolResult.ok(ComfyJobWait.timeoutMessage(id, timeoutSeconds, position))
+				} else {
+					ToolResult.ok(
+						when {
+							position == 0 -> "$id is running now."
+							position != null -> "$id is queued at position $position."
+							else -> "$id is not in the queue and has not finished: the server may " +
+								"have been restarted, or it is between queues."
+						},
+					)
+				}
 			}
 		}
+	}
+
+	/**
+	 * Poll the server ourselves until the job ends or [timeoutSeconds] passes.
+	 *
+	 * The polling is cheap and local: one small GET every 1.5 s, on the device's own
+	 * connection, costing nothing in the turn's budget -- which is the whole point.
+	 */
+	private suspend fun awaitJob(id: String, timeoutSeconds: Int): ComfyRun {
+		val deadline = System.currentTimeMillis() + timeoutSeconds * 1000L
+		while (System.currentTimeMillis() < deadline) {
+			val run = runCatching { client.run(id) }.getOrElse {
+				// A transient failure must not lose a render that is still going.
+				kotlinx.coroutines.delay(1500)
+				return@getOrElse ComfyRun.Pending
+			}
+			if (run !is ComfyRun.Pending) return run
+			kotlinx.coroutines.delay(1500)
+		}
+		return runCatching { client.run(id) }.getOrDefault(ComfyRun.Pending)
 	}
 
 	/** Fetch a finished job's bytes and save them, refusing to overwrite. */
