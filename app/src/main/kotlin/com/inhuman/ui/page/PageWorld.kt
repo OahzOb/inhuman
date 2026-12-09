@@ -807,10 +807,10 @@ fun Modifier.pageBindingHoles(color: Color, x: Dp): Modifier = drawBehind {
 fun PagePaperGrain(modifier: Modifier = Modifier) {
 	val ink = MaterialTheme.colorScheme.onSurface
 	val warm = MaterialTheme.colorScheme.primary
+	// Aged paper is warm-brown; the palette ground stays checked at the centre.
 	val aged = Color(0xFF8A6A3E)
-	val char = Color(0xFF2B1B12)
-	val ember = Color(0xFFB4531F)
 	Canvas(modifier = modifier) {
+		// Laid and chain lines: the sheet's structure.
 		val laidGap = 3.2.dp.toPx()
 		var y = laidGap
 		while (y < size.height) {
@@ -823,74 +823,32 @@ fun PagePaperGrain(modifier: Modifier = Modifier) {
 			drawLine(warm.copy(alpha = 0.014f), Offset(x, 0f), Offset(x, size.height), 0.6.dp.toPx())
 			x += chainGap
 		}
-		val band = 26.dp.toPx()
+		// Handling: the sheet yellows from its edges inward; the centre keeps
+		// the palette ground so the skin-family sample still reads it there.
+		val band = 30.dp.toPx()
 		drawRect(
-			brush = Brush.verticalGradient(listOf(aged.copy(alpha = 0.10f), Color.Transparent), 0f, band),
+			brush = Brush.verticalGradient(listOf(aged.copy(alpha = 0.13f), Color.Transparent), 0f, band),
 			size = Size(size.width, band),
 		)
 		drawRect(
-			brush = Brush.verticalGradient(listOf(Color.Transparent, aged.copy(alpha = 0.12f)), size.height - band, size.height),
+			brush = Brush.verticalGradient(listOf(Color.Transparent, aged.copy(alpha = 0.16f)), size.height - band, size.height),
 			topLeft = Offset(0f, size.height - band),
 			size = Size(size.width, band),
 		)
 		drawRect(
-			brush = Brush.horizontalGradient(listOf(aged.copy(alpha = 0.12f), Color.Transparent), 0f, band),
+			brush = Brush.horizontalGradient(listOf(aged.copy(alpha = 0.15f), Color.Transparent), 0f, band),
 			size = Size(band, size.height),
 		)
 		drawRect(
-			brush = Brush.horizontalGradient(listOf(Color.Transparent, aged.copy(alpha = 0.10f)), size.width - band, size.width),
+			brush = Brush.horizontalGradient(listOf(Color.Transparent, aged.copy(alpha = 0.13f)), size.width - band, size.width),
 			topLeft = Offset(size.width - band, 0f),
 			size = Size(band, size.height),
 		)
-		var seed = 0x0A6E1234
-		fun next(): Float {
-			seed = seed * 1103515245 + 12345
-			return ((seed ushr 8) and 0xFFFF).toFloat() / 65535f
-		}
-		repeat(22) {
-			val fx = next()
-			val fy = next()
-			val edge = minOf(fx, fy, 1f - fx, 1f - fy)
-			if (edge <= 0.10f) {
-				val cx = fx * size.width
-				val cy = fy * size.height
-				val r = (1.2f + next() * 3.4f).dp.toPx()
-				drawCircle(aged.copy(alpha = 0.10f + next() * 0.10f), r, Offset(cx, cy))
-				drawCircle(aged.copy(alpha = 0.05f), r * 2.1f, Offset(cx, cy))
-			}
-		}
+		// Two fold creases: a sheet that was folded and unfolded many times.
 		for (fraction in listOf(0.34f, 0.67f)) {
 			val cy = size.height * fraction
 			drawLine(ink.copy(alpha = 0.020f), Offset(0f, cy), Offset(size.width, cy), 1.dp.toPx())
 			drawLine(ink.copy(alpha = 0.010f), Offset(0f, cy + 2.dp.toPx()), Offset(size.width, cy + 2.dp.toPx()), 1.dp.toPx())
-		}
-		val burnTop = size.height * 0.18f
-		val burnBottom = size.height * 0.50f
-		val maxDepth = 13.dp.toPx()
-		var by = burnTop
-		while (by < burnBottom) {
-			val t = (by - burnTop) / (burnBottom - burnTop)
-			val envelope = kotlin.math.sin(t * Math.PI.toFloat()).coerceAtLeast(0f)
-			val noise = 0.45f + 0.30f * kotlin.math.sin(by * 0.21f) + 0.25f * kotlin.math.sin(by * 0.73f + 1.3f)
-			val depth = (maxDepth * envelope * noise.coerceIn(0.15f, 1f)) + 1.5.dp.toPx()
-			drawRect(
-				color = char.copy(alpha = 0.35f + 0.35f * envelope),
-				topLeft = Offset(0f, by),
-				size = Size(depth, 2.dp.toPx()),
-			)
-			drawLine(
-				color = ember.copy(alpha = 0.22f + 0.20f * envelope),
-				start = Offset(depth, by),
-				end = Offset(depth + 1.5.dp.toPx(), by),
-				strokeWidth = 1.2.dp.toPx(),
-			)
-			by += 2.dp.toPx()
-		}
-		repeat(14) {
-			val ey = burnTop + (burnBottom - burnTop) * next()
-			val ex = next() * maxDepth * 1.6f
-			val r = (0.6f + next() * 1.2f).dp.toPx()
-			drawCircle(ember.copy(alpha = 0.20f + next() * 0.20f), r, Offset(ex, ey))
 		}
 	}
 }
