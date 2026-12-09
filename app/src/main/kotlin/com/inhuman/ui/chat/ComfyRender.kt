@@ -1,6 +1,7 @@
 package com.inhuman.ui.chat
 
 import com.inhuman.core.ai.provider.comfy.ComfyRecipe
+import com.inhuman.core.ai.provider.comfy.ComfyRecipeModels
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.ai.provider.comfy.ComfyRun
 import com.inhuman.core.ai.provider.comfy.ComfySubmit
@@ -114,6 +115,10 @@ object ComfyRender {
 		/** Internal: set on the single automatic retry after a blank frame. */
 		retried: Boolean = false,
 	): ComfyRenderResult {
+		// The shape is legal; the files may still not exist there. Checked before
+		// the job is queued, because the server's own complaint arrives after the
+		// wait and never lists what it does have.
+		missingModels(client, recipe)?.let { throw ComfyUiException(it) }
 		val started = System.currentTimeMillis()
 		val queuedBehind = runCatching { client.queueDepth() }.getOrNull() ?: 0
 		if (queuedBehind > 0) {
@@ -223,6 +228,41 @@ object ComfyRender {
 		}
 		bitmap.recycle()
 		return total > 0 && dark == total
+	}
+
+	/**
+	 * The first model file this recipe names that the server does not have, or
+	 * null when everything resolves.
+	 *
+	 * One round trip per list, and only for the kinds the recipe actually uses:
+	 * most renders name a checkpoint and nothing else. A list that cannot be read
+	 * is skipped rather than treated as empty -- a server that is down should not
+	 * be reported as "it has 0 files".
+	 */
+	private suspend fun missingModels(client: ComfyUiClient, recipe: ComfyRecipe): String? {
+		val references = ComfyRecipeModels.references(recipe.workflow)
+		if (references.isEmpty()) return null
+		val lists = mutableMapOf<ComfyRecipeModels.Kind, List<String>>()
+		for (kind in references.map { it.kind }.distinct()) {
+			val list = runCatching {
+				when (kind) {
+					ComfyRecipeModels.Kind.Checkpoint -> client.checkpoints()
+					ComfyRecipeModels.Kind.UpscaleModel -> client.upscaleModels()
+					ComfyRecipeModels.Kind.Lora -> client.loras()
+				}
+			}.getOrNull() ?: continue
+			lists[kind] = list
+		}
+		for (reference in references) {
+			val list = lists[reference.kind] ?: continue
+			if (reference.value in list) continue
+			val available = list.take(8).joinToString(", ")
+			val more = if (list.size > 8) ", …" else ""
+			return "the server has no ${reference.value} (" +
+				"${reference.kind.name.lowercase()}): it has ${list.size} file(s)" +
+				if (available.isEmpty()) "" else ": $available$more"
+		}
+		return null
 	}
 
 	/** Poll until the job finishes, fails, or the budget runs out. */
