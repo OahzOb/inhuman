@@ -117,6 +117,12 @@ fun CollapsibleSection(
 			}
 		}
 	}
+	LaunchedEffect(expanded) {
+		Diag.i("ui", "section name=${logName ?: "unnamed"} expanded=$expanded")
+	}
+	LaunchedEffect(expanded) {
+		Diag.i("ui", "section name=${logName ?: "unnamed"} expanded=$expanded")
+	}
 
 	Column(
 		modifier = modifier
@@ -127,7 +133,9 @@ fun CollapsibleSection(
 			)
 			// Animates the open and close rather than jumping, so it reads as
 			// the same object changing shape rather than as content appearing.
-			.animateContentSize(),
+			// Height changes are instant while the scroll pull is being chased: an
+			// animating height is a value that changes every frame, and a finger on
+			// the transcript feels that as being dragged.
 	) {
 		Row(
 			modifier = Modifier
