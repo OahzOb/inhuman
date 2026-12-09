@@ -8265,6 +8265,22 @@ private fun Composer(
 						)
 					}
 					if (voiceEnabled) {
+						if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+							TextButton(
+								onClick = { toggleVoice() },
+								enabled = enabled && !isStreaming && !isCompacting && !voiceBusy,
+							) {
+								Text(
+									text = if (recording) "[ STOP ]" else "[ MIC ]",
+									style = MaterialTheme.typography.labelLarge,
+									color = if (recording) {
+										MaterialTheme.colorScheme.primary
+									} else {
+										MaterialTheme.colorScheme.onSurfaceVariant
+									},
+								)
+							}
+						} else {
 						IconButton(
 							onClick = { toggleVoice() },
 							enabled = enabled && !isStreaming && !isCompacting && !voiceBusy,
@@ -8280,6 +8296,7 @@ private fun Composer(
 									MaterialTheme.colorScheme.onSurfaceVariant
 								},
 							)
+						}
 						}
 					}
 
@@ -8298,6 +8315,22 @@ private fun Composer(
 					// microphone and the context ring for a distinction the menu makes
 					// in words.
 					Box {
+						if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+							TextButton(
+								onClick = { attachSources = true },
+								enabled = enabled && canAttachImages && !isCompacting,
+							) {
+								Text(
+									text = "[+]",
+									style = MaterialTheme.typography.labelLarge,
+									color = if (enabled && canAttachImages && !isCompacting) {
+										MaterialTheme.colorScheme.primary
+									} else {
+										MaterialTheme.colorScheme.outlineVariant
+									},
+								)
+							}
+						} else {
 						IconButton(
 							onClick = { attachSources = true },
 							enabled = enabled && canAttachImages && !isCompacting,
@@ -8315,6 +8348,7 @@ private fun Composer(
 									MaterialTheme.colorScheme.outlineVariant
 								},
 							)
+						}
 						}
 						DropdownMenu(
 							expanded = attachSources,

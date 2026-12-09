@@ -390,15 +390,23 @@ Moments 的既有语言不属纸页范围。B Console 仍是 P1。
   `console-settings.png`、`console-toggle.png`、`console-dialog.png`（本目录，
   与 §8.2 同一规则）。
 
-**下一轮收尾（Console）**：
+**收尾记录（Console，2026-12-09）**：
 
 1. ✓ 日志栏（行号/时间/频道槽 + 连续竖线）、`> INPUT // READY` 提示条、
-   `[ SEND ]` 与 `[+]` 方括号动作、对话框四角裁切标记均已落地；
-2. 首页的「场景/工坊/对话」区块仍是纸页的内容语法，应改成控制台自己的
-   `SCENES / WORKSHOP / SESSIONS` 索引表；搜索行也应紧贴状态栏；
-3. 对话的用户轮仍是纸页的引文竖线，应改为纯日志行（无竖线、标签进槽）；
-4. `verify-skins.ps1` 的 instrument 指纹需重测，四皮肤矩阵在 Console 下再跑；
-5. 全量测试恢复绿（主人的 Comfy 提交已落地）；`:core:design` + `:app` 全套通过。
+   `[ SEND ]`、`[+]`、`[ MIC ] / [ STOP ]` 方括号动作、对话框四角裁切标记；
+2. ✓ 首页标签在 Console 下改为方括号频道标签（`[ 对话 ]`、分组 `[ 今天 ]`
+   由 `ConversationGroupHeader` 的 console 分支绘制），行号索引与 `>` 搜索行
+   沿用；场景/工坊两张入口卡仍是“标题 + 副标题 + 右侧动作”的既有语法，
+   它们不是会话行，保留可读性更划算；
+3. ✓ 回合读数从横条移入页头右侧（Page 文字、Console `[ 6/7 ]`、
+   Workbench 顶栏按钮；沉浸模式保留兜底条），两张真机证据在
+   `turn-readout-page.png` / `turn-readout-console.png`；
+4. ✓ `verify-skins.ps1`：Console 的 instrument chip 指纹实测仍为 135（设置页
+   换构图后未漂移），四皮肤矩阵按原脚本重跑通过；
+5. ✓ 全量测试：`:core:design` 12 条、`:app` 932 条全绿。
+
+**未做（明确不在本次范围）**：对话用户轮仍是纸页引文竖线的混合形态（日志槽
+已经在左侧承担了身份，竖线可留可去，等实际使用后再定）；手稿（抄本 C）尚未开始。
 
 ## 10. C「抄本」与纸页的差异化（为什么不会重复）
 

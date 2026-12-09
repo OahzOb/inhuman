@@ -1,5 +1,7 @@
 package com.inhuman.ui
 
+import com.inhuman.ui.page.ConsoleLabel
+import com.inhuman.ui.page.ConsoleRule
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -1513,7 +1515,11 @@ private fun ConversationPanel(
 				modifier = Modifier.fillMaxWidth(),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
-				Eyebrow(stringResource(R.string.home_conversations))
+				if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+					ConsoleLabel(stringResource(R.string.home_conversations))
+				} else {
+					Eyebrow(stringResource(R.string.home_conversations))
+				}
 				Spacer(Modifier.weight(1f))
 				if (selecting) {
 					Text(
@@ -2243,6 +2249,22 @@ private fun ConversationList(
  */
 @Composable
 private fun ConversationGroupHeader(kind: ConversationGroupKind) {
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		ConsoleLabel(
+			text = stringResource(
+				when (kind) {
+					ConversationGroupKind.PINNED -> R.string.home_group_pinned
+					ConversationGroupKind.TODAY -> R.string.home_group_today
+					ConversationGroupKind.YESTERDAY -> R.string.home_group_yesterday
+					ConversationGroupKind.THIS_WEEK -> R.string.home_group_this_week
+					ConversationGroupKind.EARLIER -> R.string.home_group_earlier
+				},
+			),
+			modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+		)
+		ConsoleRule()
+		return
+	}
 	Text(
 		text = stringResource(
 			when (kind) {
@@ -2627,7 +2649,11 @@ private fun EmptyState(
 		verticalArrangement = Arrangement.spacedBy(12.dp),
 	) {
 		if (scenesOnly) {
-			Eyebrow(stringResource(R.string.home_scene_entry))
+			if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+				ConsoleLabel(stringResource(R.string.home_scene_entry))
+			} else {
+				Eyebrow(stringResource(R.string.home_scene_entry))
+			}
 			Text(
 				text = stringResource(R.string.home_scene_empty_title),
 				style = MaterialTheme.typography.headlineMedium,
