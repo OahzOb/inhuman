@@ -493,7 +493,10 @@ class ComfyImageTool(
 			)
 		}
 		val lines = saved.joinToString("\n") { (path, image, imageSeed) ->
-			val waited = if (image.queuedBehind > 0) ", waited behind ${image.queuedBehind}" else ""
+			val waited = buildString {
+				if (image.queuedBehind > 0) append(", ${image.queuedBehind} ahead at submit")
+				if (image.queueWaitSeconds >= 1.0) append(", queued ${image.queueWaitSeconds.toInt()} s")
+			}
 			"- $path (${image.width}×${image.height}, ${"%.1f".format(image.seconds)} s$waited, " +
 				"recipe ${recipe.name}, seed $imageSeed) · show it with ![]($path)"
 		}

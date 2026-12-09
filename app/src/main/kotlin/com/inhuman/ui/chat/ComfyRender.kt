@@ -21,6 +21,15 @@ data class ComfyRenderResult(
 	val seconds: Double,
 	/** How many jobs were already queued when this one was submitted. */
 	val queuedBehind: Int,
+	/**
+	 * How long this job sat in the queue before the server started it.
+	 *
+	 * Separate from [seconds] because the two answer different questions: an
+	 * 84-second render that waited 60 of them behind another image is not a slow
+	 * model, and the log has one of those with `queuedBehind = 0` (the queue
+	 * filled up after submission).
+	 */
+	val queueWaitSeconds: Double = 0.0,
 	val width: Int,
 	val height: Int,
 	val seed: Long,
@@ -140,7 +149,7 @@ object ComfyRender {
 			maskName = maskName,
 			prompt2 = prompt2,
 		)
-		val image = try {
+		val (image, queuedMs) = try {
 			coroutineScope {
 				val watcher = onProgress?.let { listen ->
 					launch {
@@ -191,6 +200,7 @@ object ComfyRender {
 			filename = image.filename,
 			seconds = (System.currentTimeMillis() - started) / 1000.0,
 			queuedBehind = queuedBehind,
+			queueWaitSeconds = queuedMs / 1000.0,
 			width = width,
 			height = height,
 			seed = seed,
@@ -271,12 +281,15 @@ object ComfyRender {
 		promptId: String,
 		started: Long,
 		onProgress: ((ComfyProgress) -> Unit)? = null,
-	): com.inhuman.core.ai.provider.comfy.ComfyImage {
+	): Pair<com.inhuman.core.ai.provider.comfy.ComfyImage, Long> {
 		val deadline = started + TIMEOUT_MS
 		var tick = 0
+		// Set while the server still lists this job as waiting; the last value is
+		// how long it waited before it started sampling.
+		var queuedMs = 0L
 		while (System.currentTimeMillis() < deadline) {
 			when (val run = client.run(promptId)) {
-				is ComfyRun.Completed -> return run.images.first()
+				is ComfyRun.Completed -> return run.images.first() to queuedMs
 				is ComfyRun.Failed -> throw ComfyUiException(run.message)
 				ComfyRun.Pending -> {
 					// Sampler steps arrive over the websocket; the queue position does

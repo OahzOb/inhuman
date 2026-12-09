@@ -113,7 +113,9 @@ object ToolCallArguments {
 				"send the fields themselves at the top level"
 		} else {
 			"the arguments came wrapped in a string field named `arguments` whose " +
-				"content is not a JSON object; send the fields themselves at the top level"
+				"content is not a JSON object. Send the fields themselves at the top " +
+				"level, e.g. {\"action\":\"inspect\"} -- not " +
+				"{\"arguments\":\"{\\\"action\\\":\\\"inspect\\\"}\"}"
 		}
 	}
 
