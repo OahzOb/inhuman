@@ -72,6 +72,12 @@ class ComfyImageTool(
 		machine), but it is not instant -- a 832x1216 SDXL image takes some
 		seconds, and the first one after the model was unloaded can take longer.
 
+		Very long renders (a 4x upscale of a hires image runs for minutes and can write
+		a 70 MB file) belong in the background: `background=true` starts it, asks the
+		user for permission to report it, and the app files the result when it lands.
+		Never wait for one of those by polling; one call blocks for as long as the turn
+		can afford.
+
 		An img2img or reference recipe takes an input image: pass `image` with a
 		workspace path and it is uploaded and bound for you. That is the
 		character-consistency lever -- reuse the same portrait across calls -- and

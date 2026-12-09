@@ -51,6 +51,10 @@ internal class ComfyJobTool(
 		  is stopped with the server's global interrupt, which is why this call checks
 		  the queue first and never interrupts a job that is not that id.
 
+		**Every action waits by default** (`timeout`, 180 s, max 300 s) and returns as soon
+		as the job ends. Do not poll: one call covers the whole render. Pass `now=true`
+		only when you want a single non-blocking peek.
+
 		A job that has left the server's queue and is not in its history is gone:
 		comfy does not keep a durable record, so collect before the server restarts.
 	""".trimIndent()
@@ -141,12 +145,15 @@ internal class ComfyJobTool(
 			)
 		}
 
-		// `status` is a peek. `wait` and `collect` block until the job ends or the
-		// wait runs out -- because a model with no blocking wait has no way to pass
-		// time, and the only other option it has is polling until the turn's tool
-		// budget is gone (101 calls in the conversation that prompted this).
-		val blocking = action != "status" &&
-			arguments["now"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() != true
+		// **Every** action waits unless `now=true`, including `status`.
+		//
+		// The first version left `status` as a peek and asked the model to use `wait`
+		// instead. The uploaded conversation shows what that produced: 96 `status`
+		// calls on one render, all answered "is running now", with `wait` never used
+		// once. Asking a model to change its verb does not work; changing what that
+		// verb does turns the same habit into one long call.
+		val blocking = arguments["now"]?.jsonPrimitive?.contentOrNull
+			?.toBooleanStrictOrNull() != true
 		val timeoutSeconds = ToolWait.seconds(
 			arguments["timeout"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
 		)
