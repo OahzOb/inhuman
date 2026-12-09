@@ -1611,12 +1611,17 @@ projection can replace older complete turns with a model-written summary:
 - **Boundaries are turn boundaries.** `planContextCompaction` keeps the recent
   turns verbatim (two, then one on a second pass) and summarizes complete older
   turns. A tool call and its results are never split.
-- **The wire gets a system summary plus the suffix.** `buildWireHistory` checks
+- **The wire gets a summary message plus the suffix.** `buildWireHistory` checks
   that `throughMessageId` is still on the active path; if it is not, the full
   history is sent. The assistant prompt (and the role-play sections), the
   continuous instruction, the workshop context (in a non-scene workshop
-  conversation), the summary and the workspace instructions are combined into
-  the first system message, in that order.
+  conversation) and the workspace instructions are combined into the first
+  system message, unchanged across turns. The summary goes into its **own
+  wire-only user message directly after that system message**: a fold rewrites
+  it, and keeping it out of the system means the cached prefix survives normal
+  turns and pays for the fold only on the turn the fold happens. Folds are
+  batched (a full fold from the high-water line down toward the target, up to
+  `maxBatchTokens` of turns), so that paid turn is rare rather than per-turn.
 - **Failure is a no-op.** No key, timeout, provider failure, blank summary or a
   changed transcript leaves the previous projection intact and reports the cause.
   Demo mode uses `demoCompactionSummary`, a deterministic list of questions and

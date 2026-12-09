@@ -26,7 +26,7 @@ data class ProjectionPolicy(
 	/** Ceiling for the generated brief, in tokens. */
 	val maxBriefTokens: Int = 3_000,
 	/** Ceiling for the input of one fold request, in tokens. */
-	val maxBatchTokens: Int = 32_000,
+	val maxBatchTokens: Int = 64_000,
 	/** How many folds one turn-end maintenance pass may run. */
 	val maxAutoFolds: Int = 2,
 	/** How many folds the pre-send path may run to make room. */

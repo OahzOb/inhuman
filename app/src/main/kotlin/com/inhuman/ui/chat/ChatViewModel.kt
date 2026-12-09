@@ -6754,6 +6754,7 @@ class ChatViewModel(
 						val message = currentAssistant
 						val calls = currentCalls.values.toList()
 						val usage = event.usage?.toUi(event.timeToFirstTokenMs, event.generationMs)
+						Diag.i("usage", "round=${event.round} prompt=${event.usage?.promptTokens} cached=${event.usage?.cachedPromptTokens}")
 						currentUsageUi = usage
 						// The answer is complete here, and the tool that reads it
 						// runs after this event. Handing it over now is what lets
@@ -9485,20 +9486,8 @@ class ChatViewModel(
 				if (isNotEmpty()) append("\n\n")
 				append(workshopBlock)
 			}
-			if (activeSummary != null) {
-				if (isNotEmpty()) append("\n\n")
-				append(
-					if (continuous) {
-						SESSION_BRIEF_HEADER
-					} else {
-						"Earlier conversation summary (the messages it covers are omitted from this request):"
-					},
-				)
-				append("\n")
-				append(activeSummary.summary.trim())
-			}
-			// Last, after the assistant's own prompt and the compaction
-			// summary: the workspace is project context, and the user asked for
+			// Last: the workspace is project context, and the user asked for it to
+			// have the final word in the system message.
 			// it to have the final word in the system message.
 			if (workspaceBlock != null) {
 				if (isNotEmpty()) append("\n\n")
@@ -9506,6 +9495,19 @@ class ChatViewModel(
 			}
 		}
 		if (system.isNotBlank()) out += ChatMessage(Role.System, system)
+
+		// The summary is its own wire-only message directly after the system
+		// prompt: the system stays byte-identical across turns, and the summary
+		// only moves when a fold rewrites it. Cached prefixes therefore survive
+		// normal turns and pay for a fold only on the turn it happens.
+		if (activeSummary != null) {
+			val header = if (continuous) {
+				SESSION_BRIEF_HEADER
+			} else {
+				"Earlier conversation summary (the messages it covers are omitted from this request):"
+			}
+			out += ChatMessage(Role.User, header + "\n\n" + activeSummary.summary.trim())
+		}
 
 		// A scene may open with the character's greeting as the only stored
 		// row. Some providers reject (or read badly) a history whose first turn
@@ -9577,6 +9579,13 @@ class ChatViewModel(
 				out[index] = user.copy(content = user.content + "\n\n" + TitleMarker.INSTRUCTION)
 			}
 		}
+		// Prefix facts only: if a turn reports zero cache, the log says whether
+		// the system, the summary or the verbatim window moved between requests.
+		Diag.d(
+			"wire",
+			"msgs=${out.size} system=${system.length}/${system.hashCode()} " +
+				"summary=${activeSummary?.summary?.length ?: -1} firstSent=$firstSent",
+		)
 		return closeDanglingCalls(out)
 	}
 

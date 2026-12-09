@@ -389,7 +389,7 @@ through every save, so renaming a provider does not wipe its labels.
 | --- | --- |
 | `conversationId` | Primary key. One active projection per conversation. |
 | `throughMessageId` | Last active message covered by the summary. Everything after it is sent verbatim. |
-| `summary` | Model-written (or demo-local) summary text inserted as a system message. |
+| `summary` | Model-written (or demo-local) summary text, sent as its own wire-only message directly after the system prompt (see 06: the system stays cache-stable across turns). |
 | `createdAt`, `updatedAt` | Display and debugging. |
 
 Unlike every other row in the schema, this one is **derived**: the original
