@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -765,5 +766,26 @@ fun PageFooter(position: Pair<Int, Int>?, modifier: Modifier = Modifier) {
 		Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
 			PageSeal()
 		}
+	}
+}
+
+/**
+ * Three binder holes down the outer margin.
+ *
+ * Paper that is filed has holes; a reading surface does not. They are drawn on
+ * the viewport margin and never take width from the text, which is what makes
+ * them furniture rather than another column.
+ */
+fun Modifier.pageBindingHoles(color: Color, x: Dp): Modifier = drawBehind {
+	val radius = 4.5.dp.toPx()
+	val stroke = 1.2.dp.toPx()
+	val cx = x.toPx()
+	for (fraction in listOf(0.18f, 0.5f, 0.82f)) {
+		drawCircle(
+			color = color,
+			radius = radius,
+			center = Offset(cx, size.height * fraction),
+			style = Stroke(width = stroke),
+		)
 	}
 }

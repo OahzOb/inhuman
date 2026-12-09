@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import com.inhuman.ui.page.PageDropCap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -197,6 +199,8 @@ internal fun ReplyMarkdown(
 	allPaths: List<String>,
 	/** Printed page: step every paragraph in at its first line. */
 	paragraphIndent: Boolean = false,
+	/** Printed page: a raised initial in the margin beside the first paragraph. */
+	dropCap: Boolean = false,
 ) {
 	var viewing by remember(text) { mutableStateOf<String?>(null) }
 	// Only while streaming. `deltas` can still be non-null on a stored message,
@@ -215,6 +219,24 @@ internal fun ReplyMarkdown(
 			onImageClick = { path -> viewing = path },
 		)
 	} else {
+		val dropCapSplit = if (dropCap && ReplyImages.paths(text).isEmpty()) PageDropCap.split(text) else null
+		if (dropCapSplit != null) {
+			Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+				Text(
+					text = dropCapSplit.initial,
+					style = MaterialTheme.typography.displaySmall,
+					color = MaterialTheme.colorScheme.onSurface,
+					modifier = Modifier.padding(end = 8.dp, top = 2.dp),
+				)
+				Box(modifier = Modifier.weight(1f)) {
+					MarkdownText(text = dropCapSplit.firstRest)
+				}
+			}
+			if (dropCapSplit.rest.isNotBlank()) {
+				Spacer(Modifier.height(8.dp))
+				MarkdownText(text = dropCapSplit.rest, paragraphIndent = paragraphIndent)
+			}
+		} else {
 		val segments = remember(text) { ReplyImages.segments(text) }
 		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 			segments.forEach { segment ->
@@ -257,6 +279,7 @@ internal fun ReplyMarkdown(
 					}
 				}
 			}
+		}
 		}
 	}
 	// Say what is not drawn. The cap exists so a transcript does not turn into a

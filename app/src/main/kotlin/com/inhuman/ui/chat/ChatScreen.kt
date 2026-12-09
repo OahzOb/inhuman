@@ -6676,6 +6676,7 @@ private fun MessageBubble(
 								workspaceImages = rememberReplyImages(workspaceId, text),
 							imageRatios = imageRatios,
 							paragraphIndent = pageWorld,
+							dropCap = pageWorld,
 								allPaths = ReplyImages.paths(text),
 							)
 						}
