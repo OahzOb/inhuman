@@ -1675,7 +1675,11 @@ generates the brief locally.
 
 **When it runs.** Only when the chat screen is visible (`onChatVisible` from the
 `LifecycleResumeEffect`) and a turn ended normally. If the screen is not visible
-the need is recorded as deferred; opening the chat asks again. A send cancels a
+the need is recorded as deferred; opening the chat asks again. It also waits
+until `publishModelState` has resolved the provider's context window: before the
+model list answers, the planner falls back to its 64k assumed window, and a fold
+planned on that number permanently hides history from a model with a larger
+window (`docs/07-gotchas.md` A24). A send cancels a
 running fold and keeps the old brief; if the projection is already over the hard
 line, `ensureProjectionFitsForSend` folds before building the request instead of
 refusing. Failures keep the old brief and back off for two minutes; a failed or

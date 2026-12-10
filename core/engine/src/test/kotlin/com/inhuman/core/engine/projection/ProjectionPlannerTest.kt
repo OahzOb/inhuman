@@ -262,6 +262,19 @@ class ProjectionPlannerTest {
 	}
 
 	@Test
+	fun `the same transcript folds under the assumed window but not a reported one`() {
+		// The 2026-12-10 report: a 1M-window model's request sat around 120k
+		// tokens, yet the conversation was folded on every open because the
+		// planner ran before the provider's window arrived. The planner is doing
+		// what it is told for each window value; the caller must not feed it the
+		// fallback for an automatic fold (see ChatViewModel's modelWindowResolved).
+		val messages = conversation(turns = 8, userChars = 4_000, assistantChars = 4_000)
+
+		assertFalse(plan(messages, window = 1_000_000).foldNeeded)
+		assertTrue(plan(messages, window = null).foldNeeded)
+	}
+
+	@Test
 	fun `the same inputs always produce the same plan`() {
 		val messages = conversation(turns = 6)
 		val first = plan(messages, window = smallWindow, maxOutput = maxOutput)

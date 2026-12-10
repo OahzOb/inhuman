@@ -316,6 +316,20 @@ Five rules keep the automatic projection from becoming a second transcript:
   hidden is deferred to the next visible moment. A background fold that bumped
   `updatedAt` would move the chat to the top of the list and look like the user
   spoke.
+- **An automatic fold waits for the provider's window.** The planner's
+  `ProjectionPolicy.assumedWindow` (64k) is a *send-safety* floor for a model
+  that reports no window, not a description of the model. Folding automatically
+  against it is permanent: the brief replaces the verbatim window and never
+  un-folds, so the record stays but the model never sees it again. A fresh
+  `ChatViewModel` starts with `contextWindow = null` and fills it in
+  `publishModelState`; the chat's RESUMED effect can schedule maintenance before
+  that fetch returns. On 2026-12-10 a 1M-window conversation (DeepSeek V4.1
+  Flash) was folded on every open this way — the 21:24, 22:11, 23:24 and 07:49
+  auto folds each started 100 ms–1.4 s before the model list resolved, leaving
+  the request at 60–66k tokens (≈6%) and only the last two or three turns
+  verbatim. `modelWindowResolved` gates `scheduleMaintenance`; the pre-send path
+  deliberately still uses the fallback, because its job is to make the request
+  sendable.
 - **A read is not an event.** `recall` results go on the wire for that turn and
   are persisted as a stub (`ToolResult.persistedContent`); keeping the full text
   would make every lookup grow every later request and turn the record into its

@@ -19,6 +19,23 @@ import com.inhuman.core.engine.projection.weightedChars
 internal data class CappedBriefText(val text: String, val truncated: Boolean)
 
 /**
+ * Whether an automatic maintenance pass may run the projection planner yet.
+ *
+ * `ProjectionPolicy.assumedWindow` (64k) exists so that a request is never
+ * built beyond what an unknown-window model might accept. It is a *send-safety*
+ * floor, not a description of the model: folding against it is destructive,
+ * because the brief replaces the verbatim window and never un-folds. The moment
+ * right after a conversation is opened is exactly when the mistake happened --
+ * the screen's RESUMED effect scheduled maintenance while the provider's model
+ * list (the source of the real window) was still in flight, and a 1M-window
+ * conversation was folded down to its last few turns on every open. An
+ * automatic pass therefore waits for the model state to resolve. The pre-send
+ * path must not wait: its job is to make the request sendable.
+ */
+internal fun autoMaintenanceMayPlan(modelWindowResolved: Boolean): Boolean =
+	modelWindowResolved
+
+/**
  * Projection weights for one active-branch transcript.
  *
  * The record's own text is what the planner estimates; tool call arguments are

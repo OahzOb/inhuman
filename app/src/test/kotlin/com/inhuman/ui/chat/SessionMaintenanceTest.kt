@@ -15,6 +15,16 @@ class SessionMaintenanceTest {
 	)
 
 	@Test
+	fun `an automatic pass waits until the model window is resolved`() {
+		// `ProjectionPolicy.assumedWindow` is a send-safety floor, not the
+		// model's window. Folding automatically against it on open compacted a
+		// 1M-window conversation to its last few turns before the provider's
+		// model list arrived; the brief then never un-folds.
+		assertFalse(autoMaintenanceMayPlan(modelWindowResolved = false))
+		assertTrue(autoMaintenanceMayPlan(modelWindowResolved = true))
+	}
+
+	@Test
 	fun `a brief under the ceiling is kept verbatim`() {
 		val raw = "### Goal & current state\nsmall brief"
 		val capped = capBrief(raw, maxBriefTokens = 100)

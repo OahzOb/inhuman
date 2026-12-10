@@ -754,6 +754,25 @@ class ChatViewModel(
 	 */
 	private var contextWindow: Int? = null
 
+	/**
+	 * Whether [contextWindow] is a fact about this conversation's model.
+	 *
+	 * [publishModelState] reads the provider's model list; until that request
+	 * answers, [contextWindow] is null and the projection planner falls back to
+	 * `ProjectionPolicy.assumedWindow` (64k). That fallback is a *send-safety*
+	 * floor, not a description of the model: an automatic fold planned against
+	 * it would compact a 1M-window conversation down to its last turns and write
+	 * a brief that never un-folds. Automatic maintenance therefore waits for
+	 * this flag; the pre-send path deliberately does not (it must make the
+	 * request sendable). See `docs/07-gotchas.md` A24.
+	 *
+	 * A failed fetch leaves it false: losing the network is not evidence about
+	 * the model, and "do not spend, do not fold" is the safe direction for a
+	 * background pass. A fetch that answers, even with no window for this
+	 * model, sets it true: "the provider does not say" is then a fact.
+	 */
+	private var modelWindowResolved = false
+
 	// --- continuous session --------------------------------------------------
 
 	/** Whether the chat screen is composed and RESUMED, not merely alive. */
@@ -933,7 +952,13 @@ class ChatViewModel(
 		// does not list the model does clear it, because that is the provider
 		// genuinely not saying.
 		val fetchedModel = fetched?.firstOrNull { it.id == id }
-		if (fetched != null) contextWindow = fetchedModel?.contextWindow
+		if (fetched != null) {
+			contextWindow = fetchedModel?.contextWindow
+			// An answered model list resolves the window question, even when the
+			// answer is "no window for this model": the fallback is then a
+			// deliberate ceiling rather than a guess made during a fetch race.
+			modelWindowResolved = true
+		}
 
 		if (fetched != null) {
 			val label = fetchedModel?.displayName?.takeIf { it.isNotBlank() }
@@ -993,6 +1018,10 @@ class ChatViewModel(
 			"resolved id=$id window=${contextWindow ?: "-"} " +
 				"label=${_state.value.modelLabel}",
 		)
+		// An automatic maintenance check that ran while the window was still
+		// unknown was deferred; the answer is here now, so ask again. A hidden
+		// screen keeps deferring and the lifecycle effect asks on RESUMED.
+		if (modelWindowResolved && maintenanceDeferred) scheduleMaintenance()
 	}
 
 	/**
@@ -1822,6 +1851,9 @@ class ChatViewModel(
 			reasoningEffort = null
 			thinking = false
 			contextWindow = null
+			// A different provider is a different model list; an automatic
+			// maintenance pass must not fold against the old window meanwhile.
+			modelWindowResolved = false
 			conversation = conversation?.copy(
 				providerId = providerId,
 				model = null,
@@ -1859,6 +1891,9 @@ class ChatViewModel(
 	 */
 	fun setModel(modelId: String?) {
 		model = modelId
+		// A different model may report a different window; until the model list
+		// answers for this id, an automatic fold would plan against the old one.
+		modelWindowResolved = false
 		Diag.i("config", "model conv=${Diag.shortId(conversationId)} -> ${modelId ?: "provider-default"}")
 		// Cleared rather than carried: effort levels are per-model, so keeping
 		// one across a switch can send a value the new model rejects.
@@ -3639,6 +3674,14 @@ class ChatViewModel(
 	 */
 	private fun scheduleMaintenance(force: Boolean = false) {
 		if (sessionMode != SessionMode.CONTINUOUS) return
+		if (!force && !autoMaintenanceMayPlan(modelWindowResolved)) {
+			// A fold planned against the 64k fallback permanently hides the
+			// verbatim window of a model that reports a bigger one. Wait for
+			// `publishModelState`; it asks again when the window is known.
+			maintenanceDeferred = true
+			Diag.d("maintain", "deferred: model window unresolved")
+			return
+		}
 		if (_state.value.isStreaming) {
 			maintenanceDeferred = true
 			return
@@ -3767,6 +3810,10 @@ class ChatViewModel(
 				maintenanceDeferred = true
 				return
 			}
+			if (!force && !autoMaintenanceMayPlan(modelWindowResolved)) {
+				maintenanceDeferred = true
+				return
+			}
 			if (!force && System.currentTimeMillis() < maintenanceBackoffUntil) {
 				maintenanceDeferred = true
 				return
@@ -3863,6 +3910,7 @@ class ChatViewModel(
 					Diag.i(
 						"maintain",
 						"conv=${Diag.shortId(conversationId)} kind=$kind " +
+							"window=${contextWindow ?: "-"} " +
 							"through=${Diag.shortId(through)} omitted=${batch.size} " +
 							"chars=${result.text.length} in=${result.inputTokens ?: "-"} " +
 							"out=${result.outputTokens ?: "-"} truncated=${result.truncated}",
