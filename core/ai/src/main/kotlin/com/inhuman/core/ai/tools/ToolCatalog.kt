@@ -547,7 +547,6 @@ object ToolCatalog {
 			"Generate an image on your own ComfyUI server (free, uses one of your recipes)",
 			mutates = true,
 			workspaceBound = true,
-			optIn = true,
 			gatedByComfy = true,
 		),
 		Entry(
@@ -555,14 +554,12 @@ object ToolCatalog {
 			"Inspect, collect or cancel a render started with comfy_image wait=false",
 			mutates = true,
 			workspaceBound = true,
-			optIn = true,
 			gatedByComfy = true,
 		),
 		Entry(
 			"comfy_recipe",
 			"Inspect the ComfyUI server's models, or save a recipe for it",
 			mutates = true,
-			optIn = true,
 			gatedByComfy = true,
 		),
 		Entry(
@@ -845,6 +842,11 @@ object ToolCatalog {
 			// records intent. Importing the offline pack later must not need the
 			// list rewritten.
 			includeOfflineAsr = true,
+			// The same rule as the media tools above: the ComfyUI rows are a
+			// **configuration** gate, so "everything" materialises them whether or
+			// not a server is configured. The stored list records intent, and the
+			// picker hides a row it cannot run.
+			includeComfy = true,
 		)
 			// Opt-in tools are chosen one by one, never inherited by "select
 			// all": the point of the flag is that a new paid or external tool

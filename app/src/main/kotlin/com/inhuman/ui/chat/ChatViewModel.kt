@@ -8685,10 +8685,10 @@ class ChatViewModel(
 			if (comfyUrl != null) {
 				val comfyClient = ComfyUiClient(comfyUrl)
 				val recipeStore = ComfyRecipeStore(ComfySettings.recipeDirectory(context.filesDir))
-				if (selected?.contains("comfy_recipe") == true) {
+				if (ToolCatalog.permits(selected, "comfy_recipe")) {
 					add(ComfyRecipeTool(comfyClient, recipeStore))
 				}
-				if (selected?.contains("comfy_image") == true && workspace != null) {
+				if (ToolCatalog.permits(selected, "comfy_image") && workspace != null) {
 					add(
 						ComfyImageTool(
 							comfyClient, recipeStore, workspace,
@@ -8697,7 +8697,7 @@ class ChatViewModel(
 						),
 					)
 				}
-				if (selected?.contains("comfy_job") == true && workspace != null) {
+				if (ToolCatalog.permits(selected, "comfy_job") && workspace != null) {
 					add(ComfyJobTool(comfyClient, workspace))
 				}
 			}
