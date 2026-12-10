@@ -2,6 +2,7 @@ package com.inhuman.ui.chat
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.inhuman.core.ai.FinishReason
 import com.inhuman.core.ai.ChatImage
 import com.inhuman.core.ai.ChatMessage
 import com.inhuman.core.ai.ChatProvider
@@ -124,7 +125,21 @@ internal class ImageLookTool(
 				"bytes=${jpeg.first.size} model=${model.take(80)}",
 		)
 		val answer = withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
-			ask(question, jpeg.first, jpeg.second)
+			var first = ask(question, jpeg.first, jpeg.second, MAX_TOKENS, brief = false)
+			// A conversational reasoning setting can spend the whole ceiling on
+			// thinking before writing a word: the two reported failures were
+			// 6,500+ characters of reasoning and an empty answer at 1,500 tokens.
+			// Dictating "no thinking" here would be a second, invisible knob (see
+			// AuxiliaryReasoning), so the retry keeps the conversation's setting
+			// and raises the room instead, asking for a shorter answer.
+			if (first.text.isBlank() && first.reasoningChars > 0 && first.finish == FinishReason.Length) {
+				Diag.i(
+					"imagelook",
+					"reasoning filled the $MAX_TOKENS-token ceiling; retrying at $RETRY_MAX_TOKENS",
+				)
+				first = ask(question, jpeg.first, jpeg.second, RETRY_MAX_TOKENS, brief = true)
+			}
+			first
 		} ?: return ToolResult("the vision request timed out", isError = true)
 		answer.failure?.let {
 			return ToolResult("vision request failed: $it", isError = true)
@@ -157,11 +172,18 @@ internal class ImageLookTool(
 		question: String,
 		jpeg: ByteArray,
 		dimensions: String,
+		ceiling: Int,
+		brief: Boolean,
 	): AuxiliaryAnswer {
+		val system = if (brief) {
+			SYSTEM_PROMPT + " Answer directly and briefly; do not deliberate at length."
+		} else {
+			SYSTEM_PROMPT
+		}
 		val request = ChatRequest(
 			model = model,
 			messages = listOf(
-				ChatMessage(Role.System, SYSTEM_PROMPT),
+				ChatMessage(Role.System, system),
 				ChatMessage(
 					role = Role.User,
 					content = "The image is $dimensions.\n\n$question",
@@ -169,7 +191,7 @@ internal class ImageLookTool(
 				),
 			),
 			tools = emptyList(),
-			maxTokens = MAX_TOKENS,
+			maxTokens = ceiling,
 			userId = userId,
 		)
 		return collectAuxiliary(provider, reasoning.applyTo(request), "imagelook")
@@ -243,7 +265,18 @@ internal class ImageLookTool(
 
 		private const val REQUEST_TIMEOUT_MS = 60_000L
 
-		private const val MAX_TOKENS = 1_500
+		/**
+		 * Room for both the conversation's reasoning and the answer.
+		 *
+		 * 1,500 was sized for the answer alone and lost twice to a model whose
+		 * thinking ran to 6,500+ characters; the PDF page reader already asks for
+		 * 8,000 and the scene preview for 16,384. The tool returns a paragraph,
+		 * so the ceiling is headroom, not a target.
+		 */
+		internal const val MAX_TOKENS = 8_192
+
+		/** One retry, used only when reasoning consumed the first ceiling. */
+		internal const val RETRY_MAX_TOKENS = 16_384
 
 		private const val SYSTEM_PROMPT =
 			"You are looking at one image supplied by the user's own agent, inside their " +

@@ -2258,6 +2258,19 @@ box of the reserved height (`BoxWithConstraints` + `height(reserved)` +
 `fillMaxSize`, `ContentScale.Fit`), so the placeholder and the picture are the
 same size by construction.
 
+### B60. A vision request ceiling is reasoning plus the answer — **FIXED**
+
+`read_image` asked for 1,500 output tokens while inheriting the conversation
+reasoning setting. Two calls returned 6,589 and 6,566 characters of reasoning
+and no text at all, because thinking consumed the whole ceiling; the tool then
+reported "the vision model returned no text" while the model had in fact worked
+the whole time. The ceiling is now 8,192 with one retry at 16,384 used only
+when the first answer is empty and reasoning reached `FinishReason.Length`. The
+retry keeps the conversation thinking setting (an auxiliary request may not
+choose its own "off", see `AuxiliaryReasoning`) and asks for a brief answer
+instead. The PDF page reader already used 8,000 and the scene preview 16,384;
+`read_image` was the outlier. `ImageLookCeilingTest` pins the headroom.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.
