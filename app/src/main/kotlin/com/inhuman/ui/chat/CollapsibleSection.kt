@@ -194,20 +194,12 @@ fun CollapsibleSection(
 				// a truncated summary is the part that says least.
 				maxLines = 1,
 				overflow = TextOverflow.Ellipsis,
-				modifier = if (console) Modifier else Modifier.weight(1f),
+				// Weighted in every world: a long summary (a web_search query is
+				// the usual one) must be ellipsized against the measure, not
+				// measured at its full length. Reserving width for a trailing
+				// rule took that bound away and made the row grow sideways.
+				modifier = Modifier.weight(1f),
 			)
-			if (console) {
-				// The rest of the header is ruled to the edge: a bracketed label
-				// with a trailing rule reads as one log line, not a floating chip.
-				Spacer(Modifier.width(6.dp))
-				Box(
-					modifier = Modifier
-						.weight(1f)
-						.height(1.dp)
-						.background(MaterialTheme.colorScheme.outlineVariant),
-				)
-				Spacer(Modifier.width(6.dp))
-			}
 			if (paid) PaidBadge()
 			trailing?.let {
 				Text(
