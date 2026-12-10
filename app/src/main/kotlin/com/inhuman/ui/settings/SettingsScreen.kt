@@ -501,6 +501,11 @@ fun SettingsScreen(
 			horizontalAlignment = Alignment.CenterHorizontally,
 			verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenMessages),
 		) {
+			if (LocalWorkbenchComposition.current == WorkbenchComposition.Console && query.isBlank()) {
+				ConsoleSettingsState(
+					state = state,
+				)
+			}
 			if (query.isNotBlank()) {
 				Column(
 					modifier = Modifier
@@ -4287,6 +4292,103 @@ private fun SkinSwatch(skin: WorkbenchSkin) {
 				.size(5.dp)
 				.background(accent.lightPrimary, CircleShape)
 		)
+	}
+}
+
+/**
+ * A read-only console panel above the settings list: the current world, ink and
+ * limits named as data.
+ *
+ * It exists because a terminal screen starts with a status readout, and because
+ * these choices are otherwise scattered: the skin is in one section, the palette
+ * in another, the console ink in a third. This is display only -- every row is
+ * also editable in the section below it.
+ */
+@Composable
+private fun ConsoleSettingsState(
+	state: com.inhuman.ui.chat.SettingsUiState,
+) {
+	val world = com.inhuman.ui.page.LocalConsoleWorldState.current
+	val skin = world.skin
+	val palette = world.palette
+	val mode = world.mode
+	val surface = world.surface
+	val scheme = world.scheme
+	val mono = androidx.compose.ui.text.font.FontFamily.Monospace
+	val quotaMiB = state.workspaceQuotaBytes / (1024 * 1024)
+	val rows = listOf(
+		"SKIN" to skin.name.lowercase(),
+		"PALETTE" to palette.name.lowercase(),
+		"MODE" to mode.name.lowercase(),
+		"SURFACE" to surface.name.lowercase(),
+		"SCHEME" to scheme.name.lowercase(),
+		"QUOTA" to "$quotaMiB MiB",
+		"PROVIDERS" to state.providers.size.toString().padStart(2, '0'),
+		"WEB" to buildString {
+			append("local ")
+			append(if (state.localWebSearchEnabled) "on" else "off")
+			append(" / fetch ")
+			append(if (state.localWebFetchEnabled) "on" else "off")
+		},
+		"BUILD" to com.inhuman.BuildConfig.VERSION_NAME,
+	)
+	Column(
+		modifier = Modifier
+			.widthIn(max = Layout.ReadableMeasure)
+			.fillMaxWidth()
+			.background(
+				MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+				MaterialTheme.shapes.small,
+			)
+			.padding(horizontal = 12.dp, vertical = 10.dp),
+		verticalArrangement = Arrangement.spacedBy(2.dp),
+	) {
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = "[ STATE ]",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.primary,
+				fontFamily = mono,
+			)
+			Spacer(Modifier.width(8.dp))
+			HorizontalDivider(
+				modifier = Modifier.weight(1f),
+				color = MaterialTheme.colorScheme.outlineVariant,
+			)
+			Spacer(Modifier.width(8.dp))
+			Text(
+				text = "[ RO ]",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				fontFamily = mono,
+			)
+		}
+		rows.forEach { (label, value) ->
+			Row(modifier = Modifier.fillMaxWidth()) {
+				Text(
+					text = label.padEnd(10, ' '),
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					fontFamily = mono,
+				)
+				Text(
+					text = "::",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.outline,
+					fontFamily = mono,
+				)
+				Spacer(Modifier.width(8.dp))
+				Text(
+					text = value,
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurface,
+					fontFamily = mono,
+				)
+			}
+		}
 	}
 }
 

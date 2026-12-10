@@ -1,5 +1,7 @@
 package com.inhuman.ui.page
 
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +84,91 @@ fun BenchAlertDialog(
 			tonalElevation = tonalElevation,
 			properties = properties,
 		)
+		return
+	}
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		// A console dialog is a panel, not a speech bubble: a channel tag line,
+		// a rule, then the same title, text and buttons inside crop marks.
+		val consoleContainer = if (containerColor == AlertDialogDefaults.containerColor) {
+			MaterialTheme.colorScheme.background
+		} else {
+			containerColor
+		}
+		val consoleShape = RoundedCornerShape(LocalWorkbenchCorners.current.sheet)
+		BasicAlertDialog(
+			onDismissRequest = onDismissRequest,
+			properties = properties,
+			modifier = modifier,
+		) {
+			Surface(
+				shape = consoleShape,
+				color = consoleContainer,
+				contentColor = textContentColor,
+				modifier = Modifier
+					.widthIn(min = 280.dp, max = 560.dp)
+					.border(1.dp, MaterialTheme.colorScheme.outlineVariant, consoleShape)
+					.consoleCropMarks(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+			) {
+				Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Text(
+							text = "[ DIALOG ]",
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.primary,
+							fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+						)
+						Spacer(Modifier.weight(1f))
+						Text(
+							text = "[ ESC ]",
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+							fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+						)
+					}
+					Spacer(Modifier.size(width = 0.dp, height = 6.dp))
+					ConsoleRule()
+					Spacer(Modifier.size(width = 0.dp, height = 12.dp))
+					icon?.let {
+						CompositionLocalProvider(LocalContentColor provides iconContentColor) {
+							Box(modifier = Modifier.padding(bottom = 12.dp)) { it() }
+						}
+					}
+					title?.let {
+						CompositionLocalProvider(LocalContentColor provides titleContentColor) {
+							ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+								Box(modifier = Modifier.padding(bottom = 10.dp)) { it() }
+							}
+						}
+					}
+					text?.let {
+						CompositionLocalProvider(LocalContentColor provides textContentColor) {
+							ProvideTextStyle(MaterialTheme.typography.bodyMedium) { it() }
+						}
+					}
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(top = 18.dp),
+						horizontalArrangement = Arrangement.End,
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Text(
+							text = ">",
+							style = MaterialTheme.typography.labelLarge,
+							color = MaterialTheme.colorScheme.primary,
+							fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+						)
+						Spacer(Modifier.weight(1f))
+						dismissButton?.invoke()
+						if (dismissButton != null) Spacer(modifier = Modifier.width(8.dp))
+						confirmButton()
+					}
+				}
+			}
+		}
 		return
 	}
 	// The common case says "the theme's container", which on a page is a

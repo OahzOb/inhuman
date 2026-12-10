@@ -29,7 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.inhuman.ui.page.ConsoleRowIndex
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -571,9 +572,10 @@ fun FilesScreen(
 					),
 					verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed),
 				) {
-					items(visibleEntries, key = { it.relativePath }) { entry ->
+					itemsIndexed(visibleEntries, key = { _, entry -> entry.relativePath }) { index, entry ->
 						FileRow(
 							entry = entry,
+							index = index,
 							onOpen = { viewModel.open(entry.relativePath, entry.isDirectory) },
 							onExport = if (entry.isDirectory) null else {
 								{
@@ -1601,6 +1603,8 @@ private fun PreviewImage(absolutePath: String, relativePath: String, name: Strin
 @Composable
 private fun FileRow(
 	entry: FileEntryUi,
+	/** Row number in the console's list, drawn as a terminal index column. */
+	index: Int,
 	onOpen: () -> Unit,
 	onExport: (() -> Unit)?,
 	onDelete: () -> Unit,
@@ -1617,6 +1621,9 @@ private fun FileRow(
 			.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
+		if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+			ConsoleRowIndex(index = index)
+		}
 		Icon(
 			imageVector = if (entry.isDirectory) benchIcon(WorkbenchIcon.Folder, Icons.Outlined.Folder) else benchIcon(WorkbenchIcon.Description, Icons.Outlined.Description),
 			contentDescription = null,

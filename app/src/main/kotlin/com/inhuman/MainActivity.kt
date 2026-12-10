@@ -221,6 +221,13 @@ class MainActivity : ComponentActivity() {
 			CompositionLocalProvider(
 					LocalWorkbenchIcons provides icons,
 					LocalConsolePalette provides consoleScheme.palette,
+					com.inhuman.ui.page.LocalConsoleWorldState provides com.inhuman.ui.page.ConsoleWorldState(
+						skin = workbenchSkin,
+						palette = themePalette,
+						mode = themeMode,
+						surface = surfaceFamily,
+						scheme = consoleScheme,
+					),
 				) {
 				InhumanTheme(
 					palette = themePalette,

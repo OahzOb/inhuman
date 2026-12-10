@@ -122,6 +122,46 @@ fun BenchScreenHeader(
 		}
 		return
 	}
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		// The console's screen header: the same bar, then the screen's own
+		// status line and a rule. It is the one piece every non-chat console
+		// screen shares, so Files, Assistants and Workspaces stop looking like
+		// an app with one terminal room.
+		Column {
+			TopAppBar(
+				title = title,
+				navigationIcon = { navigationIcon?.invoke() },
+				actions = actions,
+				colors = TopAppBarDefaults.topAppBarColors(
+					containerColor = MaterialTheme.colorScheme.background,
+					titleContentColor = MaterialTheme.colorScheme.onBackground,
+					navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+					actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+				),
+			)
+			Row(
+				modifier = Modifier
+					.fillMaxWidth()
+					.padding(horizontal = 12.dp, vertical = 2.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Text(
+					text = "TTY0",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.primary,
+				)
+				Spacer(Modifier.weight(1f))
+				Text(
+					text = "[ CONNECTED ]",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+			ConsoleRule()
+			bottom?.invoke()
+		}
+		return
+	}
 	Column {
 		TopAppBar(
 			title = title,

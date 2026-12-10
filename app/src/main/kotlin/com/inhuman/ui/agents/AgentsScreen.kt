@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.inhuman.core.design.LocalWorkbenchComposition
+import com.inhuman.core.design.WorkbenchComposition
+import com.inhuman.ui.page.ConsoleRowIndex
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -256,9 +259,10 @@ fun AgentsScreen(
 						}
 					}
 				}
-				items(state.agents, key = { it.id }) { agent ->
+				itemsIndexed(state.agents, key = { _, agent -> agent.id }) { index, agent ->
 					AgentRow(
 						agent = agent,
+						index = index,
 						workspaceId = state.cardWorkshopId,
 						providerName = state.providers
 							.firstOrNull { it.id == agent.providerId }?.name
@@ -360,6 +364,8 @@ fun AgentsScreen(
 @Composable
 private fun AgentRow(
 	agent: AgentEntity,
+	/** Row number in the console's list, drawn as a terminal index column. */
+	index: Int,
 	/** The workshop holding card pictures, for the row's portrait. */
 	workspaceId: String?,
 	providerName: String,
@@ -379,6 +385,9 @@ private fun AgentRow(
 		verticalArrangement = Arrangement.spacedBy(5.dp),
 	) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
+			if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+				ConsoleRowIndex(index = index)
+			}
 			// The picture is how a scene picker recognises a character, so the
 			// list it is picked from shows the same face.
 			if (avatar != null) {

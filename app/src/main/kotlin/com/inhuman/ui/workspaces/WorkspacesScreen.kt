@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.inhuman.core.design.LocalWorkbenchComposition
+import com.inhuman.core.design.WorkbenchComposition
+import com.inhuman.ui.page.ConsoleRowIndex
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -279,9 +282,10 @@ fun WorkspacesScreen(
 						.padding(horizontal = comfortableGutter()),
 					verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed),
 				) {
-					items(state.workspaces, key = { it.workspace.id }) { row ->
+					itemsIndexed(state.workspaces, key = { _, row -> row.workspace.id }) { index, row ->
 						WorkspaceListRow(
 							row = row,
+							index = index,
 							selecting = state.selecting,
 							selected = row.workspace.id in state.selectedIds,
 							onClick = {
@@ -406,6 +410,8 @@ private val workspaceDateFormat: DateFormat =
 @Composable
 private fun WorkspaceListRow(
 	row: WorkspaceRowUi,
+	/** Row number in the console's list, drawn as a terminal index column. */
+	index: Int,
 	selecting: Boolean,
 	selected: Boolean,
 	onClick: () -> Unit,
@@ -426,6 +432,9 @@ private fun WorkspaceListRow(
 		// A built-in workspace is app-owned: it cannot be renamed, deleted or
 		// bulk-deleted, so it never enters selection mode. Showing a checkbox
 		// would promise an action the data layer refuses.
+		if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+			ConsoleRowIndex(index = index, selected = selected)
+		}
 		if (selecting && !builtIn) {
 			Checkbox(
 				checked = selected,

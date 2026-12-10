@@ -582,6 +582,22 @@ fun ConsolePromptLine(
 }
 
 /** The bottom status row: mode, memory meter and the turn position, ASCII only. */
+/** A list row's index column: `01`, or `>` on the row the user picked. */
+@Composable
+fun ConsoleRowIndex(
+	index: Int,
+	selected: Boolean = false,
+	modifier: Modifier = Modifier,
+) {
+	Text(
+		text = if (selected) ">" else (index + 1).toString().padStart(2, '0'),
+		modifier = modifier.width(28.dp),
+		style = MaterialTheme.typography.labelSmall,
+		color = if (selected) consolePalette().prompt else consolePalette().dim,
+		fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+	)
+}
+
 /** The home list ends with a status line, not with a floating last row. */
 @Composable
 fun ConsoleHomeStatus(count: Int, modifier: Modifier = Modifier) {
@@ -904,6 +920,17 @@ enum class ConsoleScheme(val palette: ConsolePalette) {
 }
 
 /** The scheme in force for this composition; MainActivity provides it. */
+/** The console's current world/ink choices, for read-only displays like STATE. */
+data class ConsoleWorldState(
+	val skin: com.inhuman.core.design.WorkbenchSkin = com.inhuman.core.design.WorkbenchSkin.Instrument,
+	val palette: com.inhuman.core.design.ThemePalette = com.inhuman.core.design.ThemePalette.Ember,
+	val mode: com.inhuman.core.design.ThemeMode = com.inhuman.core.design.ThemeMode.System,
+	val surface: com.inhuman.core.design.SurfaceFamily = com.inhuman.core.design.SurfaceFamily.Night,
+	val scheme: ConsoleScheme = ConsoleScheme.Terminal,
+)
+
+val LocalConsoleWorldState = androidx.compose.runtime.compositionLocalOf { ConsoleWorldState() }
+
 val LocalConsolePalette = staticCompositionLocalOf { ConsoleScheme.Terminal.palette }
 
 @Composable
