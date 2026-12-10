@@ -6769,6 +6769,31 @@ private fun MessageBubble(
 					}
 				}
 
+				// A finished call is only a result row, and a result row carries the tool's name and
+				// output but not its arguments -- so the manual-render action, which needs the prompt
+				// and the recipe, existed only while the call was still running. Here it is outside
+				// every fold, one per call, for as long as the turn is on screen.
+				if (!hideInternals) {
+					val manualCalls = calls.filter { call ->
+						val bare = call.name?.substringAfterLast('/')?.substringAfterLast('.')
+						bare != null && bare.contains("comfy_image")
+					}
+					if (manualCalls.isNotEmpty()) {
+						Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+							manualCalls.forEach { call ->
+								Text(
+									text = stringResource(R.string.chat_comfy_edit_in_manual),
+									style = MaterialTheme.typography.labelLarge,
+									color = MaterialTheme.colorScheme.primary,
+									modifier = Modifier.clickable {
+										ComfyManualRequests.open(call.argumentsJson)
+									},
+								)
+							}
+						}
+					}
+				}
+
 				// The answer. Everything above is working-out; this is the part
 				// that was asked for, and it is the only part that is always
 				// visible.
