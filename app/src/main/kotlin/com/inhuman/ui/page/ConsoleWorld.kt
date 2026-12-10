@@ -573,6 +573,36 @@ fun ConsolePromptLine(
 }
 
 /** The bottom status row: mode, memory meter and the turn position, ASCII only. */
+/** The home list ends with a status line, not with a floating last row. */
+@Composable
+fun ConsoleHomeStatus(count: Int, modifier: Modifier = Modifier) {
+	Row(
+		modifier = modifier
+			.fillMaxWidth()
+			.padding(horizontal = 12.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Text(
+			text = "-- SESSIONS " + count.toString().padStart(2, '0') + " --",
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Spacer(Modifier.width(8.dp))
+		Box(
+			modifier = Modifier
+				.weight(1f)
+				.height(1.dp)
+				.background(MaterialTheme.colorScheme.outlineVariant),
+		)
+		Spacer(Modifier.width(8.dp))
+		Text(
+			text = "[ END ]",
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+}
+
 @Composable
 fun ConsoleStatusLine(
 	turnPosition: Pair<Int, Int>?,
@@ -869,6 +899,10 @@ val LocalConsolePalette = staticCompositionLocalOf { ConsoleScheme.Terminal.pale
 
 @Composable
 private fun consolePalette(): ConsolePalette = LocalConsolePalette.current
+
+/** The prompt ink, for callers that draw a shell prompt outside this file. */
+@Composable
+fun consolePromptInk(): Color = consolePalette().prompt
 
 /**
  * Material colours for a scheme that brings its own ground.

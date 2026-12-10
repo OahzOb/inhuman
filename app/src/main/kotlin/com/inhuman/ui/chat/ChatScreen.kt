@@ -1,5 +1,10 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.page.consolePromptInk
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.inhuman.ui.page.ConsoleTypingCursor
 import com.inhuman.ui.page.LocalConsolePalette
@@ -6078,6 +6083,7 @@ private fun ToolCallLine(call: ToolCallUi) {
 		else -> MaterialTheme.colorScheme.onSurfaceVariant
 	}
 	val recallDetail = stringResource(R.string.chat_recall_detail)
+	val consoleRow = LocalWorkbenchComposition.current == WorkbenchComposition.Console
 
 	Row(
 		modifier = Modifier.fillMaxWidth(),
@@ -6085,11 +6091,7 @@ private fun ToolCallLine(call: ToolCallUi) {
 		verticalAlignment = Alignment.Top,
 	) {
 		Text(
-			text = toolRowTitle(call.displayName),
-			style = MaterialTheme.typography.labelLarge,
-			color = MaterialTheme.colorScheme.tertiary,
-			fontFamily = FontFamily.Monospace,
-		)
+			text = if (consoleRow) { 				(if (call.state == ToolCallUi.State.Failed) "[FAIL] " else "[EXEC] ") + 					toolRowTitle(call.displayName) 			} else { 				toolRowTitle(call.displayName) 			}, 			style = MaterialTheme.typography.labelLarge, 			color = if (consoleRow && call.state == ToolCallUi.State.Failed) { 				MaterialTheme.colorScheme.error 			} else { 				MaterialTheme.colorScheme.tertiary 			}, 			fontFamily = FontFamily.Monospace, 			)
 		if (call.displayName == "ssh_exec") RemoteBadge()
 		ToolCatalog.all.firstOrNull { it.name == call.displayName }
 			?.takeIf { it.mutates && !it.reversible }
@@ -6448,7 +6450,15 @@ private fun MessageBubble(
 			.firstOrNull { it.isNotBlank() }
 			?.trim()
 			.orEmpty()
-		val (summaryText, summaryCount) = toolResultSummary(toolRowTitle(message.toolName), firstLine)
+		val (summaryBase, summaryCount) = toolResultSummary(toolRowTitle(message.toolName), firstLine)
+		// The console tags the log line by channel, the way a terminal log does; a
+		// failed result is a different channel from a successful one.
+		val toolFailed = message.plainText.trimStart().startsWith("error", ignoreCase = true)
+		val summaryText = if (consoleMessage) {
+			(if (toolFailed) "[FAIL] " else "[EXEC] ") + summaryBase
+		} else {
+			summaryBase
+		}
 		// Mark the row, not just the picker: this is where the cost is incurred.
 		val paid = ToolCatalog.all.firstOrNull { it.name == message.toolName }?.paid == true
 		CollapsibleSection(
@@ -6593,6 +6603,13 @@ private fun MessageBubble(
 		Box(
 			modifier = if (message.fromUser) {
 				if (pageWorld) {
+					if (consoleMessage) {
+						// The console's user turn is a shell prompt line, not a page blockquote.
+						Modifier
+							.widthIn(max = Layout.ChatMeasure)
+							.fillMaxWidth()
+							.padding(vertical = 2.dp)
+					} else {
 					// A page's user turn is a blockquote: the measure's full
 					// width, a hairline accent rule on the left, no fill and no
 					// rounded box. Same text renderer, same row.
@@ -6601,6 +6618,7 @@ private fun MessageBubble(
 						.fillMaxWidth()
 						.pageQuoteRule(MaterialTheme.colorScheme.primary)
 						.padding(start = 13.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+				}
 				} else {
 					Modifier
 						.widthIn(max = Layout.UserBubbleMeasure)
@@ -6657,16 +6675,11 @@ private fun MessageBubble(
 
 				
 // Only the turn being produced gets the accordion policy. A historical row
-				
-// must receive null: passing false made its sections collapse every time they
-				
-// were composed again, so scrolling an old reply back into view collapsed a
-				
-// reader-opened tool block -- hundreds of pixels changing height under the
-				
-// finger, which is the scroll pull that survived every image and follow fix.
-				
-val liveTurn = isStreaming && isLatestAssistant
+				// must receive null: passing false made its sections collapse every time they
+				// were composed again, so scrolling an old reply back into view collapsed a
+				// reader-opened tool block -- hundreds of pixels changing height under the
+				// finger, which is the scroll pull that survived every image and follow fix.
+				val liveTurn = isStreaming && isLatestAssistant
 				if (reasoning.isNotBlank() && !message.fromUser && !hideInternals) {
 					CollapsibleSection(
 						summary = stringResource(R.string.chat_thinking),
@@ -6773,11 +6786,35 @@ val liveTurn = isStreaming && isLatestAssistant
 							// The user's own text is rendered literally. They
 							// typed it; interpreting their asterisks as
 							// formatting would silently change what they said.
-							Text(
-								text = text,
-								style = MaterialTheme.typography.bodyLarge,
-								color = MaterialTheme.colorScheme.onSurface,
-							)
+							if (consoleMessage) {
+								// A terminal prompt line: name, host, cwd and $ in the prompt ink, the typed
+								// words in the reading ink. The prompt is part of the first printed line, so
+								// a wrapped message keeps the full measure.
+								val promptInk = consolePromptInk()
+								val prompt = remember(text) {
+									buildAnnotatedString {
+										withStyle(
+											SpanStyle(
+												color = promptInk,
+												fontFamily = FontFamily.Monospace,
+												fontWeight = FontWeight.Bold,
+											),
+										) { append("user@inhuman:~$ ") }
+										withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(text) }
+									}
+								}
+								Text(
+									text = prompt,
+									style = MaterialTheme.typography.bodyLarge,
+									color = MaterialTheme.colorScheme.onSurface,
+								)
+							} else {
+								Text(
+									text = text,
+									style = MaterialTheme.typography.bodyLarge,
+									color = MaterialTheme.colorScheme.onSurface,
+								)
+							}
 						} else if (roleplay && !RoleplayTypography.hasMarkdownBlocks(text)) {
 							// A scene, not a document: narration, speech and
 							// action get the hierarchy the reply is written in

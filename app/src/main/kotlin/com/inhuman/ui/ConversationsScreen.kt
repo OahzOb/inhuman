@@ -1,5 +1,6 @@
 package com.inhuman.ui
 
+import com.inhuman.ui.page.ConsoleHomeStatus
 import com.inhuman.ui.page.ConsoleLabel
 import com.inhuman.ui.page.ConsoleRule
 import androidx.compose.foundation.layout.heightIn
@@ -2120,6 +2121,7 @@ private fun ConversationList(
 	// button, and a long press inside selection mode still toggles the check.
 	var actionTarget by remember { mutableStateOf<ConversationEntity?>(null) }
 
+	val consoleHome = LocalWorkbenchComposition.current == WorkbenchComposition.Console 
 	LazyColumn(
 		modifier = modifier.fillMaxSize(),
 		contentPadding = PaddingValues(vertical = 0.dp),
@@ -2155,6 +2157,11 @@ private fun ConversationList(
 					onDelete = { onRequestDelete(conversation) },
 				)
 				Hairline()
+			}
+		}
+		if (consoleHome) {
+			item(key = "console-home-status") {
+				ConsoleHomeStatus(conversations.size)
 			}
 		}
 	}

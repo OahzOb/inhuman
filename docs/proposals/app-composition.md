@@ -426,8 +426,8 @@ Moments 的既有语言不属纸页范围。B Console 仍是 P1。
 提示符、输入区与底部状态行都读这套颜色。流式期间回复末尾与空回复占位处
 显示闪烁块光标 `▌` 加 `RECV`（`ConsoleTypingCursor`，900ms 周期）。
 **Console 配色方案（2026-12-09，二改：整屏主题）**：`ConsoleScheme` 十三套完整终端主题——Terminal（默认，沿用仪器皮肤自身已检验颜色）、Phosphor、Amber、Solaris、GNOME、Ubuntu、Dracula、Nord、Gruvbox，以及 Solaris Light、GNOME Light、Ubuntu Light、Gruvbox Light 四套浅色。每套自带地面/面板/正文/分隔线与角色墨色；Terminal 的 ground 字段为 null（no-op 包装），所以默认仪器画面与 verify-skins 的地面采样不变。`ConsoleSchemeTheme` 只在 Console 构图里把整棵树包进 `MaterialTheme(colorScheme = palette.materialScheme(base))`，浅色方案同时切换系统栏图标明暗并在卸载时还原。`ConsolePaletteContrastTest` 对每套显式地面断言正文 ≥6.5、角色 ≥4.5、次要文字 ≥3.0。设置 → 显示 → 控制台配色切换，写入 `theme.console_scheme`。
-**未做（明确不在本次范围）**：对话用户轮仍是纸页引文竖线的混合形态（日志槽
-已经在左侧承担了身份，竖线可留可去，等实际使用后再定）；手稿（抄本 C）尚未开始。
+**Console 屏幕化三批（2026-12-10）**：用户轮变成 shell 提示符行——`user@inhuman:~$ ` 用提示符墨色加粗等宽、正文等宽，不再有纸页引文竖线或气泡；工具结果行与展开后的调用行加频道标签 `[EXEC]`/`[FAIL]`（失败行用 error 色）；折叠区块在 Console 下改为 `[+]`/`[-]`、`[ summary ]` 与右侧横线的夹标，历史区块保留读者自己的展开状态；首页列表尾部生成 `-- SESSIONS NN --` 状态行与 `[ END ]`。
+**未做**：手稿（抄本 C）尚未开始；更激进的 Console 方案（全屏 ASCII 边柱、宽屏分栏）待定，且以不压缩正文宽度为前提。
 
 ## 10. C「抄本」与纸页的差异化（为什么不会重复）
 

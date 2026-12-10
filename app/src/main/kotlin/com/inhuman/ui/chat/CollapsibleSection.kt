@@ -1,14 +1,17 @@
 package com.inhuman.ui.chat
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -20,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,17 +30,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.inhuman.R
 import com.inhuman.core.common.diag.Diag
+import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.Layout
 import com.inhuman.core.design.LocalWorkbenchComposition
-import com.inhuman.core.design.Hairline
 import com.inhuman.core.design.LocalWorkbenchCorners
 import com.inhuman.core.design.WorkbenchComposition
+import com.inhuman.ui.common.PaidBadge
 import com.inhuman.ui.common.WorkbenchIcon
 import com.inhuman.ui.common.benchIcon
-import com.inhuman.ui.common.PaidBadge
-import androidx.compose.ui.unit.dp
+import com.inhuman.ui.page.consolePromptInk
 
 /**
  * A part of a reply that is available but not in the way.
@@ -104,6 +107,10 @@ fun CollapsibleSection(
 	content: @Composable () -> Unit,
 ) {
 	var expanded by rememberSaveable { mutableStateOf(autoExpand ?: initiallyExpanded) }
+	// The console draws its own disclosure: `[+]` / `[-]` in the header and
+	// brackets around the label, so a stacked turn reads like log output rather
+	// than an accordion. The page and workbench worlds keep the chevron.
+	val console = LocalWorkbenchComposition.current == WorkbenchComposition.Console
 	LaunchedEffect(autoExpand) {
 		autoExpand?.let {
 			if (expanded != it) {
@@ -117,12 +124,6 @@ fun CollapsibleSection(
 			}
 		}
 	}
-	LaunchedEffect(expanded) {
-		Diag.i("ui", "section name=${logName ?: "unnamed"} expanded=$expanded")
-	}
-	LaunchedEffect(expanded) {
-		Diag.i("ui", "section name=${logName ?: "unnamed"} expanded=$expanded")
-	}
 
 	Column(
 		modifier = modifier
@@ -130,12 +131,7 @@ fun CollapsibleSection(
 			.background(
 				MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
 				RoundedCornerShape(LocalWorkbenchCorners.current.control),
-			)
-			// Animates the open and close rather than jumping, so it reads as
-			// the same object changing shape rather than as content appearing.
-			// Height changes are instant while the scroll pull is being chased: an
-			// animating height is a value that changes every frame, and a finger on
-			// the transcript feels that as being dragged.
+			),
 	) {
 		Row(
 			modifier = Modifier
@@ -157,24 +153,34 @@ fun CollapsibleSection(
 			verticalAlignment = Alignment.CenterVertically,
 			horizontalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed),
 		) {
-			Icon(
-				imageVector = if (expanded) {
-					benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown)
-				} else {
-					// The AutoMirrored variant, so the arrow points the right
-					// way under an RTL layout: a disclosure triangle is one of
-					// the few glyphs whose meaning is directional.
-					benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight)
-				},
-				contentDescription = stringResource(
-					if (expanded) R.string.chat_collapse_section else R.string.chat_expand_section,
-				),
-				tint = MaterialTheme.colorScheme.onSurfaceVariant,
-				modifier = Modifier.size(16.dp),
-			)
+			if (console) {
+				Text(
+					text = if (expanded) "[-]" else "[+]",
+					style = MaterialTheme.typography.labelLarge,
+					color = consolePromptInk(),
+					fontFamily = FontFamily.Monospace,
+				)
+			} else {
+				Icon(
+					imageVector = if (expanded) {
+						benchIcon(WorkbenchIcon.ChevronDown, Icons.Filled.KeyboardArrowDown)
+					} else {
+						// The AutoMirrored variant, so the arrow points the right
+						// way under an RTL layout: a disclosure triangle is one of
+						// the few glyphs whose meaning is directional.
+						benchIcon(WorkbenchIcon.ChevronRight, Icons.AutoMirrored.Filled.KeyboardArrowRight)
+					},
+					contentDescription = stringResource(
+						if (expanded) R.string.chat_collapse_section else R.string.chat_expand_section,
+					),
+					tint = MaterialTheme.colorScheme.onSurfaceVariant,
+					modifier = Modifier.size(16.dp),
+				)
+			}
 			Text(
-				text = summary,
+				text = if (console) "[ $summary ]" else summary,
 				style = MaterialTheme.typography.labelLarge,
+				fontFamily = if (console) FontFamily.Monospace else null,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				// One line, always.
 				//
@@ -188,8 +194,20 @@ fun CollapsibleSection(
 				// a truncated summary is the part that says least.
 				maxLines = 1,
 				overflow = TextOverflow.Ellipsis,
-				modifier = Modifier.weight(1f),
+				modifier = if (console) Modifier else Modifier.weight(1f),
 			)
+			if (console) {
+				// The rest of the header is ruled to the edge: a bracketed label
+				// with a trailing rule reads as one log line, not a floating chip.
+				Spacer(Modifier.width(6.dp))
+				Box(
+					modifier = Modifier
+						.weight(1f)
+						.height(1.dp)
+						.background(MaterialTheme.colorScheme.outlineVariant),
+				)
+				Spacer(Modifier.width(6.dp))
+			}
 			if (paid) PaidBadge()
 			trailing?.let {
 				Text(
