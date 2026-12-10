@@ -10311,6 +10311,17 @@ private fun decodeChangedFiles(raw: String?): List<WorkspaceChange> {
  *   not what came of it -- so the one state that is not "done" has to be
  *   supplied from the tool results alongside it.
  */
+/**
+ * The text of a stored JSON field, unescaped.
+ *
+ * A string element's `toString()` is its **JSON source** (`"a\"b"`), which is not the
+ * value; `.content` is. An object or array element has no content, so its JSON is what
+ * a caller wants.
+ */
+private fun kotlinx.serialization.json.JsonElement.jsonText(): String? =
+	(this as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+		?: toString()
+
 private fun decodeCalls(
 	raw: String,
 	wasDeclined: (ToolCallUi) -> Boolean = { false },
@@ -10320,12 +10331,12 @@ private fun decodeCalls(
 			val obj = item as? JsonObject ?: return@mapNotNull null
 			val call = ToolCallUi(
 				index = obj["index"]?.toString()?.toIntOrNull() ?: 0,
-				id = obj["id"]?.toString()?.trim('"'),
-				name = obj["name"]?.toString()?.trim('"'),
-				argumentsJson = obj["arguments"]?.toString()?.trim('"').orEmpty(),
-				thoughtSignature = obj["signature"]?.toString()?.trim('"')
+				id = obj["id"]?.jsonText(),
+				name = obj["name"]?.jsonText(),
+				argumentsJson = obj["arguments"]?.jsonText().orEmpty(),
+				thoughtSignature = obj["signature"]?.jsonText()
 					?.takeIf { it.isNotBlank() },
-				providerItemId = obj["item_id"]?.toString()?.trim('"')
+				providerItemId = obj["item_id"]?.jsonText()
 					?.takeIf { it.isNotBlank() },
 				state = ToolCallUi.State.Done,
 			)
