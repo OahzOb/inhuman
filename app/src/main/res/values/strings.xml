@@ -2300,4 +2300,7 @@
 	<string name="chat_comfy_lora">LoRA (server file name)</string>
 	<string name="chat_comfy_lora_strength">LoRA strength</string>
 	<string name="chat_comfy_output_path">Save as (empty = generated/comfy/…)</string>
+	<string name="chat_comfy_preview">Rendered %1$dx%2$d in %3$.1f s, seed %4$d. Nothing is saved yet.</string>
+	<string name="chat_comfy_keep">Save</string>
+	<string name="chat_comfy_discard">Do not save</string>
 </resources>

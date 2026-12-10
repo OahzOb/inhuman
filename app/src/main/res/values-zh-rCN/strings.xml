@@ -2266,4 +2266,7 @@
 	<string name="chat_comfy_lora">LoRA（服务器文件名）</string>
 	<string name="chat_comfy_lora_strength">LoRA 强度</string>
 	<string name="chat_comfy_output_path">保存为（留空＝generated/comfy/…）</string>
+	<string name="chat_comfy_preview">已生成 %1$dx%2$d，用时 %3$.1f 秒，种子 %4$d。还没有保存。</string>
+	<string name="chat_comfy_keep">保存</string>
+	<string name="chat_comfy_discard">不保存</string>
 </resources>

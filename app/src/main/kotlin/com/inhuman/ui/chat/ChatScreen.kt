@@ -3013,18 +3013,14 @@ fun ChatScreen(
 	// picker is the same store `comfy_image` reads, and the result lands in this
 	// conversation's workspace.
 	if (showComfyRender) {
-		ComfyRenderDialog(
+		ComfyManualHost(
+			viewModel = viewModel,
 			workspaceId = workspaceId,
-			loadRecipes = { viewModel.comfyRecipes() },
-			loadImages = { viewModel.comfyInputImages() },
-			onRender = { request, onProgress ->
-				viewModel.comfyRender(request, onProgress)
-			},
+			initial = comfySeed,
 			onDismiss = {
 				showComfyRender = false
 				comfySeed = null
 			},
-			initial = comfySeed,
 		)
 	}
 
@@ -11413,4 +11409,31 @@ private fun rowShape(message: ChatMessageUi): String {
 	val images = ReplyImages.paths(message.plainText).size
 	return "u=${message.fromUser} s=${message.isStreaming} t=${message.isToolResult} " +
 		"len=${message.plainText.length} p=$parts tools=$tools img=$images"
+}
+
+/**
+ * The manual render dialog, in its own composable.
+ *
+ * Not decoration: inlined into `ChatScreen`, the extra lambdas pushed that method past the JVM's
+ * 64 KB ceiling ("Method too large"), which no amount of tidying the dialog can raise. The host
+ * also reads better -- one place that knows what the dialog needs from the view model.
+ */
+@Composable
+private fun ComfyManualHost(
+	viewModel: ChatViewModel,
+	workspaceId: String?,
+	initial: ComfyManualSeed?,
+	onDismiss: () -> Unit,
+) {
+	ComfyRenderDialog(
+		workspaceId = workspaceId,
+		loadRecipes = { viewModel.comfyRecipes() },
+		loadImages = { viewModel.comfyInputImages() },
+		onRender = { request, onProgress ->
+			viewModel.comfyRender(request, onProgress, save = false)
+		},
+		onSave = { image, path -> viewModel.comfySaveRender(image, path) },
+		onDismiss = onDismiss,
+		initial = initial,
+	)
 }

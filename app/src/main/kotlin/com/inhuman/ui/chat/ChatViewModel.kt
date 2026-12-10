@@ -1665,6 +1665,12 @@ class ChatViewModel(
 		val seed: Long,
 		val recipe: String,
 		val bytes: Long,
+		val extension: String = "png",
+		/**
+		 * The rendered bytes, kept in memory only while the dialog asks whether to keep them.
+		 * An image that was written to the workspace carries null: the file is the copy.
+		 */
+		val data: ByteArray? = null,
 	)
 
 	/** The saved recipes, for the chat menu's manual render dialog. */
@@ -1705,6 +1711,14 @@ class ChatViewModel(
 	suspend fun comfyRender(
 		request: ComfyManualRequest,
 		onProgress: (ComfyProgress) -> Unit = {},
+		/**
+		 * Whether the image lands in the workspace.
+		 *
+		 * False renders to memory and returns the bytes with an empty path, so the dialog can
+		 * show the picture and ask. The manual form exists to iterate on a prompt, and a dozen
+		 * throwaway files in the workspace is clutter nobody chose.
+		 */
+		save: Boolean = true,
 	): Result<ComfyManualImage> = runCatching {
 		// Named locally so the body below reads the same as it did when these were
 		// parameters; the request carries every field the tool accepts.
@@ -1751,7 +1765,70 @@ class ChatViewModel(
 			imageName = uploaded,
 		)
 		val extension = rendered.filename.substringAfterLast('.', "png").lowercase()
-		val relativePath = request.path?.let { requested ->
+		// Memory, not disk, when the caller asked to be asked. Returning the bytes with an
+		// empty path is deliberate: nothing in the workspace has changed yet, so a preview
+		// that is discarded leaves no trace and no quota spent.
+		if (!save) {
+			return@runCatching ComfyManualImage(
+				relativePath = "",
+				width = width,
+				height = height,
+				seconds = rendered.seconds,
+				seed = useSeed,
+				recipe = recipe.name,
+				bytes = rendered.bytes.size.toLong(),
+				extension = extension,
+				data = rendered.bytes,
+			)
+		}
+		writeManualImage(
+			bytes = rendered.bytes,
+			extension = extension,
+			width = width,
+			height = height,
+			seconds = rendered.seconds,
+			seed = useSeed,
+			recipeName = recipe.name,
+			path = request.path,
+		)
+	}
+
+	/**
+	 * Put a rendered-in-memory image into the workspace.
+	 *
+	 * Separate from [comfyRender] because the dialog asks first: the bytes exist, the file does
+	 * not, and only this call creates it -- through the same resolve, quota and free-space rules
+	 * the tool uses.
+	 */
+	suspend fun comfySaveRender(image: ComfyManualImage, path: String?): Result<ComfyManualImage> =
+		runCatching {
+			val data = image.data
+				?: error("\"${image.relativePath}\" is already in the workspace")
+			writeManualImage(
+				bytes = data,
+				extension = image.extension,
+				width = image.width,
+				height = image.height,
+				seconds = image.seconds,
+				seed = image.seed,
+				recipeName = image.recipe,
+				path = path,
+			)
+		}
+
+	private suspend fun writeManualImage(
+		bytes: ByteArray,
+		extension: String,
+		width: Int,
+		height: Int,
+		seconds: Double,
+		seed: Long,
+		recipeName: String,
+		path: String?,
+	): ComfyManualImage {
+		val entity = conversation ?: error("conversation is not ready")
+		val workspace = repository.workspace(entity)
+		val relativePath = path?.let { requested ->
 			if (requested.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp")) {
 				requested
 			} else {
@@ -1767,10 +1844,10 @@ class ChatViewModel(
 			stagingFiles = 0,
 			replacedBytes = 0,
 			addsFiles = 1,
-			newBytes = rendered.bytes.size.toLong(),
+			newBytes = bytes.size.toLong(),
 		)?.let { error(it) }
 		resolution.file.parentFile?.mkdirs()
-		resolution.file.writeBytes(rendered.bytes)
+		resolution.file.writeBytes(bytes)
 		val mimeType = if (extension == "webp") "image/webp" else "image/$extension"
 		if (_state.value.modelSupportsVision) {
 			_state.update {
@@ -1778,24 +1855,25 @@ class ChatViewModel(
 					pendingAttachments = it.pendingAttachments + PendingAttachment(
 						relativePath = relativePath,
 						mimeType = mimeType,
-						sizeBytes = rendered.bytes.size.toLong(),
+						sizeBytes = bytes.size.toLong(),
 					),
 				)
 			}
 		}
 		Diag.i(
 			"comfy",
-			"manual render conv=${Diag.shortId(conversationId)} recipe=${recipe.name} " +
-				"path=$relativePath bytes=${rendered.bytes.size}",
+			"manual render conv=${Diag.shortId(conversationId)} recipe=$recipeName " +
+				"path=$relativePath bytes=${bytes.size}",
 		)
-		ComfyManualImage(
+		return ComfyManualImage(
 			relativePath = relativePath,
 			width = width,
 			height = height,
-			seconds = rendered.seconds,
-			seed = useSeed,
-			recipe = recipe.name,
-			bytes = rendered.bytes.size.toLong(),
+			seconds = seconds,
+			seed = seed,
+			recipe = recipeName,
+			bytes = bytes.size.toLong(),
+			extension = extension,
 		)
 	}
 

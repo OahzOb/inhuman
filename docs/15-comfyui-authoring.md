@@ -442,3 +442,4 @@ redraw sidesteps that by keeping every tile inside the safe size.
 `mode_type` is `Linear` (the only tiling order worth using; `None`/`Chess` exist).
 `seam_fix_mode` stays `None` at denoise 0.35 with 32px padding and 8px mask blur:
 the blends were clean at those settings, and seam fix doubles the render time.
+**手动出图先预览、后保存。** 对话框里的「渲染」只把图放在内存里，结果显示预览图和它的尺寸/耗时/种子；只有按**保存**才写进工作区（走同一个 esolve + 配额 + 空格检查），按**不保存**则什么都不留下。原因很直接：这个对话框是用来反复改提示词的，一轮调试会在工作区里堆一串没人要的文件。

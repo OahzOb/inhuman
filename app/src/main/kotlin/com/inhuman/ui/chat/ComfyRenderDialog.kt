@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -35,7 +39,9 @@ import com.inhuman.R
 import com.inhuman.core.ai.provider.comfy.ComfyProgress
 import com.inhuman.ui.common.FlowRowCompat
 import com.inhuman.ui.common.openWorkspaceFile
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Render an image on the user's ComfyUI server by hand.
@@ -56,6 +62,14 @@ internal fun ComfyRenderDialog(
 	/** Workspace images the dialog may offer as an input. */
 	loadImages: suspend () -> List<String> = { emptyList() },
 	onRender: suspend (ComfyManualRequest, (ComfyProgress) -> Unit) ->
+		Result<ChatViewModel.ComfyManualImage>,
+	/**
+	 * Writes a preview into the workspace at [path] (null = the default location).
+	 *
+	 * A render is kept in memory until the user answers: no file, no quota, no workspace
+	 * change. Iterating on a prompt used to leave a folder of rejects behind.
+	 */
+	onSave: suspend (ChatViewModel.ComfyManualImage, String?) ->
 		Result<ChatViewModel.ComfyManualImage>,
 	onDismiss: () -> Unit,
 	/**
@@ -82,6 +96,23 @@ internal fun ComfyRenderDialog(
 	var outputPath by remember { mutableStateOf(initial?.path.orEmpty()) }
 	var busy by remember { mutableStateOf(false) }
 	var saved by remember { mutableStateOf<ChatViewModel.ComfyManualImage?>(null) }
+	// A render that exists only in memory, and its decoded copy for the thumbnail. Both are
+	// cleared by 放弃 and by the dialog closing.
+	var preview by remember { mutableStateOf<ChatViewModel.ComfyManualImage?>(null) }
+	var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+	LaunchedEffect(preview) {
+		val data = preview?.data
+		previewBitmap = if (data == null) {
+			null
+		} else {
+			withContext(Dispatchers.Default) {
+				runCatching {
+					android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
+						?.asImageBitmap()
+				}.getOrNull()
+			}
+		}
+	}
 	var error by remember { mutableStateOf<String?>(null) }
 	var reloadKey by remember { mutableLongStateOf(0L) }
 	var images by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -347,6 +378,57 @@ internal fun ComfyRenderDialog(
 					}
 				}
 
+				preview?.let { image ->
+					previewBitmap?.let { bitmap ->
+						Image(
+							bitmap = bitmap,
+							contentDescription = null,
+							modifier = Modifier
+								.fillMaxWidth()
+								.heightIn(max = 280.dp),
+							contentScale = ContentScale.Fit,
+						)
+					}
+					Text(
+						text = stringResource(
+							R.string.chat_comfy_preview,
+							image.width,
+							image.height,
+							image.seconds,
+							image.seed,
+						),
+						style = MaterialTheme.typography.bodySmall,
+					)
+					// The question the dialog exists to ask. Nothing has been written yet, so
+					// 放弃 costs nothing -- not a file, not a quota byte, not an undo.
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						TextButton(
+							enabled = !busy,
+							onClick = {
+								busy = true
+								error = null
+								scope.launch {
+									val path = outputPath.trim().takeIf { it.isNotBlank() }
+									onSave(image, path).fold(
+										onSuccess = {
+											saved = it
+											preview = null
+											busy = false
+										},
+										onFailure = {
+											error = it.message ?: "save failed"
+											busy = false
+										},
+									)
+								}
+							},
+						) { Text(stringResource(R.string.chat_comfy_keep)) }
+						TextButton(
+							enabled = !busy,
+							onClick = { preview = null },
+						) { Text(stringResource(R.string.chat_comfy_discard)) }
+					}
+				}
 				saved?.let { image ->
 					Text(
 						text = stringResource(
@@ -376,6 +458,7 @@ internal fun ComfyRenderDialog(
 					busy = true
 					error = null
 					saved = null
+					preview = null
 					scope.launch {
 						onRender(
 						ComfyManualRequest(
@@ -396,7 +479,7 @@ internal fun ComfyRenderDialog(
 						{ progress = it },
 						).fold(
 							onSuccess = {
-								saved = it
+								preview = it
 								busy = false
 							},
 							onFailure = {
