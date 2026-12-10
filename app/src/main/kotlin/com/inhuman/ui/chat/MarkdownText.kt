@@ -228,17 +228,25 @@ private fun TappableImage(
 			}
 			return
 		}
-		Box(
-			modifier = Modifier
-				.fillMaxWidth()
-				.clickable { onClick(url) },
-		) {
-			Image(
-				bitmap = bitmap,
-				contentDescription = null,
-				contentScale = ContentScale.Fit,
-				modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-			)
+		// The drawn height is the reserved height, not the bitmap's intrinsic one:
+		// otherwise a row changes height when the bitmap arrives, and a scroll that
+		// re-mounted it moves the text under the finger.
+		BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+			val reserved = minOf(maxWidth / ratio, 420.dp)
+			Box(
+				modifier = Modifier
+					.fillMaxWidth()
+					.height(reserved)
+					.clickable { onClick(url) },
+				contentAlignment = Alignment.Center,
+			) {
+				Image(
+					bitmap = bitmap,
+					contentDescription = null,
+					contentScale = ContentScale.Fit,
+					modifier = Modifier.fillMaxSize(),
+				)
+			}
 		}
 		return
 	}

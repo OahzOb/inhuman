@@ -2243,6 +2243,21 @@ now receives the accordion policy (`liveTurn`); a historical row gets `null`,
 which leaves the reader's own expanded state untouched. The probes stay one
 release so a remaining report can still be named from a log.
 
+### B59. A picture row changed height when its bitmap arrived — **FIXED**
+
+Image rows reserved a height from the file header (`min(width / ratio, 420dp)`)
+but drew the picture with `Modifier.fillMaxWidth().heightIn(max = 420.dp)`. That
+layout takes the height from the painter's intrinsic size coerced by the cap,
+not from the width and the ratio, so the reserved and drawn heights could
+differ. During a scroll the row is re-mounted repeatedly; each mount showed the
+reserved height first and the drawn height after the decode, and the difference
+moved every row below — the pull a finger feels while still down. The 0.56.63
+log fingerprint named it (`row height id=… img=3`), and the probe showed the
+same 573px delta on several picture replies. Both image paths now draw inside a
+box of the reserved height (`BoxWithConstraints` + `height(reserved)` +
+`fillMaxSize`, `ContentScale.Fit`), so the placeholder and the picture are the
+same size by construction.
+
 ## C. Comments that contradict the code
 
 By this repository's standard, the comment is the bug. These were all verified.

@@ -301,23 +301,32 @@ internal fun ReplyMarkdown(
 								val reserved = minOf(maxWidth / ratio, 420.dp)
 								Spacer(Modifier.fillMaxWidth().height(reserved))
 							}
-						} else {
-							Box(
-								modifier = Modifier
-									.fillMaxWidth()
-									.clickable {
-										com.inhuman.core.common.diag.Diag.i("image", "tap url=${segment.path}")
-										viewing = segment.path
-									},
-							) {
-								Image(
-									bitmap = bitmap,
-									contentDescription = null,
-									contentScale = ContentScale.Fit,
-									modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-								)
-							}
-						}
+			} else {
+				// The drawn height is the reserved height, not the bitmap's intrinsic
+				// one: with heightIn(max) the row changed height when the bitmap
+				// arrived, and re-mounting during a scroll moved the text under the
+				// finger. The box fixes the height first; the picture fits inside.
+				BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+					val reserved = minOf(maxWidth / ratio, 420.dp)
+					Box(
+						modifier = Modifier
+							.fillMaxWidth()
+							.height(reserved)
+							.clickable {
+								com.inhuman.core.common.diag.Diag.i("image", "tap url=${segment.path}")
+								viewing = segment.path
+							},
+						contentAlignment = Alignment.Center,
+					) {
+						Image(
+							bitmap = bitmap,
+							contentDescription = null,
+							contentScale = ContentScale.Fit,
+							modifier = Modifier.fillMaxSize(),
+						)
+					}
+				}
+			}
 					}
 				}
 			}
