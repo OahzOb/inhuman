@@ -303,6 +303,16 @@ fun FilesScreen(
 				},
 				title = {
 						Column {
+							if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+								// The path as a shell would print it, above the folder
+								// name: a console breadcrumb is a prompt, not a trail.
+								Text(
+									text = "user@inhuman:~/" + state.currentPath,
+									style = MaterialTheme.typography.labelSmall,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+									fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+								)
+							}
 							Text(
 								text = if (state.currentPath.isEmpty()) {
 									stringResource(R.string.files_title)
@@ -446,7 +456,16 @@ fun FilesScreen(
 					modifier = Modifier.fillMaxSize(),
 					contentAlignment = Alignment.Center,
 				) {
-					CircularProgressIndicator(modifier = Modifier.size(32.dp))
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						Text(
+							text = "-- LOADING --",
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+						)
+					} else {
+						CircularProgressIndicator(modifier = Modifier.size(32.dp))
+					}
 				}
 
 				state.entries.isEmpty() -> Box(
