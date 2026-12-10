@@ -6079,6 +6079,9 @@ private fun toolRowTitle(name: String?): String = when (name) {
  * shown: `{"path":"notes.txt","content":"..."}` spends a screenful saying what
  * `write_file notes.txt` says in a line, and the second is what a person reads.
  */
+/** Most images one tool result may draw inline; a batch render is the common case. */
+private const val MAX_RESULT_IMAGES = 6
+
 @Composable
 private fun ToolCallLine(call: ToolCallUi) {
 	// A render is usually almost right; opening its call in the manual dialog is how the
@@ -6489,6 +6492,11 @@ private fun MessageBubble(
 		}
 		// Mark the row, not just the picker: this is where the cost is incurred.
 		val paid = ToolCatalog.all.firstOrNull { it.name == message.toolName }?.paid == true
+		// Every image this result names, computed once: a batch render writes three
+		// files and the old code showed one of them.
+		val resultImages = remember(message.plainText) {
+			ReplyImages.paths(message.plainText).take(MAX_RESULT_IMAGES)
+		}
 		CollapsibleSection(
 			summary = summaryText,
 			// The count goes in the header's right-hand slot rather than into the
@@ -6497,6 +6505,10 @@ private fun MessageBubble(
 			// lines up.
 			trailing = summaryCount,
 			paid = paid,
+			// A result whose payload is a picture starts open. A collapsed block is
+			// never composed, so "the image does not show" was never a rendering bug:
+			// it was this row's default. Read once, so closing it yourself sticks.
+			initiallyExpanded = resultImages.isNotEmpty(),
 			modifier = Modifier
 				.widthIn(max = Layout.ChatMeasure)
 				// No vertical padding of its own. The collapsed header already
@@ -6504,14 +6516,15 @@ private fun MessageBubble(
 				// part of a measured 47px gap between two one-line rows.
 				.padding(vertical = 0.dp),
 		) {
-			// A result that names a workspace image shows it here as well as in
-			// the reply: the row is where someone goes to check what the call
-			// actually produced, and a path is not a picture.
-			ReplyImages.pathInResult(message.plainText)?.let { path ->
+			// A result that names workspace images shows them here as well as in the
+			// reply: this row is where someone goes to check what the call actually
+			// produced, and a path is not a picture. A batch render names one per
+			// image, so all of them are drawn, in file order.
+			resultImages.forEach { path ->
 				MarkdownText(
 					text = "![]($path)",
 					workspaceImages = rememberReplyImages(workspaceId, "![]($path)"),
-							imageRatios = imageRatios,
+					imageRatios = imageRatios,
 				)
 			}
 			Text(
