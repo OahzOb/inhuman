@@ -531,6 +531,13 @@ fun ConsoleMeter(
 @Composable
 fun ConsolePromptLine(
 	running: Boolean,
+	/**
+	 * Whether the decorative block cursor should blink here.
+	 *
+	 * False while the text field has focus: the field draws its own caret, and
+	 * two blinking cursors on two lines is not a terminal, it is a bug.
+	 */
+	showCursor: Boolean = true,
 	modifier: Modifier = Modifier,
 ) {
 	val transition = rememberInfiniteTransition(label = "prompt")
@@ -564,11 +571,13 @@ fun ConsolePromptLine(
 			color = consolePalette().dim,
 		)
 		Spacer(Modifier.width(4.dp))
-		Text(
-			text = "▌",
-			style = MaterialTheme.typography.labelSmall,
-			color = consolePalette().prompt.copy(alpha = if (running) 0.35f else cursor),
-		)
+		if (showCursor) {
+			Text(
+				text = "▌",
+				style = MaterialTheme.typography.labelSmall,
+				color = consolePalette().prompt.copy(alpha = if (running) 0.35f else cursor),
+			)
+		}
 	}
 }
 

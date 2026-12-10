@@ -8304,13 +8304,21 @@ private fun Composer(
 	}
 
 	val pageWorld = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
+	// The field focus decides whether the prompt line draws its own cursor:
+	// the text field blinks a real caret, and two cursors read as a bug.
+	val fieldInteraction = remember { MutableInteractionSource() }
+	val fieldFocused by fieldInteraction.collectIsFocusedAsState()
 	Column(modifier = modifier) {
 		// A page's writing area is introduced by the same double rule as the
 		// masthead; a chat's is a hairline over a box. Same field, same rows.
 		val console = LocalWorkbenchComposition.current == WorkbenchComposition.Console
 		if (console) {
 			ConsoleRule()
-				ConsolePromptLine( 					running = isStreaming, 					modifier = Modifier.padding(horizontal = gutter, vertical = 2.dp), 				)
+			ConsolePromptLine(
+				running = isStreaming,
+				showCursor = !fieldFocused,
+				modifier = Modifier.padding(horizontal = gutter, vertical = 2.dp),
+			)
 		} else if (pageWorld) PageDoubleRule() else Hairline()
 		// The figures, and only when the ring was tapped. The compact state is
 		// the ring in the input's trailing slot: a permanent row above the field
@@ -8420,8 +8428,6 @@ private fun Composer(
 		// controls now share one row under the text: every line gets the
 		// field's whole width, and a multi-line message has no reserved column
 		// beside it.
-		val fieldInteraction = remember { MutableInteractionSource() }
-		val fieldFocused by fieldInteraction.collectIsFocusedAsState()
 		// Typing is allowed while a reply streams: the send path queues instead
 		// of starting a second turn. Compaction still disables it, because that
 		// request rewrites the projection this draft would be sent against.
