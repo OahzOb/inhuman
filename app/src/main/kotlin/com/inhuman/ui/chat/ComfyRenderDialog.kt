@@ -55,7 +55,7 @@ internal fun ComfyRenderDialog(
 	loadRecipes: suspend () -> List<ComfyRecipeSummary>,
 	/** Workspace images the dialog may offer as an input. */
 	loadImages: suspend () -> List<String> = { emptyList() },
-	onRender: suspend (String, String, String?, Long?, String?, (ComfyProgress) -> Unit) ->
+	onRender: suspend (ComfyManualRequest, (ComfyProgress) -> Unit) ->
 		Result<ChatViewModel.ComfyManualImage>,
 	onDismiss: () -> Unit,
 	/**
@@ -72,6 +72,14 @@ internal fun ComfyRenderDialog(
 	var prompt by remember { mutableStateOf(initial?.prompt.orEmpty()) }
 	var size by remember { mutableStateOf(initial?.size.orEmpty()) }
 	var seedText by remember { mutableStateOf(initial?.seed?.toString().orEmpty()) }
+	var negative by remember { mutableStateOf(initial?.negative.orEmpty()) }
+	var checkpoint by remember { mutableStateOf(initial?.checkpoint.orEmpty()) }
+	var checkpoint2 by remember { mutableStateOf(initial?.secondCheckpoint.orEmpty()) }
+	var lora by remember { mutableStateOf(initial?.lora.orEmpty()) }
+	var loraStrength by remember { mutableStateOf(initial?.loraStrength?.toString().orEmpty()) }
+	var steps by remember { mutableStateOf(initial?.steps?.toString().orEmpty()) }
+	var cfg by remember { mutableStateOf(initial?.cfg?.toString().orEmpty()) }
+	var outputPath by remember { mutableStateOf(initial?.path.orEmpty()) }
 	var busy by remember { mutableStateOf(false) }
 	var saved by remember { mutableStateOf<ChatViewModel.ComfyManualImage?>(null) }
 	var error by remember { mutableStateOf<String?>(null) }
@@ -162,6 +170,76 @@ internal fun ComfyRenderDialog(
 					modifier = Modifier.fillMaxWidth(),
 					label = { Text(stringResource(R.string.chat_comfy_size)) },
 					supportingText = { Text(stringResource(R.string.chat_comfy_size_hint)) },
+					singleLine = true,
+					enabled = !busy,
+				)
+				// Everything the tool takes, so a copied call renders the same image.
+				// Empty means "whatever the recipe binds", which is what blank did before.
+				OutlinedTextField(
+					value = negative,
+					onValueChange = { negative = it },
+					modifier = Modifier.fillMaxWidth(),
+					label = { Text(stringResource(R.string.chat_comfy_negative)) },
+					minLines = 2,
+					enabled = !busy,
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					OutlinedTextField(
+						value = steps,
+						onValueChange = { steps = it },
+						modifier = Modifier.weight(1f),
+						label = { Text(stringResource(R.string.chat_comfy_steps)) },
+						singleLine = true,
+						enabled = !busy,
+					)
+					OutlinedTextField(
+						value = cfg,
+						onValueChange = { cfg = it },
+						modifier = Modifier.weight(1f),
+						label = { Text(stringResource(R.string.chat_comfy_cfg)) },
+						singleLine = true,
+						enabled = !busy,
+					)
+				}
+				OutlinedTextField(
+					value = checkpoint,
+					onValueChange = { checkpoint = it },
+					modifier = Modifier.fillMaxWidth(),
+					label = { Text(stringResource(R.string.chat_comfy_checkpoint)) },
+					singleLine = true,
+					enabled = !busy,
+				)
+				OutlinedTextField(
+					value = checkpoint2,
+					onValueChange = { checkpoint2 = it },
+					modifier = Modifier.fillMaxWidth(),
+					label = { Text(stringResource(R.string.chat_comfy_checkpoint2)) },
+					singleLine = true,
+					enabled = !busy,
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					OutlinedTextField(
+						value = lora,
+						onValueChange = { lora = it },
+						modifier = Modifier.weight(1f),
+						label = { Text(stringResource(R.string.chat_comfy_lora)) },
+						singleLine = true,
+						enabled = !busy,
+					)
+					OutlinedTextField(
+						value = loraStrength,
+						onValueChange = { loraStrength = it },
+						modifier = Modifier.weight(1f),
+						label = { Text(stringResource(R.string.chat_comfy_lora_strength)) },
+						singleLine = true,
+						enabled = !busy,
+					)
+				}
+				OutlinedTextField(
+					value = outputPath,
+					onValueChange = { outputPath = it },
+					modifier = Modifier.fillMaxWidth(),
+					label = { Text(stringResource(R.string.chat_comfy_output_path)) },
 					singleLine = true,
 					enabled = !busy,
 				)
@@ -300,12 +378,22 @@ internal fun ComfyRenderDialog(
 					saved = null
 					scope.launch {
 						onRender(
-							prompt.trim(),
-							recipe,
-							size.trim().takeIf { it.isNotBlank() },
-							seedText.trim().toLongOrNull(),
-							inputImage,
-							{ progress = it },
+						ComfyManualRequest(
+							prompt = prompt.trim(),
+							recipe = recipe,
+							size = size.trim().takeIf { it.isNotBlank() },
+							seed = seedText.trim().toLongOrNull(),
+							image = inputImage,
+							negative = negative.trim().takeIf { it.isNotBlank() },
+							checkpoint = checkpoint.trim().takeIf { it.isNotBlank() },
+							secondCheckpoint = checkpoint2.trim().takeIf { it.isNotBlank() },
+							lora = lora.trim().takeIf { it.isNotBlank() },
+							loraStrength = loraStrength.trim().toDoubleOrNull(),
+							steps = steps.trim().toIntOrNull(),
+							cfg = cfg.trim().toDoubleOrNull(),
+							path = outputPath.trim().takeIf { it.isNotBlank() },
+						),
+						{ progress = it },
 						).fold(
 							onSuccess = {
 								saved = it

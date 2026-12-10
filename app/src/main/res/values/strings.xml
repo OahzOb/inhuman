@@ -2292,4 +2292,12 @@
     <string name="settings_console_scheme_gruvbox_light">Gruvbox Light</string>
 	<string name="chat_comfy_edit_in_manual">edit</string>
 	<string name="chat_comfy_copied_without">Copied from the agent call, but not carried over: %1$s. Edit the recipe if you need them.</string>
+	<string name="chat_comfy_negative">Negative prompt (empty = the one in the recipe)</string>
+	<string name="chat_comfy_steps">Steps</string>
+	<string name="chat_comfy_cfg">CFG</string>
+	<string name="chat_comfy_checkpoint">Checkpoint (empty = the one in the recipe)</string>
+	<string name="chat_comfy_checkpoint2">Second checkpoint (two-stage recipes)</string>
+	<string name="chat_comfy_lora">LoRA (server file name)</string>
+	<string name="chat_comfy_lora_strength">LoRA strength</string>
+	<string name="chat_comfy_output_path">Save as (empty = generated/comfy/…)</string>
 </resources>

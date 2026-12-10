@@ -3578,3 +3578,10 @@ card, so a copied story does not arrive with a gallery of references into the
 source workspace. A picture that cannot be copied is dropped from the copied card
 and reported (`imagesSkipped`); keeping the old path would be the broken-page
 bug this invariant exists to prevent. Design: `docs/proposals/rp-card-images.md`.
+## A65. An unescaped apostrophe in a string resource reads as a unicode error
+
+aapt2 fails the build with **"Invalid unicode escape sequence in string"** when the real
+problem is a bare apostrophe in a `<string>` (`the recipe's own`). The message names
+neither the apostrophe nor the line, and it sent this author hunting for a `\u` that was
+never there -- twice, in two different releases. Escape it, or reword; a new string
+containing an apostrophe is worth checking before the build rather than after it.

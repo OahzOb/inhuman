@@ -35,17 +35,35 @@ class ComfyManualSeedTest {
 	}
 
 	@Test
-	fun `fields the manual form cannot honour are named, not silently dropped`() {
+	fun `every knob the tool takes is carried, not approximated`() {
+		// The first version carried four fields and told the user the rest were
+		// "not available". The dialog grew the fields instead: a copy that renders a
+		// different image is worse than no copy.
 		val seed = ComfyManualSeed.parse(
 			"""{"recipe":"r","prompt":"p","negative":"bad hands","lora":"style.safetensors",
-			    "steps":24,"cfg":4.5,"checkpoint":"noobai-xl-vpred.safetensors"}""",
+			    "lora_strength":0.7,"steps":24,"cfg":4.5,
+			    "checkpoint":"noobai-xl-vpred.safetensors","checkpoint2":"wai.safetensors",
+			    "path":"art/final.png"}""",
+		)!!
+		assertEquals("bad hands", seed.negative)
+		assertEquals("style.safetensors", seed.lora)
+		assertEquals(0.7, seed.loraStrength!!, 0.001)
+		assertEquals(24, seed.steps)
+		assertEquals(4.5, seed.cfg!!, 0.001)
+		assertEquals("noobai-xl-vpred.safetensors", seed.checkpoint)
+		assertEquals("wai.safetensors", seed.secondCheckpoint)
+		assertEquals("art/final.png", seed.path)
+		assertTrue("nothing is left behind: ${seed.unavailable}", seed.unavailable.isEmpty())
+	}
+
+	@Test
+	fun `the mask is the one thing a copy still cannot carry`() {
+		// It needs an uploaded mask image and the form has no picker for one, so it is
+		// named rather than dropped.
+		val seed = ComfyManualSeed.parse(
+			"""{"recipe":"inpaint-rect","prompt":"p","mask":"0.3,0.1,0.4,0.4"}""",
 		)
-		val named = seed!!.unavailable
-		assertTrue("negative", "negative" in named)
-		assertTrue("lora", "lora" in named)
-		assertTrue("steps", "steps" in named)
-		assertTrue("cfg", "cfg" in named)
-		assertTrue("checkpoint", "checkpoint" in named)
+		assertEquals(listOf("mask"), seed!!.unavailable)
 	}
 
 	@Test

@@ -1703,13 +1703,16 @@ class ChatViewModel(
 	}
 
 	suspend fun comfyRender(
-		prompt: String,
-		recipeName: String,
-		size: String?,
-		seed: Long?,
-		image: String? = null,
+		request: ComfyManualRequest,
 		onProgress: (ComfyProgress) -> Unit = {},
 	): Result<ComfyManualImage> = runCatching {
+		// Named locally so the body below reads the same as it did when these were
+		// parameters; the request carries every field the tool accepts.
+		val prompt = request.prompt
+		val recipeName = request.recipe
+		val size = request.size
+		val seed = request.seed
+		val image = request.image
 		val entity = conversation ?: error("conversation is not ready")
 		val url = ComfySettings.baseUrl(secure) ?: error("no ComfyUI server is configured")
 		val workspace = repository.workspace(entity)
@@ -1748,7 +1751,13 @@ class ChatViewModel(
 			imageName = uploaded,
 		)
 		val extension = rendered.filename.substringAfterLast('.', "png").lowercase()
-		val relativePath = "generated/comfy/${System.currentTimeMillis()}.$extension"
+		val relativePath = request.path?.let { requested ->
+			if (requested.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp")) {
+				requested
+			} else {
+				"$requested.$extension"
+			}
+		} ?: "generated/comfy/${System.currentTimeMillis()}.$extension"
 		val resolution = workspace.resolve(relativePath)
 		if (resolution !is SessionWorkspace.Resolution.Ok) {
 			error("workspace refused the generated image path")

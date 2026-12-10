@@ -2258,4 +2258,12 @@
     <string name="settings_console_scheme_gruvbox_light">Gruvbox 浅色</string>
 	<string name="chat_comfy_edit_in_manual">编辑</string>
 	<string name="chat_comfy_copied_without">已从 agent 的调用复制，但这些没带过来：%1$s。需要的话请修改配方。</string>
+	<string name="chat_comfy_negative">负面提示词（留空＝用配方自带的）</string>
+	<string name="chat_comfy_steps">步数</string>
+	<string name="chat_comfy_cfg">CFG</string>
+	<string name="chat_comfy_checkpoint">底模（留空＝用配方自带的）</string>
+	<string name="chat_comfy_checkpoint2">第二段底模（两段式配方）</string>
+	<string name="chat_comfy_lora">LoRA（服务器文件名）</string>
+	<string name="chat_comfy_lora_strength">LoRA 强度</string>
+	<string name="chat_comfy_output_path">保存为（留空＝generated/comfy/…）</string>
 </resources>

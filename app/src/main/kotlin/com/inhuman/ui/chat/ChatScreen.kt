@@ -3015,8 +3015,8 @@ fun ChatScreen(
 			workspaceId = workspaceId,
 			loadRecipes = { viewModel.comfyRecipes() },
 			loadImages = { viewModel.comfyInputImages() },
-			onRender = { prompt, recipe, size, seed, image, onProgress ->
-				viewModel.comfyRender(prompt, recipe, size, seed, image, onProgress)
+			onRender = { request, onProgress ->
+				viewModel.comfyRender(request, onProgress)
 			},
 			onDismiss = {
 				showComfyRender = false

@@ -9,23 +9,54 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * The values of one `comfy_image` call, ready to be edited by hand.
  *
- * The reason this exists: an agent's render is usually *almost* right, and the only
- * way to iterate on it was to describe the change back to the agent and pay for
- * another turn. Copying the call into the manual dialog turns that into "edit the
- * prompt, press render" -- the same recipe, the same seed, no conversation.
+ * The reason this exists: an agent's render is usually *almost* right, and the only way
+ * to iterate on it was to describe the change back to the agent and pay for another
+ * turn. Copying the call into the manual dialog turns that into "edit the prompt, press
+ * render" -- the same recipe, the same seed, no conversation.
  *
- * Only the fields the manual dialog can actually honour are carried. `negative`,
- * `checkpoint` and `lora` are not in that form, and silently dropping them while
- * claiming a faithful copy would be worse than saying so: [unavailable] lists what
- * the call used that the dialog will not reproduce.
+ * It carries **everything the tool takes**; the dialog grew the fields to match, because
+ * "copied, except the parts this form cannot express" was a limitation of the form, not
+ * of the copy. The one exception is [maskName]: an inpaint mask is a file the dialog has
+ * no picker for, so [unavailable] still names it rather than silently rendering a
+ * different image.
  */
+/**
+ * One manual render, as the dialog submits it.
+ *
+ * The same fields `comfy_image` takes, so the dialog can reproduce a call exactly
+ * instead of approximating it.
+ */
+data class ComfyManualRequest(
+	val prompt: String,
+	val recipe: String,
+	val size: String?,
+	val seed: Long?,
+	val image: String?,
+	val negative: String?,
+	val checkpoint: String?,
+	val secondCheckpoint: String?,
+	val lora: String?,
+	val loraStrength: Double?,
+	val steps: Int?,
+	val cfg: Double?,
+	val path: String?,
+)
+
 data class ComfyManualSeed(
 	val prompt: String,
 	val recipe: String,
 	val size: String,
 	val seed: Long?,
 	val image: String?,
-	/** Fields the call set that the manual form cannot express. */
+	val negative: String? = null,
+	val checkpoint: String? = null,
+	val secondCheckpoint: String? = null,
+	val lora: String? = null,
+	val loraStrength: Double? = null,
+	val steps: Int? = null,
+	val cfg: Double? = null,
+	val path: String? = null,
+	/** Fields the call set that the manual form still cannot express (the mask). */
 	val unavailable: List<String> = emptyList(),
 ) {
 	companion object {
@@ -37,22 +68,23 @@ data class ComfyManualSeed(
 				?: return null
 			val prompt = root.string("prompt") ?: return null
 			val recipe = root.string("recipe") ?: return null
-			val unavailable = buildList {
-				if (!root.string("negative").isNullOrBlank()) add("negative")
-				if (root.string("checkpoint").isNullOrBlank().not()) add("checkpoint")
-				if (root.string("checkpoint2").isNullOrBlank().not()) add("checkpoint2")
-				if (root.string("lora").isNullOrBlank().not()) add("lora")
-				if (root.string("mask").isNullOrBlank().not()) add("mask")
-				if (root.string("steps").isNullOrBlank().not()) add("steps")
-				if (root.string("cfg").isNullOrBlank().not()) add("cfg")
-			}
 			return ComfyManualSeed(
 				prompt = prompt,
 				recipe = recipe,
 				size = root.string("size").orEmpty(),
 				seed = root.string("seed")?.toLongOrNull(),
 				image = root.string("image")?.takeIf { it.isNotBlank() },
-				unavailable = unavailable,
+				negative = root.string("negative")?.takeIf { it.isNotBlank() },
+				checkpoint = root.string("checkpoint")?.takeIf { it.isNotBlank() },
+				secondCheckpoint = root.string("checkpoint2")?.takeIf { it.isNotBlank() },
+				lora = root.string("lora")?.takeIf { it.isNotBlank() },
+				loraStrength = root.string("lora_strength")?.toDoubleOrNull(),
+				steps = root.string("steps")?.toIntOrNull(),
+				cfg = root.string("cfg")?.toDoubleOrNull(),
+				path = root.string("path")?.takeIf { it.isNotBlank() },
+				unavailable = listOfNotNull(
+					"mask".takeIf { !root.string("mask").isNullOrBlank() },
+				),
 			)
 		}
 
