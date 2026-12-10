@@ -14,9 +14,17 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * is not on the conversation simply drops the request.
  */
 internal object ComfyManualRequests {
-	val seeds = MutableSharedFlow<ComfyManualSeed>(extraBufferCapacity = 4)
+	val seeds = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-	fun open(seed: ComfyManualSeed) {
-		seeds.tryEmit(seed)
+	/**
+	 * Ask for the dialog with one call's raw arguments.
+	 *
+	 * The raw JSON rather than a parsed seed: parsing is best-effort, and gating the
+	 * **button** on it meant a call whose arguments this reader did not understand had
+	 * no visible action at all. The action is now unconditional and the prefill degrades
+	 * to an empty form, which is a state the user can see and fix.
+	 */
+	fun open(argumentsJson: String) {
+		seeds.tryEmit(argumentsJson)
 	}
 }

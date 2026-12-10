@@ -875,8 +875,10 @@ fun ChatScreen(
 	// Values copied from an agent call, so the dialog opens on what it rendered.
 	var comfySeed by remember { mutableStateOf<ComfyManualSeed?>(null) }
 	LaunchedEffect(Unit) {
-		ComfyManualRequests.seeds.collect { seed ->
-			comfySeed = seed
+		ComfyManualRequests.seeds.collect { raw ->
+			// Best effort: a call this reader cannot understand still opens the dialog,
+			// empty, instead of leaving a button that does nothing.
+			comfySeed = ComfyManualSeed.parse(raw)
 			showComfyRender = true
 		}
 	}
@@ -6087,8 +6089,12 @@ private fun ToolCallLine(call: ToolCallUi) {
 	// A render is usually almost right; opening its call in the manual dialog is how the
 	// user edits the prompt themselves instead of paying for another turn to say "more
 	// like this".
-	val manualSeed = remember(call.argumentsJson, call.name) {
-		if (call.name == "comfy_image") ComfyManualSeed.parse(call.argumentsJson) else null
+	// Whether this call can be opened in the manual dialog. The **action** does not
+	// depend on understanding the arguments: three releases shipped a button that never
+	// appeared because the parse returned null, and the row said nothing about why.
+	val isComfyCall = remember(call.name) {
+		val bare = call.name?.substringAfterLast('/')?.substringAfterLast('.')
+		bare != null && bare.contains("comfy_image")
 	}
 	val status = when (call.state) {
 		ToolCallUi.State.Streaming -> "…"
@@ -6136,12 +6142,12 @@ private fun ToolCallLine(call: ToolCallUi) {
 		)
 		// An agent's render is usually almost right; editing its call by hand beats
 		// paying for another turn to say "more like this".
-		if (manualSeed != null) {
+		if (isComfyCall) {
 			Text(
 				text = stringResource(R.string.chat_comfy_edit_in_manual),
 				style = MaterialTheme.typography.labelLarge,
 				color = MaterialTheme.colorScheme.primary,
-				modifier = Modifier.clickable { ComfyManualRequests.open(manualSeed) },
+				modifier = Modifier.clickable { ComfyManualRequests.open(call.argumentsJson) },
 			)
 		}
 		Text(
