@@ -2290,4 +2290,6 @@
     <string name="settings_console_scheme_gnome_light">GNOME Light</string>
     <string name="settings_console_scheme_ubuntu_light">Ubuntu Light</string>
     <string name="settings_console_scheme_gruvbox_light">Gruvbox Light</string>
+	<string name="chat_comfy_edit_in_manual">edit</string>
+	<string name="chat_comfy_copied_without">Copied from the agent call, but not carried over: %1$s. Edit the recipe if you need them.</string>
 </resources>

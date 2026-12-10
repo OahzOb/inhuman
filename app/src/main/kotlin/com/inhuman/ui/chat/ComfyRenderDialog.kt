@@ -58,21 +58,26 @@ internal fun ComfyRenderDialog(
 	onRender: suspend (String, String, String?, Long?, String?, (ComfyProgress) -> Unit) ->
 		Result<ChatViewModel.ComfyManualImage>,
 	onDismiss: () -> Unit,
+	/**
+	 * Values copied from an agent's `comfy_image` call, when the dialog was opened
+	 * from one. The recipe, prompt and size are editable like any other entry.
+	 */
+	initial: ComfyManualSeed? = null,
 ) {
 	val scope = rememberCoroutineScope()
 	val context = LocalContext.current
 	var recipes by remember { mutableStateOf<List<ComfyRecipeSummary>>(emptyList()) }
 	var loaded by remember { mutableStateOf(false) }
-	var recipe by remember { mutableStateOf("") }
-	var prompt by remember { mutableStateOf("") }
-	var size by remember { mutableStateOf("") }
-	var seedText by remember { mutableStateOf("") }
+	var recipe by remember { mutableStateOf(initial?.recipe.orEmpty()) }
+	var prompt by remember { mutableStateOf(initial?.prompt.orEmpty()) }
+	var size by remember { mutableStateOf(initial?.size.orEmpty()) }
+	var seedText by remember { mutableStateOf(initial?.seed?.toString().orEmpty()) }
 	var busy by remember { mutableStateOf(false) }
 	var saved by remember { mutableStateOf<ChatViewModel.ComfyManualImage?>(null) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var reloadKey by remember { mutableLongStateOf(0L) }
 	var images by remember { mutableStateOf<List<String>>(emptyList()) }
-	var inputImage by remember { mutableStateOf<String?>(null) }
+	var inputImage by remember { mutableStateOf(initial?.image) }
 	var imagesOpen by remember { mutableStateOf(false) }
 	var progress by remember { mutableStateOf<ComfyProgress?>(null) }
 
@@ -138,6 +143,19 @@ internal fun ComfyRenderDialog(
 					minLines = 3,
 					enabled = !busy,
 				)
+				// What the copied call used that this form cannot reproduce. Saying it is
+				// the difference between "edited the agent's render" and "got a different
+				// image and did not know why".
+				initial?.unavailable?.takeIf { it.isNotEmpty() }?.let { missing ->
+					Text(
+						text = stringResource(
+							R.string.chat_comfy_copied_without,
+							missing.joinToString(", "),
+						),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
 				OutlinedTextField(
 					value = size,
 					onValueChange = { size = it },

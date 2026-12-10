@@ -872,6 +872,14 @@ fun ChatScreen(
 	var cardGalleryStart by remember { mutableStateOf<String?>(null) }
 	var showGenerateImage by remember { mutableStateOf(false) }
 	var showComfyRender by remember { mutableStateOf(false) }
+	// Values copied from an agent call, so the dialog opens on what it rendered.
+	var comfySeed by remember { mutableStateOf<ComfyManualSeed?>(null) }
+	LaunchedEffect(Unit) {
+		ComfyManualRequests.seeds.collect { seed ->
+			comfySeed = seed
+			showComfyRender = true
+		}
+	}
 	var showDecision by remember { mutableStateOf(false) }
 	// The reply that the speech dialog was opened for. Null means closed; an
 	// empty string is the chat-menu entry with no text to start from.
@@ -3010,7 +3018,11 @@ fun ChatScreen(
 			onRender = { prompt, recipe, size, seed, image, onProgress ->
 				viewModel.comfyRender(prompt, recipe, size, seed, image, onProgress)
 			},
-			onDismiss = { showComfyRender = false },
+			onDismiss = {
+				showComfyRender = false
+				comfySeed = null
+			},
+			initial = comfySeed,
 		)
 	}
 
@@ -6069,6 +6081,12 @@ private fun toolRowTitle(name: String?): String = when (name) {
  */
 @Composable
 private fun ToolCallLine(call: ToolCallUi) {
+	// A render is usually almost right; opening its call in the manual dialog is how the
+	// user edits the prompt themselves instead of paying for another turn to say "more
+	// like this".
+	val manualSeed = remember(call.argumentsJson, call.name) {
+		if (call.name == "comfy_image") ComfyManualSeed.parse(call.argumentsJson) else null
+	}
 	val status = when (call.state) {
 		ToolCallUi.State.Streaming -> "…"
 		ToolCallUi.State.Ready -> stringResource(R.string.chat_tool_state_ready)
@@ -6113,6 +6131,16 @@ private fun ToolCallLine(call: ToolCallUi) {
 			overflow = TextOverflow.Ellipsis,
 			modifier = Modifier.weight(1f),
 		)
+		// An agent's render is usually almost right; editing its call by hand beats
+		// paying for another turn to say "more like this".
+		if (manualSeed != null) {
+			Text(
+				text = stringResource(R.string.chat_comfy_edit_in_manual),
+				style = MaterialTheme.typography.labelLarge,
+				color = MaterialTheme.colorScheme.primary,
+				modifier = Modifier.clickable { ComfyManualRequests.open(manualSeed) },
+			)
+		}
 		Text(
 			text = status,
 			style = MaterialTheme.typography.labelLarge,

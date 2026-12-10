@@ -16,6 +16,15 @@ import org.junit.Test
  */
 class ReplySegmentsTest {
 
+	@Test
+	fun `a tool result names its image wherever it saved it`() {
+		// Only `generated/` used to count, so a render saved to art/, test/ or cast/
+		// showed no picture in the tool row at all.
+		assertEquals("art/fox.png", ReplyImages.pathInResult("- art/fox.png (832x1216) · show it with ![](art/fox.png)", ))
+		assertEquals("test/a.png", ReplyImages.pathInResult("Generated 1 image(s):\n- test/a.png (512x768) · show it with ![](test/a.png)"))
+		assertEquals("generated/x.png", ReplyImages.pathInResult("saved at generated/x.png"))
+	}
+
 	private fun shapes(text: String) = ReplyImages.segments(text).map {
 		when (it) {
 			is ReplyImages.Segment.Prose -> "prose:" + it.text.trim()

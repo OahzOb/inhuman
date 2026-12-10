@@ -127,11 +127,21 @@ internal object ReplyImages {
 
 	/** The first workspace image a tool's result text mentions, if any. */
 	fun pathInResult(text: String): String? =
-		Regex("""(generated/[\w./-]+\.(?:png|jpg|jpeg|webp|gif))""")
+		// A tool names its image as a Markdown link ("show it with ![](art/x.png)"),
+		// wherever it wrote it. The old rule accepted only paths under `generated/`,
+		// so a render saved to `art/`, `test/` or `cast/` -- which is whatever path
+		// the caller chose -- showed no picture at all in the tool row.
+		Regex("""!\[\]\(([^)\s]+)\)""")
 			.find(text)
 			?.groupValues
 			?.get(1)
 			?.takeIf { isWorkspaceImage(it) }
+			// Tools that only print a bare path keep working.
+			?: Regex("""(generated/[\w./-]+\.(?:png|jpg|jpeg|webp|gif))""")
+				.find(text)
+				?.groupValues
+				?.get(1)
+				?.takeIf { isWorkspaceImage(it) }
 }
 
 /**
