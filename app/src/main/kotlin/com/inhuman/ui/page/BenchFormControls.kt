@@ -1,5 +1,6 @@
 package com.inhuman.ui.page
 
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -389,6 +390,48 @@ fun BenchFilterChip(
 			border = border,
 			interactionSource = interactionSource,
 		)
+		return
+	}
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		// A filter is a switch on a console panel: `[ label ]`, prompt ink when
+		// on. No pill, no icon row -- the bracket is the whole affordance.
+		val ink = when {
+			!enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+			selected -> MaterialTheme.colorScheme.primary
+			else -> MaterialTheme.colorScheme.onSurfaceVariant
+		}
+		Row(
+			modifier = modifier
+				.selectable(
+					selected = selected,
+					enabled = enabled,
+					role = Role.Checkbox,
+					onClick = onClick,
+				)
+				.padding(horizontal = 4.dp, vertical = 2.dp),
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(2.dp),
+		) {
+			Text(
+				text = "[",
+				style = MaterialTheme.typography.labelMedium,
+				color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+				fontFamily = FontFamily.Monospace,
+			)
+			CompositionLocalProvider(LocalContentColor provides ink) {
+				ProvideTextStyle(
+					MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+				) {
+					label()
+				}
+			}
+			Text(
+				text = "]",
+				style = MaterialTheme.typography.labelMedium,
+				color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+				fontFamily = FontFamily.Monospace,
+			)
+		}
 		return
 	}
 	val tagShape = RoundedCornerShape(LocalWorkbenchCorners.current.chip)

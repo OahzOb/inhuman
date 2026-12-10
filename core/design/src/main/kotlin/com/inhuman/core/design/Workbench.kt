@@ -75,6 +75,19 @@ fun Eyebrow(
 	modifier: Modifier = Modifier,
 	color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		// A section label is a channel tag on a screen: brackets, monospace,
+		// nothing else changes. Page keeps the printed small caps; this is the
+		// one line every non-chat console screen shares.
+		Text(
+			text = "[ ${text.uppercase()} ]",
+			modifier = modifier,
+			style = MaterialTheme.typography.labelSmall,
+			color = color,
+			fontFamily = FontFamily.Monospace,
+		)
+		return
+	}
 	Text(
 		text = text.uppercase(),
 		modifier = modifier,

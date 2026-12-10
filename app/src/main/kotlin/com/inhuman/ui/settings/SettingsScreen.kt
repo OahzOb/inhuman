@@ -4292,6 +4292,27 @@ private fun SkinSwatch(skin: WorkbenchSkin) {
 
 @Composable
 private fun DisplayGroupTitle(text: String) {
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		// A settings group on a console screen is a panel heading: a bracketed
+		// tag and a rule to the edge, the same shape as a log section.
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = "[ ${text.uppercase()} ]",
+				style = MaterialTheme.typography.labelMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+			)
+			Spacer(Modifier.width(8.dp))
+			HorizontalDivider(
+				modifier = Modifier.weight(1f),
+				color = MaterialTheme.colorScheme.outlineVariant,
+			)
+		}
+		return
+	}
 	val page = LocalWorkbenchComposition.current != WorkbenchComposition.Workbench
 	Text(
 		text = text,
