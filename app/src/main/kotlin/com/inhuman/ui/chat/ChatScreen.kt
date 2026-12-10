@@ -2436,10 +2436,10 @@ fun ChatScreen(
 								.fillMaxWidth()
 								.padding(start = 8.dp)
 								.consoleLogRule(MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
-								.onGloballyPositioned { reportRowHeight(message.id, it.size.height) }
+								.onGloballyPositioned { reportRowHeight(message.id, it.size.height, rowShape(message)) }
 						} else {
 							Modifier.fillMaxWidth()
-							.onGloballyPositioned { reportRowHeight(message.id, it.size.height) }
+							.onGloballyPositioned { reportRowHeight(message.id, it.size.height, rowShape(message)) }
 						},
 					) {
 						MessageBubble(
@@ -11270,11 +11270,11 @@ private fun VideoDialog(
 private val transcriptRowHeights = java.util.concurrent.ConcurrentHashMap<String, Int>()
 private var transcriptViewportHeight = 0
 
-private fun reportRowHeight(id: String, height: Int) {
+private fun reportRowHeight(id: String, height: Int, shape: String) {
 	if (height <= 0) return
 	val old = transcriptRowHeights.put(id, height)
 	if (old != null && old != height && kotlin.math.abs(old - height) > 16) {
-		Diag.i("scroll", "row height id=${Diag.shortId(id)} from=$old to=$height")
+		Diag.i("scroll", "row height id=${Diag.shortId(id)} from=$old to=$height shape=$shape")
 	}
 }
 
@@ -11284,4 +11284,13 @@ private fun reportViewportHeight(height: Int) {
 		Diag.i("scroll", "viewport height from=$transcriptViewportHeight to=$height")
 	}
 	transcriptViewportHeight = height
+}
+
+/** A short fingerprint of what a row draws, for the height-jump log. */
+private fun rowShape(message: ChatMessageUi): String {
+	val parts = message.parts.size
+	val tools = message.toolCalls.size
+	val images = ReplyImages.paths(message.plainText).size
+	return "u=${message.fromUser} s=${message.isStreaming} t=${message.isToolResult} " +
+		"len=${message.plainText.length} p=$parts tools=$tools img=$images"
 }
