@@ -6736,6 +6736,13 @@ private fun MessageBubble(
 						trailing = calls.count { it.state == ToolCallUi.State.Failed }
 							.takeIf { it > 0 }
 							?.let { stringResource(R.string.chat_failed_count, it) },
+						// A fold is for working-out, not for a picture the user asked
+						// for: with the block closed the render and its edit action do
+						// not exist at all (the body is never composed), which is how
+						// "the image does not show" and "edit does nothing" looked like
+						// two bugs. Read once, on first composition, so a reader who
+						// closes it afterwards keeps it closed.
+						initiallyExpanded = calls.any { it.displayName == "comfy_image" },
 						autoExpand = if (liveTurn) live == LiveAssistantSection.Tools else null,
 						logName = "tools",
 					) {
