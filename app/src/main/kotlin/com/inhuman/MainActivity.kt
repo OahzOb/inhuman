@@ -960,6 +960,17 @@ private fun InhumanRoot(
 			)
 		}
 	}
+		// The screen layer: on every console screen except the conversation,
+		// scanlines, a vignette and viewfinder brackets sit above the content.
+		// Drawn after the screen and never measured into it, so it costs no
+		// width; the conversation keeps the plain ground because text there is
+		// read for minutes rather than glanced at.
+		if (com.inhuman.core.design.LocalWorkbenchComposition.current ==
+			com.inhuman.core.design.WorkbenchComposition.Console &&
+			(openConversationId == null || showSettings || showAgents || showFiles || showWorkspaces || openWorkspaceId != null)
+		) {
+			com.inhuman.ui.page.ConsoleCrtOverlay()
+		}
 
 		if (shared != null && shareDestinations != null) {
 			ShareDestinationDialog(

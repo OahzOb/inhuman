@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import com.inhuman.ui.page.ConsoleRowIndex
+import com.inhuman.ui.page.ConsoleTreePrefix
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -576,6 +576,7 @@ fun FilesScreen(
 						FileRow(
 							entry = entry,
 							index = index,
+							total = visibleEntries.size,
 							onOpen = { viewModel.open(entry.relativePath, entry.isDirectory) },
 							onExport = if (entry.isDirectory) null else {
 								{
@@ -1605,6 +1606,8 @@ private fun FileRow(
 	entry: FileEntryUi,
 	/** Row number in the console's list, drawn as a terminal index column. */
 	index: Int,
+	/** How many rows the list has, so the last one can close the tree. */
+	total: Int,
 	onOpen: () -> Unit,
 	onExport: (() -> Unit)?,
 	onDelete: () -> Unit,
@@ -1622,7 +1625,7 @@ private fun FileRow(
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
-			ConsoleRowIndex(index = index)
+			ConsoleTreePrefix(index = index, total = total)
 		}
 		Icon(
 			imageVector = if (entry.isDirectory) benchIcon(WorkbenchIcon.Folder, Icons.Outlined.Folder) else benchIcon(WorkbenchIcon.Description, Icons.Outlined.Description),

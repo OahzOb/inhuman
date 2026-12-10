@@ -1,5 +1,6 @@
 package com.inhuman.ui.page
 
+import androidx.compose.foundation.layout.fillMaxSize
 import android.view.WindowInsetsController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.remember
@@ -74,15 +75,20 @@ fun ConsoleLabel(
 	modifier: Modifier = Modifier,
 	accent: Boolean = false,
 ) {
+	val ink = if (accent) {
+		MaterialTheme.colorScheme.primary
+	} else {
+		MaterialTheme.colorScheme.onSurfaceVariant
+	}
 	Text(
 		text = "[ $text ]",
 		modifier = modifier,
-		style = MaterialTheme.typography.labelSmall,
-		color = if (accent) {
-			MaterialTheme.colorScheme.primary
-		} else {
-			MaterialTheme.colorScheme.onSurfaceVariant
-		},
+		// A channel tag carries a faint phosphor glow, the way a lit label on a
+		// CRT bleeds a few pixels past its glyphs.
+		style = MaterialTheme.typography.labelSmall.copy(
+			shadow = androidx.compose.ui.graphics.Shadow(color = ink.copy(alpha = 0.6f), blurRadius = 8f),
+		),
+		color = ink,
 		maxLines = 1,
 	)
 }
@@ -582,7 +588,7 @@ fun ConsolePromptLine(
 }
 
 /** The bottom status row: mode, memory meter and the turn position, ASCII only. */
-/** A list row's index column: `01`, or `>` on the row the user picked. */
+/** A list row's index column: `[01]`, or `>` on the row the user picked. */
 @Composable
 fun ConsoleRowIndex(
 	index: Int,
@@ -590,12 +596,82 @@ fun ConsoleRowIndex(
 	modifier: Modifier = Modifier,
 ) {
 	Text(
-		text = if (selected) ">" else (index + 1).toString().padStart(2, '0'),
-		modifier = modifier.width(28.dp),
+		text = if (selected) ">" else "[" + (index + 1).toString().padStart(2, '0') + "]",
+		modifier = modifier.width(34.dp),
 		style = MaterialTheme.typography.labelSmall,
 		color = if (selected) consolePalette().prompt else consolePalette().dim,
 		fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
 	)
+}
+
+/** A file-tree connector: `├─` for a row with siblings below it, `└─` for the last. */
+@Composable
+fun ConsoleTreePrefix(
+	index: Int,
+	total: Int,
+	modifier: Modifier = Modifier,
+) {
+	Text(
+		text = if (index == total - 1) "└─" else "├─",
+		modifier = modifier.width(22.dp),
+		style = MaterialTheme.typography.labelSmall,
+		color = consolePalette().dim,
+		fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+	)
+}
+
+/**
+ * The screen layer: scanlines, a vignette and four corner brackets.
+ *
+ * Drawn over the content and never measured into it, so it takes no width from
+ * the text. It is the difference between "an app with terminal colours" and
+ * "a screen": without it the console composition is furniture, and with it the
+ * panel reads as a monitor even on a still settings page.
+ */
+@Composable
+fun ConsoleCrtOverlay(modifier: Modifier = Modifier) {
+	val ink = MaterialTheme.colorScheme.onBackground
+	val ground = MaterialTheme.colorScheme.background
+	val signal = MaterialTheme.colorScheme.primary
+	androidx.compose.foundation.Canvas(modifier = modifier.fillMaxSize()) {
+		// Scanlines: one dark row every three, faint enough to read through.
+		val step = 3.dp.toPx()
+		val line = 1.dp.toPx()
+		var y = 0f
+		while (y < size.height) {
+			drawRect(
+				color = ink.copy(alpha = 0.045f),
+				topLeft = androidx.compose.ui.geometry.Offset(0f, y),
+				size = androidx.compose.ui.geometry.Size(size.width, line),
+			)
+			y += step
+		}
+		// Vignette: the tube darkens towards its edges.
+		drawRect(
+			brush = androidx.compose.ui.graphics.Brush.radialGradient(
+				colorStops = arrayOf(
+					0.0f to androidx.compose.ui.graphics.Color.Transparent,
+					0.62f to androidx.compose.ui.graphics.Color.Transparent,
+					1.0f to ground.copy(alpha = 0.55f),
+				),
+				center = center,
+				radius = size.maxDimension * 0.72f,
+			),
+		)
+		// Corner brackets, the way a framing guide marks a viewfinder.
+		val inset = 9.dp.toPx()
+		val arm = 20.dp.toPx()
+		val stroke = 1.5.dp.toPx()
+		val mark = signal.copy(alpha = 0.55f)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, inset + arm), androidx.compose.ui.geometry.Offset(inset, inset), stroke)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, inset), androidx.compose.ui.geometry.Offset(inset + arm, inset), stroke)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset - arm, inset), androidx.compose.ui.geometry.Offset(size.width - inset, inset), stroke)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset, inset), androidx.compose.ui.geometry.Offset(size.width - inset, inset + arm), stroke)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, size.height - inset - arm), androidx.compose.ui.geometry.Offset(inset, size.height - inset), stroke)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, size.height - inset), androidx.compose.ui.geometry.Offset(inset + arm, size.height - inset), stroke)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset - arm, size.height - inset), androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset), stroke)
+		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset), androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset - arm), stroke)
+	}
 }
 
 /** The home list ends with a status line, not with a floating last row. */

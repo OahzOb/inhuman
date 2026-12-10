@@ -1,5 +1,6 @@
 package com.inhuman.ui.page
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.unit.sp
@@ -142,19 +143,26 @@ fun BenchScreenHeader(
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 12.dp, vertical = 2.dp),
+					.padding(horizontal = 8.dp, vertical = 2.dp),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				Text(
-					text = "TTY0",
+					text = "┌─ TTY0 ",
 					style = MaterialTheme.typography.labelSmall,
 					color = MaterialTheme.colorScheme.primary,
+					fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
 				)
-				Spacer(Modifier.weight(1f))
+				Box(
+					modifier = Modifier
+						.weight(1f)
+						.height(1.dp)
+						.background(MaterialTheme.colorScheme.outlineVariant),
+				)
 				Text(
-					text = "[ CONNECTED ]",
+					text = " [ CONNECTED ] ─┐",
 					style = MaterialTheme.typography.labelSmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
 				)
 			}
 			ConsoleRule()

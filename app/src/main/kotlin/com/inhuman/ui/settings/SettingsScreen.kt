@@ -4348,7 +4348,7 @@ private fun ConsoleSettingsState(
 			verticalAlignment = Alignment.CenterVertically,
 		) {
 			Text(
-				text = "[ STATE ]",
+				text = "╔═ [ STATE ] ",
 				style = MaterialTheme.typography.labelSmall,
 				color = MaterialTheme.colorScheme.primary,
 				fontFamily = mono,
@@ -4360,7 +4360,7 @@ private fun ConsoleSettingsState(
 			)
 			Spacer(Modifier.width(8.dp))
 			Text(
-				text = "[ RO ]",
+				text = " [ RO ] ═╗",
 				style = MaterialTheme.typography.labelSmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				fontFamily = mono,
@@ -4369,7 +4369,7 @@ private fun ConsoleSettingsState(
 		rows.forEach { (label, value) ->
 			Row(modifier = Modifier.fillMaxWidth()) {
 				Text(
-					text = label.padEnd(10, ' '),
+					text = "│ " + label.padEnd(10, ' '),
 					style = MaterialTheme.typography.labelSmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					fontFamily = mono,
@@ -4388,6 +4388,29 @@ private fun ConsoleSettingsState(
 					fontFamily = mono,
 				)
 			}
+		}
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = "╰",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.outline,
+				fontFamily = mono,
+			)
+			Box(
+				modifier = Modifier
+					.weight(1f)
+					.height(1.dp)
+					.background(MaterialTheme.colorScheme.outlineVariant),
+			)
+			Text(
+				text = "╯",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.outline,
+				fontFamily = mono,
+			)
 		}
 	}
 }

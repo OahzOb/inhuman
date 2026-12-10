@@ -76,13 +76,18 @@ fun Eyebrow(
 	color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
 	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
-		// A section label is a channel tag on a screen: brackets, monospace,
-		// nothing else changes. Page keeps the printed small caps; this is the
+		// A section label is a channel tag on a screen: brackets, monospace and
+		// a faint phosphor glow. Page keeps the printed small caps; this is the
 		// one line every non-chat console screen shares.
 		Text(
 			text = "[ ${text.uppercase()} ]",
 			modifier = modifier,
-			style = MaterialTheme.typography.labelSmall,
+			style = MaterialTheme.typography.labelSmall.copy(
+				shadow = androidx.compose.ui.graphics.Shadow(
+					color = color.copy(alpha = 0.6f),
+					blurRadius = 8f,
+				),
+			),
 			color = color,
 			fontFamily = FontFamily.Monospace,
 		)
