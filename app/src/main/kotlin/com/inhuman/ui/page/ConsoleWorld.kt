@@ -630,29 +630,19 @@ fun ConsoleTreePrefix(
  */
 @Composable
 fun ConsoleCrtOverlay(modifier: Modifier = Modifier) {
-	val ink = MaterialTheme.colorScheme.onBackground
 	val ground = MaterialTheme.colorScheme.background
 	val signal = MaterialTheme.colorScheme.primary
 	androidx.compose.foundation.Canvas(modifier = modifier.fillMaxSize()) {
-		// Scanlines: one dark row every three, faint enough to read through.
-		val step = 3.dp.toPx()
-		val line = 1.dp.toPx()
-		var y = 0f
-		while (y < size.height) {
-			drawRect(
-				color = ink.copy(alpha = 0.045f),
-				topLeft = androidx.compose.ui.geometry.Offset(0f, y),
-				size = androidx.compose.ui.geometry.Size(size.width, line),
-			)
-			y += step
-		}
-		// Vignette: the tube darkens towards its edges.
+		// No scanlines: a three-pixel grid over text read as a moire pattern on
+		// the device, not as a CRT. The tube is suggested by the vignette and
+		// the viewfinder brackets only, both of which sit at the edges and never
+		// touch a glyph.
 		drawRect(
 			brush = androidx.compose.ui.graphics.Brush.radialGradient(
 				colorStops = arrayOf(
 					0.0f to androidx.compose.ui.graphics.Color.Transparent,
-					0.62f to androidx.compose.ui.graphics.Color.Transparent,
-					1.0f to ground.copy(alpha = 0.55f),
+					0.66f to androidx.compose.ui.graphics.Color.Transparent,
+					1.0f to ground.copy(alpha = 0.32f),
 				),
 				center = center,
 				radius = size.maxDimension * 0.72f,
