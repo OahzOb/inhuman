@@ -67,6 +67,20 @@ class ComfyManualSeedTest {
 	}
 
 	@Test
+	fun `a call whose arguments arrived wrapped is still readable`() {
+		// What the device actually stores, from the uploaded conversation:
+		// {"arguments":"{\"count\":3,\"prompt\":\"…\",\"recipe\":\"…\"}"}
+		// The engine unwraps this before executing, but the stored call keeps what the
+		// model wrote, so reading the top level found no prompt and the edit action
+		// never appeared.
+		val inner = """{"recipe":"illustrious-hires","prompt":"1girl","count":3}"""
+		val wrapped = """{"arguments":${kotlinx.serialization.json.JsonPrimitive(inner)}}"""
+		val seed = ComfyManualSeed.parse(wrapped)
+		assertEquals("illustrious-hires", seed!!.recipe)
+		assertEquals("1girl", seed.prompt)
+	}
+
+	@Test
 	fun `an empty or unparsable call is not a seed`() {
 		assertNull(ComfyManualSeed.parse(""))
 		assertNull(ComfyManualSeed.parse("not json"))

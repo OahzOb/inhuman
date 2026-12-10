@@ -64,8 +64,7 @@ data class ComfyManualSeed(
 		/** The arguments a `comfy_image` call carries, or null when it is not one. */
 		fun parse(argumentsJson: String): ComfyManualSeed? {
 			if (argumentsJson.isBlank()) return null
-			val root = runCatching { Json.parseToJsonElement(argumentsJson).jsonObject }.getOrNull()
-				?: return null
+			val root = unwrap(argumentsJson) ?: return null
 			val prompt = root.string("prompt") ?: return null
 			val recipe = root.string("recipe") ?: return null
 			return ComfyManualSeed(
@@ -90,5 +89,26 @@ data class ComfyManualSeed(
 
 		private fun JsonObject.string(key: String): String? =
 			runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull()
+
+		/**
+		 * The call's real arguments, unwrapping an `{"arguments":"{…}"}` envelope.
+		 *
+		 * Some providers hand the arguments over as one JSON string inside a field
+		 * called `arguments`, and the engine unwraps that before executing -- but the
+		 * **stored** call keeps what the model wrote. Reading the top level of that
+		 * finds no `prompt`, so the edit action silently did not appear on exactly the
+		 * calls that had one. Same rule as `ToolCallArguments`, applied here because
+		 * this reads storage rather than a live call.
+		 */
+		private fun unwrap(raw: String): JsonObject? {
+			var root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+				?: return null
+			repeat(3) {
+				val inner = root.string("arguments") ?: return root
+				root = runCatching { Json.parseToJsonElement(inner).jsonObject }.getOrNull()
+					?: return root
+			}
+			return root
+		}
 	}
 }

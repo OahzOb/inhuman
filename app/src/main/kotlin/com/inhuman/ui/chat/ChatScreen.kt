@@ -6508,7 +6508,6 @@ private fun MessageBubble(
 			// A result whose payload is a picture starts open. A collapsed block is
 			// never composed, so "the image does not show" was never a rendering bug:
 			// it was this row's default. Read once, so closing it yourself sticks.
-			initiallyExpanded = resultImages.isNotEmpty(),
 			modifier = Modifier
 				.widthIn(max = Layout.ChatMeasure)
 				// No vertical padding of its own. The collapsed header already
@@ -6755,7 +6754,6 @@ private fun MessageBubble(
 						// "the image does not show" and "edit does nothing" looked like
 						// two bugs. Read once, on first composition, so a reader who
 						// closes it afterwards keeps it closed.
-						initiallyExpanded = calls.any { it.displayName == "comfy_image" },
 						autoExpand = if (liveTurn) live == LiveAssistantSection.Tools else null,
 						logName = "tools",
 					) {
