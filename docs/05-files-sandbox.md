@@ -743,10 +743,4 @@ real filesystem semantics rather than a device (`core/files/build.gradle`).
 | `ToolMutationClassificationTest` | The **exact tool-name set**, so a ninth tool fails loudly until it is classified; the three read tools are `mutates = false`; the five writes are `true`; and the flags are verified against the filesystem — `list_files` leaves `fileCount` unchanged, `write_file` increases it. |
 | `WorkspaceSelfCheckTest` | A healthy temp fence passes all six checks and leaves no probe files; a parent that is a file fails closed with an error; one failed check fails the report; a `Skipped` platform check does not. |
 | `WorkspaceCopyTest` | A second copy is numbered rather than overwriting; the source is unchanged; a copy lands in the browsed subdirectory; a crafted `../` source is refused; a directory is not copied as a file. |
-**靠近窗口边缘的装饰必须知道屏幕自己的 R 角。** Console 世界的四个取景框角标原本固定在
-9dp，在手机上正好，在 R 角较大的平板上被硬件切掉——因为固定 inset 无法同时适配两者。
-`DisplayCorners`（`app/.../ui/common/DisplayCorners.kt`）从
-`WindowInsets.getRoundedCorner(...)`（API 31+）取四个角里最大的半径，`ConsoleBracket`
-把它换算成两个数：inset 至少一个半径（再近就会被弧线切到），以及角本身的圆弧半径（上限为
-臂长的一半，否则直臂看不见）。没有 R 角、或 API 低于 31 时返回 0，画出来的仍是原来那个直角。
-这条规则对以后任何贴边绘制都成立，不只是这一个角标。
+**贴边的装饰必须知道屏幕自己的 R 角，而 Console 的四个角标因此被删掉了。** 角标固定 9dp，在手机上正好；在一块 R 角较大的平板上被硬件切掉。要躲开那个弧线，inset 至少得是一个半径，而在那块平板上这个位置正好是标题行——同一条几何不可能同时适配手机和大幅面平板。所以 2026-12-11 决定**去掉四个角标**，Console 的屏层只留 vignette。留下的是教训：屏幕 R 角把 R×R 方块里离角心超过 R 的部分挖掉，任何贴边绘制要么在 R 之内靠内、要么落在标题上；WindowInsets.getRoundedCorner(...)（API 31+）能读到实际半径，需要时再取，不要再用固定 inset 假设。
