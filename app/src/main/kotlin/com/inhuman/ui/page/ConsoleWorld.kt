@@ -39,7 +39,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
+import com.inhuman.core.common.diag.Diag
+import com.inhuman.ui.common.ConsoleBracket
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -638,7 +643,17 @@ fun ConsoleTreePrefix(
 fun ConsoleCrtOverlay(modifier: Modifier = Modifier) {
 	val ground = MaterialTheme.colorScheme.background
 	val signal = MaterialTheme.colorScheme.primary
+	val cornerRadius = com.inhuman.ui.common.rememberDisplayCornerRadius()
+	// One line per radius, so a device's real number is in the log rather than inferred from
+	// a screenshot: the brackets are the only chrome that has to know it.
+	androidx.compose.runtime.LaunchedEffect(cornerRadius) {
+		Diag.i("console", "display corner radius=${cornerRadius.value}dp")
+	}
 	androidx.compose.foundation.Canvas(modifier = modifier.fillMaxSize()) {
+		// The display's own corner radius, which the brackets below have to clear. Read here
+		// rather than guessed: a phone's corner is a few dp and a large pad's is in the
+		// twenties, so one fixed inset cannot serve both.
+		val displayRadius = cornerRadius.toPx()
 		// No scanlines: a three-pixel grid over text read as a moire pattern on
 		// the device, not as a CRT. The tube is suggested by the vignette and
 		// the viewfinder brackets only, both of which sit at the edges and never
@@ -655,18 +670,50 @@ fun ConsoleCrtOverlay(modifier: Modifier = Modifier) {
 			),
 		)
 		// Corner brackets, the way a framing guide marks a viewfinder.
-		val inset = 9.dp.toPx()
+		//
+		// Both numbers follow the hardware. A mark inside the display's corner radius is cut
+		// by it -- the old fixed 9dp looked right on a phone and disappeared into the corner
+		// of a large pad -- so the inset sits at least one radius in from both edges, which is
+		// the distance at which the curve can no longer reach it. The corner itself is drawn
+		// as an arc of that radius, so the bracket follows the glass instead of meeting it at
+		// a right angle; with no curve reported (API < 31, or a rectangular screen) the sharp
+		// L is exactly what it was.
+		val radiusPx = cornerRadius.toPx()
+		val inset = ConsoleBracket.inset(
+			basePx = 9.dp.toPx(),
+			radiusPx = radiusPx,
+			marginPx = 4.dp.toPx(),
+		)
 		val arm = 20.dp.toPx()
 		val stroke = 1.5.dp.toPx()
+		val arc = ConsoleBracket.arc(radiusPx = radiusPx, armPx = arm, minPx = 3.dp.toPx())
 		val mark = signal.copy(alpha = 0.55f)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, inset + arm), androidx.compose.ui.geometry.Offset(inset, inset), stroke)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, inset), androidx.compose.ui.geometry.Offset(inset + arm, inset), stroke)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset - arm, inset), androidx.compose.ui.geometry.Offset(size.width - inset, inset), stroke)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset, inset), androidx.compose.ui.geometry.Offset(size.width - inset, inset + arm), stroke)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, size.height - inset - arm), androidx.compose.ui.geometry.Offset(inset, size.height - inset), stroke)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, size.height - inset), androidx.compose.ui.geometry.Offset(inset + arm, size.height - inset), stroke)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset - arm, size.height - inset), androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset), stroke)
-		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset), androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset - arm), stroke)
+
+		fun bracket(sx: Float, sy: Float) {
+			val cx = if (sx > 0f) size.width - inset else inset
+			val cy = if (sy > 0f) size.height - inset else inset
+			val dx = -sx
+			val dy = -sy
+			if (arc <= 0f) {
+				drawLine(mark, Offset(cx, cy + dy * arm), Offset(cx, cy), stroke)
+				drawLine(mark, Offset(cx, cy), Offset(cx + dx * arm, cy), stroke)
+			} else {
+				// Straight arms first, then the quarter arc between them: the arm lengths stay
+				// the same, so a curved bracket reads as the same mark, not a shorter one.
+				drawLine(mark, Offset(cx, cy + dy * arm), Offset(cx, cy + dy * arc), stroke)
+				drawLine(mark, Offset(cx + dx * arm, cy), Offset(cx + dx * arc, cy), stroke)
+				val path = Path().apply {
+					moveTo(cx, cy + dy * arc)
+					quadraticBezierTo(cx + dx * arc, cy + dy * arc, cx + dx * arc, cy)
+				}
+				drawPath(path, mark, style = Stroke(width = stroke))
+			}
+		}
+
+		bracket(-1f, -1f)
+		bracket(1f, -1f)
+		bracket(-1f, 1f)
+		bracket(1f, 1f)
 	}
 }
 
