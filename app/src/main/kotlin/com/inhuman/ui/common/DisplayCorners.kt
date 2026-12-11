@@ -78,6 +78,16 @@ object ConsoleBracket {
 	fun inset(basePx: Float, radiusPx: Float, marginPx: Float): Float =
 		if (radiusPx <= 0f) basePx else maxOf(basePx, radiusPx + marginPx)
 
+	/**
+	 * Whether the top pair of brackets fits in the empty band under the status bar.
+	 *
+	 * A mark that clears the display's curve on a large pad is deeper than a phone's status bar;
+	 * there it would lie across the title. The band is the only top strip that is text-free, so
+	 * the top pair is drawn only while the inset stays inside it.
+	 */
+	fun topFits(insetPx: Float, statusBarPx: Float, marginPx: Float): Boolean =
+		statusBarPx <= 0f || insetPx + marginPx <= statusBarPx
+
 	/** Zero means "draw the sharp L", which is the mark on a display with no curve. */
 	fun arc(radiusPx: Float, armPx: Float, minPx: Float): Float =
 		if (radiusPx < minPx) 0f else minOf(radiusPx, armPx * 0.5f)

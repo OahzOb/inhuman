@@ -644,6 +644,14 @@ fun ConsoleCrtOverlay(modifier: Modifier = Modifier) {
 	val ground = MaterialTheme.colorScheme.background
 	val signal = MaterialTheme.colorScheme.primary
 	val cornerRadius = com.inhuman.ui.common.rememberDisplayCornerRadius()
+	// The height of the system status bar, which is the one band at the top of the window that
+	// never holds app text. Read from the framework rather than from Compose insets: `status_bars`
+	// is not exposed the same way on every API level, and this number only decides where a
+	// decorative arm goes.
+	val statusBarBandPx = with(androidx.compose.ui.platform.LocalContext.current) {
+		val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+		if (id > 0) resources.getDimensionPixelSize(id).toFloat() else 0f
+	}
 	// One line per radius, so a device's real number is in the log rather than inferred from
 	// a screenshot: the brackets are the only chrome that has to know it.
 	androidx.compose.runtime.LaunchedEffect(cornerRadius) {
