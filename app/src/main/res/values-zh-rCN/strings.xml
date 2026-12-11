@@ -463,7 +463,13 @@
 	<string name="settings_layout_auto">自动：跟随当前窗口</string>
 	<string name="settings_layout_compact">紧凑：单列布局，间距更小</string>
 	<string name="settings_layout_comfortable">舒适：宽布局，边距更大</string>
-	<string name="settings_layout_body">自动跟随窗口；紧凑在平板上强制单列，舒适保留宽布局。</string>
+	<string name="settings_chat_text_title">消息字号</string>
+<string name="settings_chat_text_body">只缩放会话正文：阅读区变大或变小，输入栏和控件保持原尺寸。</string>
+<string name="settings_chat_text_small">小</string>
+<string name="settings_chat_text_standard">标准</string>
+<string name="settings_chat_text_large">大</string>
+<string name="settings_chat_text_extra_large">特大</string>
+<string name="settings_layout_body">自动跟随窗口；紧凑在平板上强制单列，舒适保留宽布局。</string>
 	<string name="settings_skin_title">皮肤</string>
 	<string name="settings_skin_body">整套外观一起换：配色、底材、圆角、间距、字体与版式。选择皮肤会把下面两项一起带过去，之后仍可单独微调。</string>
 	<string name="settings_skin_workbench">工作台</string>

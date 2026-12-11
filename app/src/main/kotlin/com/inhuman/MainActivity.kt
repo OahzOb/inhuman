@@ -205,6 +205,16 @@ class MainActivity : ComponentActivity() {
 			var consoleScheme by remember {
 				mutableStateOf(ConsoleScheme.fromStored(secure.get(SecureStore.KEY_CONSOLE_SCHEME)))
 			}
+			// How large the transcript's text is drawn. Root state, like the
+			// theme: a change in Settings must repaint the open conversation on
+			// the next frame, not after leaving and coming back.
+			var chatTextSize by remember {
+				mutableStateOf(
+					com.inhuman.core.design.ChatTextSize.fromStored(
+						secure.get(SecureStore.KEY_CHAT_TEXT_SIZE),
+					),
+				)
+			}
 			// The bundled serif subset is resolved here, in the app layer where
 			// `res/font` lives; the theme only spends it on skins whose reading
 			// face is serif, and a glyph outside the subset falls back through
@@ -221,6 +231,7 @@ class MainActivity : ComponentActivity() {
 			CompositionLocalProvider(
 					LocalWorkbenchIcons provides icons,
 					LocalConsolePalette provides consoleScheme.palette,
+					com.inhuman.core.design.LocalChatTextSize provides chatTextSize,
 					com.inhuman.ui.page.LocalConsoleWorldState provides com.inhuman.ui.page.ConsoleWorldState(
 						skin = workbenchSkin,
 						palette = themePalette,
@@ -253,6 +264,11 @@ class MainActivity : ComponentActivity() {
 					onSurfaceFamilyChange = { surfaceFamily = it },
 					onWorkbenchSkinChange = { workbenchSkin = it },
 					onConsoleSchemeChange = { consoleScheme = it },
+					chatTextSize = chatTextSize,
+					onChatTextSizeChange = { size ->
+						chatTextSize = size
+						secure.put(SecureStore.KEY_CHAT_TEXT_SIZE, size.name)
+					},
 					deepLinkedConversation = pendingConversationId.value,
 					onDeepLinkConsumed = { pendingConversationId.value = null },
 					shared = pendingShare.value,
@@ -307,6 +323,9 @@ private fun InhumanRoot(
 	onSurfaceFamilyChange: (SurfaceFamily) -> Unit,
 	onWorkbenchSkinChange: (WorkbenchSkin) -> Unit,
 	onConsoleSchemeChange: (ConsoleScheme) -> Unit,
+	/** The conversation's text size step, held at the root for instant repaint. */
+	chatTextSize: com.inhuman.core.design.ChatTextSize,
+	onChatTextSizeChange: (com.inhuman.core.design.ChatTextSize) -> Unit,
 	deepLinkedConversation: String?,
 	onDeepLinkConsumed: () -> Unit,
 	shared: SharedContent?,
@@ -679,6 +698,8 @@ private fun InhumanRoot(
 				onSurfaceFamilyChange = onSurfaceFamilyChange,
 				onWorkbenchSkinChange = onWorkbenchSkinChange,
 				onConsoleSchemeChange = onConsoleSchemeChange,
+				chatTextSize = chatTextSize,
+				onChatTextSizeChange = onChatTextSizeChange,
 				startBackup = startBackupSection,
 				onBackupStarted = { startBackupSection = false },
 				startSection = startSettingsSection,

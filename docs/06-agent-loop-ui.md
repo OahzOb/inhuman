@@ -906,6 +906,22 @@ note -- there is no extra message or request.
 
 `app/src/main/kotlin/com/inhuman/ui/chat/ChatScreen.kt`.
 
+### Message text size
+
+Settings → Display → **Message text size** has four steps (`ChatTextSize`:
+Small 0.88, Standard 1.0, Large 1.16, Extra large 1.32). The step is held at the
+app root (`LocalChatTextSize`, stored as `chat.text_size`), so a change repaints
+an open conversation on the next frame.
+
+It is applied as a **local font scale**, not a second type scale: the
+transcript's lambda wraps the list in `CompositionLocalProvider(LocalDensity
+provides Density(density, step.applyTo(fontScale)))`. Every `sp` inside the
+transcript follows, line heights included, and a system accessibility scale is
+multiplied rather than replaced (clamped to 0.5–3.0). The header, the composer,
+the dialogs and the tool picker keep their own sizes: enlarging the reading
+column must not also enlarge the controls around it. `ChatTextScaleTest` pins
+the order, the stored-name round-trip and the clamp.
+
 ### Narrow reads
 
 Nothing collects the whole state; each value is subscribed individually with

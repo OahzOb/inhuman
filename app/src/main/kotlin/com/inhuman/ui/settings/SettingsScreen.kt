@@ -169,6 +169,9 @@ fun SettingsScreen(
 	onWorkbenchSkinChange: (WorkbenchSkin) -> Unit = {},
 	/** Ink palette for the console world; only that composition reads it. */
 	onConsoleSchemeChange: (ConsoleScheme) -> Unit = {},
+	/** How large the conversation's text is drawn, and its setter. */
+	chatTextSize: com.inhuman.core.design.ChatTextSize = com.inhuman.core.design.ChatTextSize.Standard,
+	onChatTextSizeChange: (com.inhuman.core.design.ChatTextSize) -> Unit = {},
 	/** Open with the backup section expanded, for the home reminder's action. */
 	startBackup: Boolean = false,
 	onBackupStarted: () -> Unit = {},
@@ -1790,6 +1793,39 @@ fun SettingsScreen(
 					}
 				}
 				DisplayNote(stringResource(R.string.settings_layout_body))
+				HorizontalDivider(
+					modifier = Modifier.padding(vertical = 8.dp),
+					color = MaterialTheme.colorScheme.outlineVariant,
+				)
+				DisplayGroupTitle(stringResource(R.string.settings_chat_text_title))
+				FlowRowCompat {
+					com.inhuman.core.design.ChatTextSize.entries.forEach { size ->
+						FilterChip(
+							selected = chatTextSize == size,
+							onClick = { onChatTextSizeChange(size) },
+							label = {
+								Text(
+									stringResource(
+										when (size) {
+											com.inhuman.core.design.ChatTextSize.Small ->
+												R.string.settings_chat_text_small
+
+											com.inhuman.core.design.ChatTextSize.Standard ->
+												R.string.settings_chat_text_standard
+
+											com.inhuman.core.design.ChatTextSize.Large ->
+												R.string.settings_chat_text_large
+
+											com.inhuman.core.design.ChatTextSize.ExtraLarge ->
+												R.string.settings_chat_text_extra_large
+										},
+									),
+								)
+							},
+						)
+					}
+				}
+				DisplayNote(stringResource(R.string.settings_chat_text_body))
 				HorizontalDivider(
 					modifier = Modifier.padding(vertical = 8.dp),
 					color = MaterialTheme.colorScheme.outlineVariant,

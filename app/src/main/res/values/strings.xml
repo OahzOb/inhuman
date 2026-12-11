@@ -480,7 +480,13 @@
 	<string name="settings_layout_auto">Auto: follow this window</string>
 	<string name="settings_layout_compact">Compact: single column, tighter spacing</string>
 	<string name="settings_layout_comfortable">Comfortable: wide shell and larger gutters</string>
-	<string name="settings_layout_body">Auto follows the window; Compact forces one column on a tablet and Comfortable keeps the wide shell.</string>
+	<string name="settings_chat_text_title">Message text size</string>
+<string name="settings_chat_text_body">Scales the conversation only: the reading column grows or shrinks, while the composer and the controls keep their size.</string>
+<string name="settings_chat_text_small">Small</string>
+<string name="settings_chat_text_standard">Standard</string>
+<string name="settings_chat_text_large">Large</string>
+<string name="settings_chat_text_extra_large">Extra large</string>
+<string name="settings_layout_body">Auto follows the window; Compact forces one column on a tablet and Comfortable keeps the wide shell.</string>
 	<string name="settings_skin_title">Skin</string>
 	<string name="settings_skin_body">The whole look at once: colour pairing, ground, corners, spacing, reading face and arrangement. Choosing a skin also moves the two rows below; both stay editable afterwards.</string>
 	<string name="settings_skin_workbench">Workbench</string>

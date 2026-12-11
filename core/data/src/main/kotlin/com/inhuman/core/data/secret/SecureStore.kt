@@ -418,6 +418,9 @@ class SecureStore(
 		const val KEY_WORKBENCH_SKIN = "theme.skin"
 	const val KEY_CONSOLE_SCHEME = "theme.console_scheme"
 
+	/** Conversation text size step (`ChatTextSize` name). */
+	const val KEY_CHAT_TEXT_SIZE = "chat.text_size"
+
 		/**
 		 * Base URL for update checks, and the separate base URL for uploads.
 		 *

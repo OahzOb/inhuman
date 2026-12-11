@@ -1,5 +1,9 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.core.design.LocalChatTextSize
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import com.inhuman.ui.page.consolePromptInk
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -2681,7 +2685,21 @@ fun ChatScreen(
 				}
 				// The jump overlay is inside the skin too: it floats over the
 				// page, so an app-coloured button there would look pasted on.
-				if (sceneSkin != null) SceneTheme(sceneSkin) { transcript() } else transcript()
+				// The user's message text size, applied to the transcript only:
+				// a local font-scale override scales every `sp` inside the list,
+				// so line heights follow the same step and no size is hard-coded
+				// twice. The header, the composer and the dialogs keep theirs.
+				val baseDensity = LocalDensity.current
+				val chatTextStep = LocalChatTextSize.current
+				val transcriptDensity = remember(baseDensity, chatTextStep) {
+					Density(
+						density = baseDensity.density,
+						fontScale = chatTextStep.applyTo(baseDensity.fontScale),
+					)
+				}
+				CompositionLocalProvider(LocalDensity provides transcriptDensity) {
+					if (sceneSkin != null) SceneTheme(sceneSkin) { transcript() } else transcript()
+				}
 			}
 
 			// The page foot sits at the page's edge, above the status HUD and
