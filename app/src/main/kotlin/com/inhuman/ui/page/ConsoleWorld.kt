@@ -1,5 +1,11 @@
 package com.inhuman.ui.page
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.inhuman.core.design.LocalWorkbenchCorners
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import android.view.WindowInsetsController
 import androidx.compose.ui.platform.LocalView
@@ -661,6 +667,195 @@ fun ConsoleCrtOverlay(modifier: Modifier = Modifier) {
 		drawLine(mark, androidx.compose.ui.geometry.Offset(inset, size.height - inset), androidx.compose.ui.geometry.Offset(inset + arm, size.height - inset), stroke)
 		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset - arm, size.height - inset), androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset), stroke)
 		drawLine(mark, androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset), androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset - arm), stroke)
+	}
+}
+
+/**
+ * The app's loading indicator, drawn two ways: Material's spinner in the
+ * workbench and page worlds, the ASCII frames on a console screen.
+ */
+@Composable
+fun BenchProgress(
+	modifier: Modifier = Modifier,
+	strokeWidth: androidx.compose.ui.unit.Dp = 2.dp,
+	color: Color = MaterialTheme.colorScheme.primary,
+) {
+	if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+		ConsoleSpinner(modifier = modifier)
+		return
+	}
+	androidx.compose.material3.CircularProgressIndicator(
+		modifier = modifier,
+		strokeWidth = strokeWidth,
+		color = color,
+	)
+}
+
+/** A channel tag for banners and one-off rows outside the transcript header. */
+@Composable
+fun ConsoleTag(
+	text: String,
+	modifier: Modifier = Modifier,
+	accent: Boolean = false,
+) {
+	Text(
+		text = "[ $text ]",
+		modifier = modifier,
+		style = MaterialTheme.typography.labelSmall,
+		color = if (accent) consolePalette().prompt else consolePalette().dim,
+		fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+	)
+}
+
+/**
+ * The console's loading state: four ASCII frames, not a Material spinner.
+ *
+ * Static pages are allowed to be a little alive; a rotating `| / - \` is the
+ * one animation a terminal actually has.
+ */
+@Composable
+fun ConsoleSpinner(
+	label: String? = null,
+	modifier: Modifier = Modifier,
+) {
+	val frames = listOf("|", "/", "-", "\\")
+	val transition = rememberInfiniteTransition(label = "console-spinner")
+	val frame by transition.animateFloat(
+		initialValue = 0f,
+		targetValue = 4f,
+		animationSpec = infiniteRepeatable(
+			animation = keyframes {
+				durationMillis = 800
+				0f at 0
+				4f at 800
+			},
+		),
+		label = "console-spinner-frame",
+	)
+	Row(
+		modifier = modifier,
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(8.dp),
+	) {
+		Text(
+			text = "[" + frames[frame.toInt().coerceIn(0, frames.lastIndex)] + "]",
+			style = MaterialTheme.typography.labelSmall,
+			color = consolePalette().prompt,
+			fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+		)
+		label?.let {
+			Text(
+				text = it,
+				style = MaterialTheme.typography.labelSmall,
+				color = consolePalette().dim,
+				fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+			)
+		}
+	}
+}
+
+/** The console's floating action: a square `[ + ]`, not a Material pill. */
+@Composable
+fun ConsoleFab(
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+	contentDescription: String? = null,
+) {
+	Box(
+		modifier = modifier
+			.size(56.dp)
+			.background(consolePalette().background ?: MaterialTheme.colorScheme.background)
+			.border(1.dp, consolePalette().prompt, RoundedCornerShape(LocalWorkbenchCorners.current.control))
+			.clickable(onClick = onClick)
+			.semantics { this.contentDescription = contentDescription ?: "[+]" },
+		contentAlignment = Alignment.Center,
+	) {
+		Text(
+			text = "[+]",
+			style = MaterialTheme.typography.titleLarge,
+			color = consolePalette().prompt,
+			fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+		)
+	}
+}
+
+/**
+ * A read-only side readout for wide windows: `┌─ TITLE ─` over `│ key :: value`.
+ *
+ * Drawn only when the window has width to spare, so it never takes a column
+ * from the content it sits beside.
+ */
+@Composable
+fun ConsoleSidePanel(
+	title: String,
+	lines: List<String>,
+	modifier: Modifier = Modifier,
+) {
+	Column(
+		modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+		verticalArrangement = Arrangement.spacedBy(3.dp),
+	) {
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				text = "┌─ $title ",
+				style = MaterialTheme.typography.labelSmall,
+				color = consolePalette().prompt,
+				fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+			)
+			Box(
+				modifier = Modifier
+					.weight(1f)
+					.height(1.dp)
+					.background(MaterialTheme.colorScheme.outlineVariant),
+			)
+		}
+		lines.forEach { line ->
+			Text(
+				text = "│ $line",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+			)
+		}
+		Text(
+			text = "└─",
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.outline,
+			fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+		)
+	}
+}
+
+/**
+ * A status readout in the window's spare margin, when there is one.
+ *
+ * The content columns are capped (`ReadableMeasure`, 760dp) and centred, so on
+ * a tablet the right margin is real estate nothing else uses. This rail is
+ * drawn there and only there: a narrowing window removes it instead of letting
+ * it take a column from the content.
+ */
+@Composable
+fun ConsoleSideRail(
+	title: String,
+	lines: List<String>,
+	minWindowWidth: androidx.compose.ui.unit.Dp = 1_000.dp,
+	asideWidth: androidx.compose.ui.unit.Dp = 260.dp,
+) {
+	if (LocalWorkbenchComposition.current != WorkbenchComposition.Console) return
+	androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+		val spare = this.maxWidth - 900.dp
+		if (spare < asideWidth) return@BoxWithConstraints
+		Column(
+			modifier = Modifier
+				.align(Alignment.CenterEnd)
+				.width(asideWidth)
+				.padding(end = 8.dp),
+		) {
+			ConsoleSidePanel(title = title, lines = lines)
+		}
 	}
 }
 

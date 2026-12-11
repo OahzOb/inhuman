@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.page.ConsoleTag
 import com.inhuman.core.design.LocalChatTextSize
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -7935,6 +7936,9 @@ private fun ContinueTurnBanner(onContinue: () -> Unit) {
 		horizontalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
 	) {
 		Column(modifier = Modifier.weight(1f)) {
+			if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+				ConsoleTag("CONTINUE", accent = true)
+			}
 			Text(
 				text = stringResource(R.string.chat_continue_title),
 				style = MaterialTheme.typography.titleSmall,
@@ -8057,6 +8061,10 @@ private fun ChatBottomBar(
 					modifier = Modifier.fillMaxWidth(),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						ConsoleTag("ERR", accent = true)
+						Spacer(Modifier.width(8.dp))
+					}
 					Text(
 						text = message,
 						style = MaterialTheme.typography.bodyMedium,
@@ -8440,6 +8448,10 @@ private fun Composer(
 					.horizontalScroll(rememberScrollState()),
 				horizontalArrangement = Arrangement.spacedBy(Layout.Space.InMessage),
 			) {
+				if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+					ConsoleTag("ATTACH")
+					Spacer(Modifier.width(8.dp))
+				}
 				attachments.forEach { attachment ->
 					Row(
 						modifier = Modifier
@@ -8941,6 +8953,10 @@ private fun QueuedMessagesStrip(
 				modifier = Modifier.fillMaxWidth(),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
+				if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+					ConsoleTag(if (entry.insert) "INJECT" else "QUEUED")
+					Spacer(Modifier.width(8.dp))
+				}
 				Text(
 					text = when {
 						entry.insert -> stringResource(R.string.chat_queue_state_insert)

@@ -1,5 +1,7 @@
 package com.inhuman.ui.files
 
+import com.inhuman.ui.page.consoleMeter
+import com.inhuman.ui.page.ConsoleSideRail
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
@@ -448,6 +450,14 @@ fun FilesScreen(
 			// wrap-content Box in a Column would sit against the left edge.
 			contentAlignment = Alignment.TopCenter,
 		) {
+			ConsoleSideRail(
+				title = "DISK",
+				lines = listOf(
+					"FILES :: ${state.fileCount}/${state.maxFiles}",
+					"USED  :: ${formatBytes(state.usedBytes)} / ${formatBytes(state.totalBytes)}",
+					"FULL  :: ${consoleMeter(if (state.totalBytes > 0L) state.usedBytes.toFloat() / state.totalBytes else null)}",
+				),
+			)
 			when {
 				// Only a first visit of a path lands here now (revisits show
 				// the last listing while it reloads); a spinner rather than a

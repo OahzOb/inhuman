@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.page.BenchProgress
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -149,7 +150,7 @@ internal fun MomentsPage(
 							horizontalAlignment = Alignment.CenterHorizontally,
 							verticalArrangement = Arrangement.spacedBy(12.dp),
 						) {
-							CircularProgressIndicator()
+							BenchProgress()
 							Text(
 								text = stringResource(R.string.moments_page_loading),
 								style = MaterialTheme.typography.bodyMedium,

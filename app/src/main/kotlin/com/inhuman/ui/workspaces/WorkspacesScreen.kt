@@ -1,5 +1,6 @@
 package com.inhuman.ui.workspaces
 
+import com.inhuman.ui.page.ConsoleFab
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -189,17 +190,27 @@ fun WorkspacesScreen(
 		},
 		floatingActionButton = {
 			if (!state.selecting && prefersFabForPrimaryAction()) {
-				FloatingActionButton(
-					onClick = {
-						newName = defaultName
-						showCreate = true
-					},
-					containerColor = MaterialTheme.colorScheme.primary,
-					contentColor = MaterialTheme.colorScheme.onPrimary,
-					shape = MaterialTheme.shapes.medium,
-				) {
-					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.workspaces_new))
-				}
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						ConsoleFab(
+							onClick = {
+								newName = defaultName
+								showCreate = true
+							},
+							contentDescription = stringResource(R.string.workspaces_new),
+						)
+					} else {
+						FloatingActionButton(
+							onClick = {
+								newName = defaultName
+								showCreate = true
+							},
+							containerColor = MaterialTheme.colorScheme.primary,
+							contentColor = MaterialTheme.colorScheme.onPrimary,
+							shape = MaterialTheme.shapes.medium,
+						) {
+							Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.workspaces_new))
+						}
+					}
 			}
 		},
 		containerColor = MaterialTheme.colorScheme.background,

@@ -1,5 +1,7 @@
 package com.inhuman.ui
 
+import com.inhuman.ui.page.ConsoleFab
+import com.inhuman.ui.page.BenchProgress
 import com.inhuman.ui.page.ConsoleHomeStatus
 import com.inhuman.ui.page.ConsoleLabel
 import com.inhuman.ui.page.ConsoleRule
@@ -332,14 +334,21 @@ fun ConversationsScreen(
 		},
 		floatingActionButton = {
 			if (useFab) {
-				FloatingActionButton(
-					onClick = { showCreateSheet = true },
-					containerColor = MaterialTheme.colorScheme.primary,
-					contentColor = MaterialTheme.colorScheme.onPrimary,
-					shape = MaterialTheme.shapes.medium,
-				) {
-					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.common_create))
-				}
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						ConsoleFab(
+							onClick = { showCreateSheet = true },
+							contentDescription = stringResource(R.string.common_create),
+						)
+					} else {
+						FloatingActionButton(
+							onClick = { showCreateSheet = true },
+							containerColor = MaterialTheme.colorScheme.primary,
+							contentColor = MaterialTheme.colorScheme.onPrimary,
+							shape = MaterialTheme.shapes.medium,
+						) {
+							Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.common_create))
+						}
+					}
 			}
 		},
 		containerColor = MaterialTheme.colorScheme.background,
@@ -2555,7 +2564,7 @@ private fun ConversationSignalGlyph(signal: ConversationSignal) {
 		contentAlignment = Alignment.Center,
 	) {
 		when (signal.kind) {
-			ConversationSignal.Kind.GENERATING -> CircularProgressIndicator(
+			ConversationSignal.Kind.GENERATING -> BenchProgress(
 				modifier = Modifier.size(11.dp),
 				strokeWidth = 1.5.dp,
 				color = MaterialTheme.colorScheme.primary,

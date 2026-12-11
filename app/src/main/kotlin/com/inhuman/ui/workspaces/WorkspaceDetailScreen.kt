@@ -1,5 +1,12 @@
 package com.inhuman.ui.workspaces
 
+import com.inhuman.ui.page.ConsoleSideRail
+import androidx.compose.foundation.layout.Spacer
+import com.inhuman.ui.page.ConsoleTag
+import com.inhuman.ui.page.ConsoleRowIndex
+import com.inhuman.ui.page.ConsoleLabel
+import com.inhuman.core.design.WorkbenchComposition
+import com.inhuman.core.design.LocalWorkbenchComposition
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -15,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -154,12 +162,22 @@ fun WorkspaceDetailScreen(
 		topBar = {
 			BenchScreenHeader(
 				title = {
-					Text(
-						text = workspace?.name ?: fallbackTitle,
-						style = MaterialTheme.typography.titleLarge,
-						maxLines = 1,
-						overflow = TextOverflow.Ellipsis,
-					)
+					Column {
+						if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+							Text(
+								text = "user@inhuman:~/workspace",
+								style = MaterialTheme.typography.labelSmall,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+								fontFamily = FontFamily.Monospace,
+							)
+						}
+						Text(
+							text = workspace?.name ?: fallbackTitle,
+							style = MaterialTheme.typography.titleLarge,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis,
+						)
+					}
 				},
 				navigationIcon = {
 					WorkbenchBackButton(onClick = onBack)
@@ -222,6 +240,7 @@ fun WorkspaceDetailScreen(
 		},
 		containerColor = MaterialTheme.colorScheme.background,
 	) { inner ->
+		Box(modifier = Modifier.fillMaxSize()) {
 		Column(
 			modifier = Modifier
 				.fillMaxSize()
@@ -239,6 +258,10 @@ fun WorkspaceDetailScreen(
 					modifier = Modifier.widthIn(max = Layout.ReadableMeasure).fillMaxWidth(),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						ConsoleTag("ERR")
+						Spacer(Modifier.width(8.dp))
+					}
 					Text(
 						text = message,
 						style = MaterialTheme.typography.bodySmall,
@@ -288,7 +311,10 @@ fun WorkspaceDetailScreen(
 				horizontalArrangement = Arrangement.spacedBy(12.dp),
 			) {
 				Text(
-					text = if (state.maxFiles > 0) {
+					text = if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						"DISK :: ${state.usage.files}/${state.maxFiles} FILES, " +
+							"${formatBytes(state.usage.bytes)} / ${formatBytes(state.maxBytes)}"
+					} else if (state.maxFiles > 0) {
 						// The ceilings belong beside the numbers: "12 files" is
 						// not an answer to "how much room is left", and Files
 						// shows the same pair in its header.
@@ -324,11 +350,15 @@ fun WorkspaceDetailScreen(
 					verticalArrangement = Arrangement.spacedBy(Layout.Space.BetweenCollapsed),
 				) {
 					Row(verticalAlignment = Alignment.CenterVertically) {
-						Text(
-							text = stringResource(R.string.workspace_absolute_path),
-							style = MaterialTheme.typography.labelLarge,
-							modifier = Modifier.weight(1f),
-						)
+						if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+							ConsoleLabel(stringResource(R.string.workspace_absolute_path))
+						} else {
+							Text(
+								text = stringResource(R.string.workspace_absolute_path),
+								style = MaterialTheme.typography.labelLarge,
+							)
+						}
+						Spacer(Modifier.weight(1f))
 						IconButton(
 							onClick = {
 								val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -371,7 +401,11 @@ fun WorkspaceDetailScreen(
 				verticalAlignment = Alignment.CenterVertically,
 				horizontalArrangement = Arrangement.SpaceBetween,
 			) {
-				Text(stringResource(R.string.workspace_conversations), style = MaterialTheme.typography.titleSmall)
+				if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+					ConsoleLabel(stringResource(R.string.workspace_conversations))
+				} else {
+					Text(stringResource(R.string.workspace_conversations), style = MaterialTheme.typography.titleSmall)
+				}
 				TextButton(onClick = { viewModel.startNewConversation(onOpenConversation) }) {
 					Text(stringResource(R.string.workspace_new_conversation))
 				}
@@ -392,11 +426,21 @@ fun WorkspaceDetailScreen(
 						if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 						ConversationRow(
 							conversation = conversation,
+							index = index,
 							onClick = { onOpenConversation(conversation.id) },
 						)
 					}
 				}
 			}
+		}
+			ConsoleSideRail(
+				title = "DETAIL",
+				lines = listOf(
+					"FILES :: ${state.usage.files}/${state.maxFiles}",
+					"USED  :: ${formatBytes(state.usage.bytes)}",
+					"CHATS :: ${state.conversations.size}",
+				),
+			)
 		}
 	}
 
@@ -497,25 +541,33 @@ private val conversationDateFormat: DateFormat =
 	DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
 
 @Composable
-private fun ConversationRow(conversation: ConversationEntity, onClick: () -> Unit) {
-	Column(
+private fun ConversationRow(conversation: ConversationEntity, index: Int, onClick: () -> Unit) {
+	Row(
 		modifier = Modifier
 			.fillMaxWidth()
 			.clickable(onClick = onClick)
 			.padding(vertical = 10.dp, horizontal = 4.dp),
-		verticalArrangement = Arrangement.spacedBy(2.dp),
+		verticalAlignment = Alignment.CenterVertically,
 	) {
-		Text(
-			text = conversation.title,
-			style = MaterialTheme.typography.bodyLarge,
-			maxLines = 1,
-			overflow = TextOverflow.Ellipsis,
-		)
-		Text(
-			text = conversationDateFormat.format(Date(conversation.updatedAt)),
-			style = MaterialTheme.typography.bodySmall,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
-		)
+		if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+			ConsoleRowIndex(index = index)
+		}
+		Column(
+			modifier = Modifier.weight(1f),
+			verticalArrangement = Arrangement.spacedBy(2.dp),
+		) {
+			Text(
+				text = conversation.title,
+				style = MaterialTheme.typography.bodyLarge,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+			)
+			Text(
+				text = conversationDateFormat.format(Date(conversation.updatedAt)),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
 	}
 }
 

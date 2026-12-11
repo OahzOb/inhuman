@@ -37,6 +37,43 @@ import com.inhuman.core.design.WorkbenchComposition
 import com.inhuman.core.design.workbenchHairline
 
 /**
+ * A dialog action framed as a terminal command: `[ 取消 ]`.
+ *
+ * The label is the caller's own button, painted in the console ink; only the
+ * brackets around it are ours, so a dialog does not have to know that the
+ * panel around it is a console.
+ */
+@Composable
+private fun ConsoleDialogAction(
+	accent: Boolean,
+	content: @Composable () -> Unit,
+) {
+	val ink = if (accent) {
+		MaterialTheme.colorScheme.primary
+	} else {
+		MaterialTheme.colorScheme.onSurfaceVariant
+	}
+	val mono = androidx.compose.ui.text.font.FontFamily.Monospace
+	Row(verticalAlignment = Alignment.CenterVertically) {
+		Text(
+			text = "[",
+			style = MaterialTheme.typography.labelMedium,
+			color = ink,
+			fontFamily = mono,
+		)
+		CompositionLocalProvider(LocalContentColor provides ink) {
+			content()
+		}
+		Text(
+			text = "]",
+			style = MaterialTheme.typography.labelMedium,
+			color = ink,
+			fontFamily = mono,
+		)
+	}
+}
+
+/**
  * The app's dialog, drawn two ways.
  *
  * The workbench arrangement delegates to Material's `AlertDialog` unchanged --
@@ -162,9 +199,11 @@ fun BenchAlertDialog(
 							fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
 						)
 						Spacer(Modifier.weight(1f))
-						dismissButton?.invoke()
-						if (dismissButton != null) Spacer(modifier = Modifier.width(8.dp))
-						confirmButton()
+						dismissButton?.let {
+							ConsoleDialogAction(accent = false) { it() }
+							Spacer(modifier = Modifier.width(8.dp))
+						}
+						ConsoleDialogAction(accent = true) { confirmButton() }
 					}
 				}
 			}

@@ -1,5 +1,6 @@
 package com.inhuman.ui.chat
 
+import com.inhuman.ui.page.BenchProgress
 import com.inhuman.ui.common.WorkbenchIcon
 import com.inhuman.ui.common.benchIcon
 import androidx.compose.foundation.layout.Arrangement
@@ -207,7 +208,7 @@ fun ModelPickerDialog(
 						verticalAlignment = Alignment.CenterVertically,
 						horizontalArrangement = Arrangement.spacedBy(Layout.Space.BetweenMessages),
 					) {
-						CircularProgressIndicator(strokeWidth = 2.dp)
+						BenchProgress(strokeWidth = 2.dp)
 						Text(
 							text = stringResource(R.string.model_picker_loading),
 							style = MaterialTheme.typography.bodyMedium,

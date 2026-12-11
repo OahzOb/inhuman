@@ -1,5 +1,8 @@
 package com.inhuman.ui.agents
 
+import com.inhuman.ui.page.ConsoleSideRail
+import com.inhuman.ui.page.ConsoleFab
+import com.inhuman.ui.page.BenchProgress
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -196,14 +199,21 @@ fun AgentsScreen(
 		},
 		floatingActionButton = {
 			if (prefersFabForPrimaryAction()) {
-				FloatingActionButton(
-					onClick = viewModel::create,
-					containerColor = MaterialTheme.colorScheme.primary,
-					contentColor = MaterialTheme.colorScheme.onPrimary,
-					shape = MaterialTheme.shapes.medium,
-				) {
-					Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.agents_new))
-				}
+					if (LocalWorkbenchComposition.current == WorkbenchComposition.Console) {
+						ConsoleFab(
+							onClick = viewModel::create,
+							contentDescription = stringResource(R.string.agents_new),
+						)
+					} else {
+						FloatingActionButton(
+							onClick = viewModel::create,
+							containerColor = MaterialTheme.colorScheme.primary,
+							contentColor = MaterialTheme.colorScheme.onPrimary,
+							shape = MaterialTheme.shapes.medium,
+						) {
+							Icon(benchIcon(WorkbenchIcon.Add, Icons.Filled.Add), contentDescription = stringResource(R.string.agents_new))
+						}
+					}
 			}
 		},
 		containerColor = MaterialTheme.colorScheme.background,
@@ -214,6 +224,14 @@ fun AgentsScreen(
 				.padding(inner),
 			contentAlignment = Alignment.TopCenter,
 		) {
+			ConsoleSideRail(
+				title = "ROSTER",
+				lines = listOf(
+					"PROFILES :: ${state.agents.size}",
+					"DEFAULT  :: ${state.agents.firstOrNull { it.isDefault }?.name ?: "none"}",
+					"WORKSHOP :: ${if (state.cardWorkshopId != null) "ready" else "none"}",
+				),
+			)
 			LazyColumn(
 				modifier = Modifier
 					.widthIn(max = 760.dp)
@@ -1027,7 +1045,7 @@ includePdfVision = true,
 			)
 			TextButton(onClick = onReloadModels) { Text(stringResource(R.string.agents_retry)) }
 		} else if (loadingModels) {
-			CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+			BenchProgress(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
 		}
 		FlowRowCompat {
 			ChoiceChip(
