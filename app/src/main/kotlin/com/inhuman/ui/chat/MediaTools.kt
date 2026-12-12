@@ -200,7 +200,7 @@ fun normalizeEndpointText(raw: String): String = buildString(raw.length) {
 	for (char in raw.trim()) {
 		append(
 			when {
-				char in '\uFF01'..'\uFF5E' -> (char - 0xFEE0).toChar()
+				char in '\uFF01'..'\uFF5E' -> (char - 0xFEE0)
 				char == '\u3000' -> ' '
 				char == '\u3002' -> '.'
 				else -> char

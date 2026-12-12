@@ -120,6 +120,13 @@ internal fun ImageViewerDialog(
 				}
 				val pageScale = scale[page] ?: 1f
 				val pan = offset[page] ?: Offset.Zero
+				// The three-parameter overload is deprecated in favour of a
+				// centroid-aware one. The centroid changes where a pinch zooms
+				// (under the fingers instead of the viewport centre), which is a
+				// behaviour change, not a rename: keep the current behaviour until
+				// that is a deliberate, device-checked change. The suppression is
+				// here, at the one call, so the migration cannot be forgotten.
+				@Suppress("DEPRECATION")
 				val transform = rememberTransformableState { zoomChange, panChange, _ ->
 					scale[page] = (pageScale * zoomChange).coerceIn(1f, 5f)
 					offset[page] = if ((scale[page] ?: 1f) > 1f) pan + panChange else Offset.Zero

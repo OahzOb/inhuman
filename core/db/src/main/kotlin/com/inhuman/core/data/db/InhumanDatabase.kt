@@ -346,11 +346,23 @@ interface ConversationDao {
 
 	@Query("UPDATE conversations SET localFetchAllowed = 0")
 	suspend fun clearAllLocalFetchAllowed()
-	@Query("SELECT trialBudgetRemaining FROM conversations WHERE id = :id")
-	suspend fun trialBudgetRemaining(id: String): Int?
 
-	@Query("UPDATE conversations SET trialBudgetRemaining = :remaining WHERE id = :id")
-	suspend fun setTrialBudgetRemaining(id: String, remaining: Int)
+	/**
+	 * The rehearsal budget as its two columns.
+	 *
+	 * One query, not two: a count read apart from its unlimited flag could
+	 * describe a grant the user never had (the write sets both in one
+	 * statement). Null when the conversation row is gone.
+	 */
+	@Query("SELECT trialBudgetRemaining, trialBudgetUnlimited FROM conversations WHERE id = :id")
+	suspend fun trialBudget(id: String): TrialBudgetRow?
+
+	/** Writes both columns in one statement, so the pair cannot disagree. */
+	@Query(
+		"UPDATE conversations SET trialBudgetRemaining = :remaining, " +
+			"trialBudgetUnlimited = :unlimited WHERE id = :id",
+	)
+	suspend fun setTrialBudget(id: String, remaining: Int, unlimited: Boolean)
 
 	@Query("UPDATE conversations SET model = :model WHERE id = :id")
 	suspend fun setModel(id: String, model: String?)
@@ -883,7 +895,7 @@ interface SavedPromptDao {
 	// the app crashed on launch with "Looks like you've changed schema but
 	// forgot to update the version number" instead of quietly losing
 	// conversations.
-	version = 38,
+	version = 39,
 	exportSchema = true,
 )
 abstract class InhumanDatabase : RoomDatabase() {
@@ -904,7 +916,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 		const val NAME = "inhuman.db"
 
 		/** Mirrors the Room annotation; backups record it without reflection. */
-		const val VERSION = 38
+		const val VERSION = 39
 
 		/**
 		 * 1 -> 2: tool-call columns.
@@ -1759,6 +1771,24 @@ abstract class InhumanDatabase : RoomDatabase() {
 		}
 
 		/**
+		 * 38 -> 39: the uncapped rehearsal grant.
+		 *
+		 * Additive and defaulted off, so every existing conversation keeps the
+		 * counted budget it has -- or the absence of one. "No limit" is a
+		 * spending authorization the user picks in the consent dialogue, never
+		 * something an upgrade hands out, and a database upgraded from before
+		 * the rehearsal existed first asks in `trial_run`'s gate.
+		 */
+		val MIGRATION_38_39 = object : Migration(38, 39) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"ALTER TABLE conversations ADD COLUMN " +
+						"trialBudgetUnlimited INTEGER NOT NULL DEFAULT 0",
+				)
+			}
+		}
+
+		/**
 		 * Every migration, in order.
 		 *
 		 * A builder must not copy this list. `:core:data` uses
@@ -1804,6 +1834,7 @@ abstract class InhumanDatabase : RoomDatabase() {
 			MIGRATION_35_36,
 			MIGRATION_36_37,
 			MIGRATION_37_38,
+			MIGRATION_38_39,
 		)
 
 		/**

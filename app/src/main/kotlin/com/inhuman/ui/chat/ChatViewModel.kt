@@ -103,8 +103,11 @@ import com.inhuman.core.data.db.MaintenanceRunKind
 import com.inhuman.core.data.db.MaintenanceRunOutcome
 import com.inhuman.core.data.db.SessionMode
 import com.inhuman.core.data.db.SharedConversation
+import com.inhuman.core.data.db.TrialBudget
 import com.inhuman.core.data.db.WorkspaceEntity
 import com.inhuman.core.data.db.WorkspaceKinds
+import com.inhuman.core.data.db.spendOneRequest
+import com.inhuman.core.data.db.trialBudgetOf
 import com.inhuman.core.data.secret.SecureStore
 import com.inhuman.core.files.SessionWorkspace
 import com.inhuman.core.files.WorkspaceTransfer
@@ -136,6 +139,9 @@ import com.inhuman.core.ai.tools.BilibiliTranscriptTool
 import com.inhuman.core.ai.tools.BilibiliTrendingTool
 import com.inhuman.core.ai.tools.BilibiliUpTool
 import com.inhuman.core.ai.tools.BilibiliVideoTool
+import com.inhuman.core.ai.tieba.TiebaReadService
+import com.inhuman.core.ai.tools.TiebaForumTool
+import com.inhuman.core.ai.tools.TiebaThreadTool
 import com.inhuman.core.ai.tools.SshExecTool
 import com.inhuman.core.ai.model.ModelCapability
 import com.inhuman.core.ai.model.ModelRejection
@@ -362,6 +368,24 @@ class ChatViewModel(
 	 */
 	private val bilibiliLoggedIn: () -> Boolean = { false },
 	/**
+	 * Where anonymous Tieba reads come from, or null when the host has not
+	 * wired the source.
+	 *
+	 * The same seam shape as [bilibiliReadService]: no key, no bill, and the
+	 * capability is switched on by [tiebaEnabled] rather than by configured
+	 * credentials. Null is still "not wired" and means the tools are absent.
+	 */
+	private val tiebaReadService: () -> TiebaReadService? = { null },
+	/**
+	 * Whether the global Tieba read switch is on.
+	 *
+	 * Read per turn, like the Bilibili switch: the user can flip it in Settings
+	 * while a view model lives, and a tool still registered after being switched
+	 * off is a gate that opens the wrong way. Even when on, both tools are
+	 * opt-in on the assistant.
+	 */
+	private val tiebaEnabled: () -> Boolean = { false },
+	/**
 	 * Whether the global URL-download capability is on.
 	 *
 	 * Read per turn, like the SSH switch: the user can flip it in Settings while
@@ -417,6 +441,7 @@ class ChatViewModel(
 			suggestionsEnabled = suggestionsEnabled(),
 			bilibiliEnabled = bilibiliEnabled(),
 			bilibiliLoggedIn = bilibiliLoggedIn(),
+			tiebaEnabled = tiebaEnabled(),
 			downloadEnabled = downloadEnabled(),
 			visionEnabled = visionEnabled(),
 		),
@@ -654,8 +679,8 @@ class ChatViewModel(
 	/** This conversation's local page-fetch acknowledgement; see [LocalFetchConsent]. */
 	private var localFetchAllowed: Boolean = false
 
-	/** Rehearsal requests left in this conversation; 0 means not authorized. */
-	private var trialBudgetRemaining: Int = 0
+	/** This conversation's rehearsal grant: counted, uncapped or absent. */
+	private var trialBudget: TrialBudget = TrialBudget.None
 
 	/**
 	 * The saved hosts this conversation shares with the agent, as ids.
@@ -3163,16 +3188,16 @@ class ChatViewModel(
 					val exportedAt = System.currentTimeMillis()
 					val extras = mutableListOf<Pair<String, ByteArray>>()
 					if (includeConversations) {
-						// A permanent workspace can hold several conversations; a
-						// temporary one has no workspace id on the entity and belongs
-						// to exactly this conversation, which is the one-conversation
-						// case.
+						// Every conversation carries the id of the workspace it
+						// uses, temporary or permanent, so one filter covers both:
+						// a temporary workspace is owned by exactly this
+						// conversation, which is the one-conversation case. The
+						// workspace row decides the manifest kind -- "temp" tells
+						// the importer to recreate a temporary workspace instead of
+						// a permanent one.
 						val workspaceId = entity.workspaceId
-						val rows = if (workspaceId != null) {
-							repository.all().filter { it.workspaceId == workspaceId }
-						} else {
-							listOfNotNull(entity)
-						}
+						val rows = repository.all().filter { it.workspaceId == workspaceId }
+						val permanent = repository.workspaceRecord(workspaceId)?.isPermanent == true
 						val listed = mutableListOf<WorkspaceManifest.Conversation>()
 						for (row in rows) {
 							val loaded = repository.conversation(row.id) ?: continue
@@ -3195,7 +3220,7 @@ class ChatViewModel(
 							)
 						}
 						val kind = when {
-							workspaceId == null -> "temp"
+							!permanent -> "temp"
 							workspaceKind == WorkspaceKinds.WORKSHOP -> "workshop"
 							else -> "permanent"
 						}
@@ -3302,7 +3327,9 @@ class ChatViewModel(
 		sshAllowed = loaded?.entity?.sshAllowed ?: false
 		downloadAllowed = loaded?.entity?.downloadAllowed ?: false
 		localFetchAllowed = loaded?.entity?.localFetchAllowed ?: false
-		trialBudgetRemaining = loaded?.entity?.trialBudgetRemaining ?: 0
+		trialBudget = loaded?.entity?.let {
+			trialBudgetOf(it.trialBudgetRemaining, it.trialBudgetUnlimited)
+		} ?: TrialBudget.None
 		sshHostIds = loaded?.entity?.sshHosts.orEmpty()
 		val workspace = loaded?.entity?.let { entity ->
 			runCatching { repository.workspaceRecord(entity.workspaceId) }
@@ -3440,7 +3467,7 @@ class ChatViewModel(
 				downloadEnabled = downloadEnabled(),
 			visionEnabled = visionEnabled(),
 				localFetchAllowed = localFetchAllowed,
-				trialBudgetRemaining = trialBudgetRemaining,
+				trialBudget = trialBudget,
 				localSearchEnabled = localSearchEnabled(),
 				localFetchEnabled = localFetchEnabled(),
 				conversationTools = loaded?.entity?.tools,
@@ -6210,7 +6237,7 @@ class ChatViewModel(
 				return@launch
 			}
 			_wire.value = WireSnapshot(
-				requestJson = Json { prettyPrint = true }
+				requestJson = prettyWireJson
 					.encodeToString(JsonObject.serializer(), body),
 				model = turnModel,
 				capturedAt = System.currentTimeMillis(),
@@ -7838,10 +7865,11 @@ class ChatViewModel(
 		}
 
 		// A rehearsal spends provider requests on the user's account. One
-		// authorization per conversation buys TRIAL_REQUESTS_PER_GRANT of
-		// them: the prompt trial spends one per call, the scene rehearsal about
-		// two per round (the simulated player's request and the character's).
-		// It is a spending authorization, not a capability grant (neither tool
+		// authorization per conversation buys a counted grant the user picks in
+		// the dialogue (24 or 100) or removes the cap entirely: the prompt trial
+		// spends one per call, the scene rehearsal about two per round (the
+		// simulated player's request and the character's). The uncapped choice is
+		// still a spending authorization, not a capability grant (neither tool
 		// adds a tool, file or network path), so it is asked once, persisted,
 		// and revocable from the chat menu.
 		if (tool.name == TRIAL_TOOL_NAME || tool.name == RP_REHEARSE_TOOL_NAME ||
@@ -7858,10 +7886,10 @@ class ChatViewModel(
 					declined = true,
 				)
 			}
-			val persisted = runCatching { repository.trialBudgetRemaining(conversationId) }
-				.getOrNull() ?: 0
-			trialBudgetRemaining = persisted
-			if (persisted <= 0) {
+			val persisted = runCatching { repository.trialBudget(conversationId) }
+				.getOrDefault(TrialBudget.None)
+			trialBudget = persisted
+			if (persisted is TrialBudget.None) {
 				// Show what the authorization actually permits: the assistant's
 				// own model, or the user's rehearsal list it may choose from. A
 				// page preview always uses the turn's model (it must be able to
@@ -7873,7 +7901,7 @@ class ChatViewModel(
 						.decode(agent?.trialModelsJson.orEmpty())
 				}
 				val trialModel = if (trialModelsConfigured.isEmpty()) {
-					model ?: agentModelForProvider ?: ""
+					model ?: agentModelForProvider ?: rehearsalModelFallback() ?: ""
 				} else {
 					trialModelsConfigured.joinToString()
 				}
@@ -7884,12 +7912,13 @@ class ChatViewModel(
 							messageId = id,
 							call = call.toUi(),
 							model = trialModel,
-							requests = TRIAL_REQUESTS_PER_GRANT,
 						),
 					)
 				}
-				val allowed = awaitTrialConsent()
-				if (!allowed) {
+				// The grant comes back from the dialogue, not from a constant:
+				// what the user picked is exactly what is persisted and spent.
+				val granted = awaitTrialConsent()
+				if (granted == null) {
 					Diag.i("trial", "consent denied")
 					markCall(id, call.index, ToolCallUi.State.Declined)
 					return EngineDecision.Deny(
@@ -7898,14 +7927,14 @@ class ChatViewModel(
 						declined = true,
 					)
 				}
-				trialBudgetRemaining = TRIAL_REQUESTS_PER_GRANT
+				trialBudget = granted
 				runCatching {
-					repository.setTrialBudgetRemaining(conversationId, TRIAL_REQUESTS_PER_GRANT)
+					repository.setTrialBudget(conversationId, granted)
 				}.onFailure { Diag.w("trial", "could not persist the budget", it) }
-				_state.update { it.copy(trialBudgetRemaining = trialBudgetRemaining) }
-				Diag.i("trial", "consent allow")
+				_state.update { it.copy(trialBudget = granted) }
+				Diag.i("trial", "consent allow grant=${granted::class.simpleName}")
 			} else {
-				_state.update { it.copy(trialBudgetRemaining = persisted) }
+				_state.update { it.copy(trialBudget = persisted) }
 			}
 		}
 
@@ -8085,7 +8114,8 @@ class ChatViewModel(
 	private var sshConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
 	private var downloadConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
 	private var localFetchConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
-	private var trialConsentContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
+	private var trialConsentContinuation:
+		kotlinx.coroutines.CancellableContinuation<TrialBudget?>? = null
 
 	private suspend fun awaitSshConsent(): Boolean =
 		kotlinx.coroutines.suspendCancellableCoroutine { cont ->
@@ -8189,18 +8219,26 @@ class ChatViewModel(
 		Diag.i("webfetch", "consent revoked")
 	}
 
-	private suspend fun awaitTrialConsent(): Boolean =
+	/**
+	 * Wait for the user's rehearsal authorization.
+	 *
+	 * The answer is the grant itself, chosen in the dialogue: a count or no
+	 * limit. Null means the user declined, and the caller must not invent a
+	 * default grant in that case.
+	 */
+	private suspend fun awaitTrialConsent(): TrialBudget? =
 		kotlinx.coroutines.suspendCancellableCoroutine { cont ->
 			trialConsentContinuation = cont
 		}
 
-	fun allowTrialConsent() {
+	/** The user picked [grant] (a count or unlimited); resume the waiting call. */
+	fun allowTrialConsent(grant: TrialBudget) {
 		val pending = _state.value.pendingTrialConsent ?: return
 		Diag.i("trial", "consent allow requested model=${pending.model}")
 		_state.update { it.copy(pendingTrialConsent = null) }
 		trialConsentContinuation?.let { cont ->
 			trialConsentContinuation = null
-			if (cont.isActive) cont.resumeWith(Result.success(true))
+			if (cont.isActive) cont.resumeWith(Result.success(grant))
 		}
 	}
 
@@ -8210,42 +8248,56 @@ class ChatViewModel(
 		_state.update { it.copy(pendingTrialConsent = null) }
 		trialConsentContinuation?.let { cont ->
 			trialConsentContinuation = null
-			if (cont.isActive) cont.resumeWith(Result.success(false))
+			if (cont.isActive) cont.resumeWith(Result.success(null))
 		}
 	}
 
-	/** Revoke the remaining rehearsal budget; the next trial asks again. */
+	/** Revoke the rehearsal budget, counted or uncapped; the next trial asks again. */
 	fun revokeTrialBudget() {
-		if (trialBudgetRemaining <= 0) return
-		trialBudgetRemaining = 0
-		_state.update { it.copy(trialBudgetRemaining = 0) }
-		viewModelScope.launch { repository.setTrialBudgetRemaining(conversationId, 0) }
+		if (trialBudget is TrialBudget.None) return
+		trialBudget = TrialBudget.None
+		_state.update { it.copy(trialBudget = TrialBudget.None) }
+		viewModelScope.launch {
+			repository.setTrialBudget(conversationId, TrialBudget.None)
+		}
 		Diag.i("trial", "budget revoked")
 	}
 
 	/**
 	 * Spend one authorized rehearsal request and return what is left, or null
-	 * when nothing is authorized.
+	 * when nothing is authorized. An uncapped grant comes back unchanged; only
+	 * a counted one shrinks.
 	 *
 	 * The persisted row is the source of truth: the field is a cache refreshed
 	 * on load and after every spend, so a process restart can neither spend a
 	 * grant twice nor spend one the user revoked.
 	 */
-	private suspend fun spendTrialBudget(): Int? {
-		val persisted = runCatching { repository.trialBudgetRemaining(conversationId) }
-			.getOrNull() ?: 0
-		if (persisted <= 0) {
-			trialBudgetRemaining = 0
-			_state.update { it.copy(trialBudgetRemaining = 0) }
+	private suspend fun spendTrialBudget(): TrialBudget? {
+		val persisted = runCatching { repository.trialBudget(conversationId) }
+			.getOrDefault(TrialBudget.None)
+		val left = persisted.spendOneRequest() ?: run {
+			trialBudget = TrialBudget.None
+			_state.update { it.copy(trialBudget = TrialBudget.None) }
 			return null
 		}
-		val left = persisted - 1
-		trialBudgetRemaining = left
-		_state.update { it.copy(trialBudgetRemaining = left) }
-		runCatching { repository.setTrialBudgetRemaining(conversationId, left) }
+		trialBudget = left
+		_state.update { it.copy(trialBudget = left) }
+		runCatching { repository.setTrialBudget(conversationId, left) }
 			.onFailure { Diag.w("trial", "could not persist the budget", it) }
 		return left
 	}
+
+	/**
+	 * The model a rehearsal helper runs on when neither the conversation nor the
+	 * assistant names one.
+	 *
+	 * Demo mode is the only such case: its provider has no model row to inherit,
+	 * so the turn resolves one itself. The tool and the consent dialogue must
+	 * resolve the same one, or the dialogue names a model that is not the one
+	 * being spent (`docs/07-gotchas.md` A37/A44).
+	 */
+	private suspend fun rehearsalModelFallback(): String? =
+		if (demoEnabled()) demoModelsIfEnabled(true)?.firstOrNull()?.id else null
 
 	/**
 	 * The reasoning settings an auxiliary request inherits from this turn.
@@ -8738,6 +8790,14 @@ class ChatViewModel(
 				// picker agrees with this branch).
 				if (bilibiliLoggedIn()) add(BilibiliTranscriptTool(bilibili))
 			}
+			// Anonymous Tieba reads. Same two gates as the Bilibili block above:
+			// the global switch makes the tools available, `permits` requires the
+			// assistant's explicit selection because both entries are opt-in.
+			val tieba = tiebaReadService()
+			if (tiebaEnabled() && tieba != null) {
+				add(TiebaForumTool(tieba))
+				add(TiebaThreadTool(tieba))
+			}
 			// A decision model is capability-specific: a chat-only provider must
 			// not get a tool that always fails, and a missing key means the call
 			// cannot be answered either.
@@ -8992,7 +9052,14 @@ class ChatViewModel(
 					// the web tools follow.
 					if (workshopHelpers.trial) {
 						val rehearsalProvider = turnProvider
+						// Demo mode resolves its model at turn time (there is no
+						// provider row to inherit one from), so the helper has to
+						// resolve the same one the dialogue names: without this the
+						// offline path -- the one the demo's trial script exists for
+						// -- had no trial at all unless the assistant pinned a model
+						// (`docs/07-gotchas.md` A44).
 						val rehearsalModel = model ?: agentModelForProvider
+							?: rehearsalModelFallback()
 						if (rehearsalProvider != null && rehearsalModel != null) {
 							add(
 								TrialRunTool(
@@ -9109,6 +9176,7 @@ class ChatViewModel(
 							includeSuggestions = suggestionsEnabled(),
 							includeBilibili = bilibiliEnabled(),
 							includeBilibiliLogin = bilibiliLoggedIn(),
+							includeTieba = tiebaEnabled(),
 							includeDownload = downloadEnabled(),
 							includeVision = visionEnabled(),
 							includeLocalSearch = localSearchEnabled(),
@@ -10033,6 +10101,14 @@ private const val GM_PASS_TIMEOUT_MS = 4_000L
 
 /** The state pass reads a finished reply; it runs after the turn, never inside it. */
 private const val STATE_PASS_TIMEOUT_MS = 20_000L
+
+/**
+ * The request preview's raw JSON formatter.
+ *
+ * Built once: constructing a `Json` per preview is a needless allocation, and
+ * the compiler says so. The preview is the only caller.
+ */
+private val prettyWireJson = Json { prettyPrint = true }
 
 		/**
 		 * How long a failed maintenance pass waits before trying again.

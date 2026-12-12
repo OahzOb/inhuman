@@ -785,17 +785,29 @@ turn's own provider -- the model the assistant inherits -- and returns the
 rendered system, the reply and the usage.
 
 - The request carries `tools = emptyList()`: no workspace, no file, no network
-  beyond the completion the conversation already makes. Thinking is off, and
-  the result says so; a trial is a content check, not a reasoning task.
+  beyond the completion the conversation already makes. The conversation's own
+  `thinking`/effort travel with it (A50); a trial is a content check, not a
+  second reasoning switch.
 - **The draft is never persisted.** The only write is the conversation's budget
-  row (`conversations.trialBudgetRemaining`, schema v31). One authorization
-  buys `TRIAL_REQUESTS_PER_GRANT` (24 since 2026-12-01) requests; each call
-  spends one before the request is made, and zero makes the next call ask
-  again. The chat menu can revoke what is left. The scene rehearsal
-  (`rp_rehearse`) spends the same budget, about two requests per round --
-  A44.
+  row (`conversations.trialBudgetRemaining` plus `trialBudgetUnlimited`, schema
+  v31 and v39). One authorization buys **the grant the user picks in the consent
+  dialogue**: 24 requests (`TRIAL_DEFAULT_GRANT_REQUESTS`, the pre-choice
+  default), 100 (`TRIAL_GRANT_CHOICES`), or **no limit**. "No limit" is its own
+  column, not a sentinel count, and it survives every spend unchanged; a counted
+  grant spends one before the request is made (the count is stored, so the
+  result says "N request(s) left", not "N of 24"). Zero with no unlimited flag
+  makes the next call ask again. The chat menu can revoke either kind. The scene
+  rehearsal (`rp_rehearse`) spends the same grant, about two requests per round
+  -- A44. Do not move the sizes into Settings: the number the dialogue names has
+  to be the number the accounting stores.
 - **A malformed call spends nothing; a request that was made spends one even
   if it failed.** Otherwise a retry loop would be free and the cap would lie.
+- **Demo mode resolves the model for the tool and the dialogue alike.** It has
+  no provider model row, so `buildTools` and the consent dialogue both fall back
+  to the demo provider's model id; resolving it in only one place would either
+  make the trial absent where the demo script needs it, or name an empty model
+  in the dialogue. Fixed 2026-12-12, found by running the consent flow on the
+  emulator.
 - **The model comes from the user.** The assistant editor's rehearsal list is
   empty by default (inherit the assistant's own model); one entry pins the
   trial, several are a candidate list, and the tool's `model` argument is valid
@@ -2453,9 +2465,12 @@ an "obvious" simplification gets wrong:
   first three Send-then-Back could delete a turn in flight, and the draft is
   memory-only (the composer has no stored copy), so deleting the row on the way
   out would throw away text the user typed without ever asking. The hook is the
-  navigation action, never a composition `DisposableEffect`: a rotation disposes
-  the screen without leaving the conversation, and the view model (and a running
-  turn) must survive it.
+  navigation action, never a composition `DisposableEffect`: leaving the
+  composition is not the same as leaving the conversation -- a restored process
+  rebuilds it, and the view model (and a running turn) must survive that. A
+  rotation no longer disposes it at all (the manifest re-measures the
+  composition, `B61`); the distinction still matters for every other way the
+  composition can go away.
 
 Deleting the conversation goes through the ordinary `delete`, so the files-before-rows
 order, the permanent-workspace rule and the startup sweep all still apply.
@@ -2790,9 +2805,11 @@ reads each reply as a tool result and decides the next line. Rules:
 - **Budget counts requests, not rounds.** Both the player's request and the
   character's request call `takeBudget()` before they are made; a failed request
   still counts and a malformed call spends nothing. A three-round run is
-  six or seven requests. The grant is `TRIAL_REQUESTS_PER_GRANT` (24 since
-  2026-12-01); the consent dialogue names the same number, so changing one
-  without the other lies about the spend.
+  six or seven requests. The grant is whatever the user chose in the consent
+  dialogue (A37: 24, 100, or no limit), and the dialogue names that choice, so a
+  second number here could only lie about the spend. An uncapped grant passes
+  through `takeBudget()` unchanged, so the run still stops at its own round cap,
+  never at a missing budget.
 - **The child transcript never reaches `messages`.** Only the outer tool result
   is persisted. Writing the child's assistant/tool rows would create tool calls
   the parent model never made and would grow every later request (`A4`/`A7`
@@ -3591,6 +3608,35 @@ card, so a copied story does not arrive with a gallery of references into the
 source workspace. A picture that cannot be copied is dropped from the copied card
 and reported (`imagesSkipped`); keeping the old path would be the broken-page
 bug this invariant exists to prevent. Design: `docs/proposals/rp-card-images.md`.
+
+### A66. Tieba's thread is the mobile page, and page 1 is all an anonymous caller gets
+
+Revalidated against the live endpoints on 2026-12-11. Three facts the client is
+built around, each of which looks like a bug when "fixed":
+
+- **The classic JSON thread endpoint is dead.** `POST c.tieba.baidu.com/c/f/pb/page`
+  answers `{"error_code":350004,"error_msg":"贴子可能已被删除"}` for ordinary,
+  live threads — not only deleted ones, and not a login problem (the same answer
+  with a cookie-shaped request). Do not switch the client back to it; the thread
+  is read from `tieba.baidu.com/mo/q/m/threadPage`, parsed with jsoup.
+- **`pn` is ignored while anonymous.** Pages 1 and 2 of the mobile thread page
+  are byte-identical apart from ads; the page says so itself (`total_page`,
+  `total_num` in its page config). The client refuses `page > 1` without the
+  linked Baidu session rather than returning page 1 under a page-2 label, and
+  when a signed-in server still answers a different page the result states the
+  returned page. Anonymous reads are: forum list (paginated, 30/page) plus a
+  thread's first 30 floors.
+- **The forum list is still a signed JSON call.** `c/f/frs/page` needs the
+  fixed-salt MD5 over sorted `k=v` pairs plus `tiebaclient!!!`; it answers
+  anonymously and paginates anonymously, unlike the thread. The two paths are
+  deliberately different and one parser does not serve both.
+
+The optional login collects `BDUSS` + the Tieba `STOKEN` only (the exchange also
+returns write/CSRF material, which is dropped), and it exists only for thread
+pages after the first. Requests are paced at 1.5 s; a verification page
+(百度安全验证) is surfaced as risk control, never as "no content". Mechanism:
+`docs/03-ai-provider.md`; the live check is `TiebaLiveTest`, skipped unless
+`INHUMAN_TIEBA_LIVE=1`, with `INHUMAN_TIEBA_SESSION` proving the linked path.
 ## A65. An unescaped apostrophe in a string resource reads as a unicode error
 
 aapt2 fails the build with **"Invalid unicode escape sequence in string"** when the real

@@ -539,7 +539,7 @@ internal fun parseComfyProgress(frame: String, promptId: String): ComfyProgress?
 		}
 		"progress" -> {
 			val value = data?.get("value")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return null
-			val max = data?.get("max")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return null
+			val max = data.get("max")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return null
 			ComfyProgress(ComfyProgress.Phase.Running, value, max)
 		}
 		else -> null

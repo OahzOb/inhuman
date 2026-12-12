@@ -8,6 +8,7 @@ import com.inhuman.core.ai.Role
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.common.diag.Diag
+import com.inhuman.core.data.db.TrialBudget
 import com.inhuman.core.engine.roleplay.RoleplayFront
 import com.inhuman.core.engine.roleplay.RoleplayLimits
 import com.inhuman.core.engine.roleplay.RoleplayStage
@@ -65,7 +66,8 @@ internal class RoleplayPreviewTool(
     /** What the conversation's own turns send (`thinking` / effort). */
     private val reasoning: AuxiliaryReasoning,
     private val userId: String,
-    private val takeBudget: suspend () -> Int?,
+    /** Spend one authorized request; null means nothing is authorized. */
+    private val takeBudget: suspend () -> TrialBudget?,
 ) : Tool {
 
     override val name: String = RP_PREVIEW_TOOL_NAME

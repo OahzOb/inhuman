@@ -103,8 +103,9 @@ did not fail", and the subject gets no real tools. A prompt trial (`trial_run`)
 is one completion with no tools; the RP scene rehearsal (`rp_rehearse`) is a
 bounded player subagent whose only tool is the app's staging call (`speak`),
 while the character side gets no tools -- the child's messages never reach the
-transcript, and every provider request spends the rehearsal budget (one
-authorization of 24, about two per round, three rounds max). The user's tap is
+transcript, and every provider request spends the rehearsal budget (the grant
+the user picks in the consent dialogue -- 24 requests, 100, or no limit; about
+two per round, three rounds max). The user's tap is
 the only writer. Do not add a tool that writes a prompt, card, scene or
 `AGENTS.md`; do not rehearse with real tools. The rehearsal model is the user's choice: the assistant editor's **Rehearsal models** list defaults to empty (inherit the assistant's model), and `trial_run`/`rp_rehearse` may only choose inside it. `docs/08-port-philosophy.md` §1.8 (steps 1-2 are built: `trial_run`, then the scene rehearsal; the rest is not yet), `docs/13-product.md` #13, `docs/proposals/rp-rehearsal-subagent.md`.
 
@@ -1191,6 +1192,35 @@ Rules: `docs/07-gotchas.md` A22, mechanism: `docs/03-ai-provider.md`.
   `BilibiliLoginLiveTest` skipped unless `INHUMAN_BILI_SESSION` names a
   gitignored scratch session file. Do not commit that file, a cookie, or a
   fixture containing one.
+- **Tieba reads are the second app-proxied content source, and their shapes
+  differ from Bilibili's on purpose.** `tieba_forum` / `tieba_thread` are
+  `optIn` + `gatedByTieba`: while the Settings switch is off they are **absent**
+  from every picker, request, approval table and gap report, not greyed; while
+  on, an assistant must still select one and `null` ("all") never includes them.
+  They are neither `remote` nor `paid`, and every argument is a forum display
+  name, a numeric `tid` and a page — never a URL. The list is the signed JSON
+  client endpoint (`c/f/frs/page`, fixed-salt MD5 over sorted `k=v` pairs plus
+  `tiebaclient!!!`); a thread is the **mobile web page**, because the old JSON
+  thread endpoint now answers `error_code 350004` ("thread may have been
+  deleted") even for ordinary live threads — do not "fix" the client by
+  switching back to it. Anonymous callers are served page 1 only (`pn` is
+  ignored server-side): the client refuses a later page without the linked
+  session instead of returning page 1 as page 2, and when a signed-in server
+  still answers a different page the result states both numbers. Requests are
+  paced at 1.5 s (Baidu risk control is stickier than Bilibili's), and a
+  verification page is surfaced as risk control, never as "no content".
+  `TiebaLiveTest` is the networked anonymous test, skipped unless
+  `INHUMAN_TIEBA_LIVE=1`.
+- **The optional Baidu login is read-only by construction.** `TiebaAuth` runs
+  Baidu's QR handshake only (`getqrcode` → the `unicast` long poll →
+  `qrbdusslogin`) and stores `BDUSS` plus the Tieba `STOKEN` under
+  `SecureStore.KEY_TIEBA_SESSION`; the write/CSRF material the exchange also
+  returns is deliberately dropped. It exists **only** for thread pages after
+  the first: the forum list and page 1 never depend on it, so neither tool is
+  login-gated. `INHUMAN_TIEBA_SESSION` (a gitignored JSON file with `bduss` /
+  `stoken`) proves the linked path in `TiebaLiveTest`; never commit that file, a
+  cookie, or a fixture containing one. Rules: `docs/07-gotchas.md` A67,
+  mechanism: `docs/03-ai-provider.md`.
 
 - **The audio tools are local, and they report what they actually did.**
   `audio_info`, `audio_silences` and `edit_audio` never carry

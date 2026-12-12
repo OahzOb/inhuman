@@ -14,6 +14,12 @@ import com.inhuman.core.ai.bilibili.BilibiliAuth
 import com.inhuman.core.ai.bilibili.BilibiliCredentials
 import com.inhuman.core.ai.bilibili.BilibiliQr
 import com.inhuman.core.ai.bilibili.BilibiliQrState
+import com.inhuman.core.ai.tieba.TiebaApiException
+import com.inhuman.core.ai.tieba.TiebaAuth
+import com.inhuman.core.ai.tieba.TiebaCredentials
+import com.inhuman.core.ai.tieba.TiebaQr
+import com.inhuman.core.ai.tieba.TiebaQrState
+import android.graphics.BitmapFactory
 import com.inhuman.core.ai.provider.comfy.ComfyRecipe
 import com.inhuman.core.ai.provider.comfy.ComfyRecipeCodec
 import com.inhuman.core.ai.provider.comfy.ComfyWorkflowBuilder
@@ -279,6 +285,29 @@ data class SettingsUiState(	/** The workspace ceiling the user chose (see `Works
 	/** One line under the login row / inside the dialog. */
 	val bilibiliLoginStatus: String? = null,
 	val bilibiliLoginStatusIsError: Boolean = false,
+	/**
+	 * Whether the anonymous Tieba read tools are available at all.
+	 *
+	 * Off by default. Turning it on makes `tieba_forum`/`tieba_thread`
+	 * selectable on an assistant; it grants nothing by itself.
+	 */
+	val tiebaEnabled: Boolean = false,
+	/**
+	 * Whether an optional read-only Baidu account is linked.
+	 *
+	 * Only thread pages after the first need it; the forum list and a thread's
+	 * first page never depend on it.
+	 */
+	val tiebaLoggedIn: Boolean = false,
+	/** The linked account's display name, for the settings row. */
+	val tiebaLoginName: String = "",
+	/** Non-null while the QR dialog has an image to show. */
+	val tiebaLoginQr: android.graphics.Bitmap? = null,
+	/** The dialog is generating or polling even before an image exists. */
+	val tiebaLoginRunning: Boolean = false,
+	/** One line under the login row / inside the dialog. */
+	val tiebaLoginStatus: String? = null,
+	val tiebaLoginStatusIsError: Boolean = false,
 	/**
 	 * Global ceiling on assistant/tool rounds in one turn.
 	 *
@@ -550,6 +579,13 @@ class SettingsViewModel(
 			) != null,
 			bilibiliLoginName = BilibiliCredentials.fromStoredJson(
 				secure.get(SecureStore.KEY_BILIBILI_SESSION),
+			)?.userName.orEmpty(),
+			tiebaEnabled = secure.get(SecureStore.KEY_TIEBA_TOOL_ENABLED) == "1",
+			tiebaLoggedIn = TiebaCredentials.fromStoredJson(
+				secure.get(SecureStore.KEY_TIEBA_SESSION),
+			) != null,
+			tiebaLoginName = TiebaCredentials.fromStoredJson(
+				secure.get(SecureStore.KEY_TIEBA_SESSION),
 			)?.userName.orEmpty(),
 			toolRoundLimit = readToolRoundLimit(),
 			toolCallLimit = readToolCallLimit(),
@@ -1649,9 +1685,179 @@ class SettingsViewModel(
 		)
 	}
 
+	/**
+	 * Turn the anonymous Tieba read tools on or off globally.
+	 *
+	 * Off removes both rows from every picker and from every request. The
+	 * assistants' stored selections are kept, so switching back on restores what
+	 * the user had chosen. There is nothing to revoke on the way out: unlike SSH
+	 * there is no consent attached to a read, and unlike the paid web tools there
+	 * is no key or bill.
+	 */
+	fun setTiebaEnabled(enabled: Boolean) {
+		secure.put(SecureStore.KEY_TIEBA_TOOL_ENABLED, if (enabled) "1" else "0")
+		_state.value = _state.value.copy(
+			tiebaEnabled = enabled,
+			status = if (enabled) {
+				context.getString(R.string.settings_status_tieba_enabled)
+			} else {
+				context.getString(R.string.settings_status_tieba_disabled)
+			},
+			statusIsError = false,
+		)
+		Diag.i("tieba", "global read tools enabled=$enabled")
+	}
+
+	/** The Tieba QR dialog's polling task; cancelled when the dialog closes. */
+	private var tiebaLoginJob: Job? = null
+	private var tiebaAuth: TiebaAuth? = null
+
+	/**
+	 * Generate a QR and poll it until confirmed or cancelled.
+	 *
+	 * The poll is a long poll: one call can wait about 30 seconds, so the loop
+	 * has no added delay. A QR that is ignored for several waits is replaced
+	 * rather than left to expire silently; nothing is stored until the exchange
+	 * returns confirmed credentials.
+	 */
+	fun beginTiebaLogin() {
+		if (tiebaLoginJob?.isActive == true) return
+		tiebaLoginJob = viewModelScope.launch {
+			_state.value = _state.value.copy(
+				tiebaLoginQr = null,
+				tiebaLoginRunning = true,
+				tiebaLoginStatus = context.getString(R.string.settings_tieba_login_starting),
+				tiebaLoginStatusIsError = false,
+			)
+			val auth = tiebaAuth ?: TiebaAuth().also { tiebaAuth = it }
+			try {
+				var qr = auth.generateQr()
+				renderTiebaQr(qr)
+				var waits = 0
+				var rotations = 0
+				while (true) {
+					when (val answer = auth.poll(qr.sign)) {
+						TiebaQrState.Waiting -> {
+							waits++
+							if (waits >= MAX_TIEBA_QR_WAITS) {
+								waits = 0
+								rotations++
+								if (rotations > MAX_TIEBA_QR_ROTATIONS) {
+									throw TiebaApiException(
+										TiebaApiException.TRANSPORT,
+										"the QR kept expiring",
+									)
+								}
+								qr = auth.generateQr()
+								renderTiebaQr(qr)
+							}
+						}
+						TiebaQrState.Scanned -> {
+							waits = 0
+							_state.value = _state.value.copy(
+								tiebaLoginStatus = context.getString(R.string.settings_tieba_login_scanned),
+								tiebaLoginStatusIsError = false,
+							)
+						}
+						is TiebaQrState.Confirmed -> {
+							val credentials = answer.credentials
+							secure.put(SecureStore.KEY_TIEBA_SESSION, credentials.toStoredJson())
+							_state.value = _state.value.copy(
+								tiebaLoggedIn = true,
+								tiebaLoginName = credentials.userName.ifBlank { "Baidu account" },
+								tiebaLoginQr = null,
+								tiebaLoginRunning = false,
+								tiebaLoginStatus = context.getString(
+									R.string.settings_tieba_login_linked_status,
+								),
+								tiebaLoginStatusIsError = false,
+							)
+							Diag.i("tieba", "account linked")
+							return@launch
+						}
+						is TiebaQrState.Failed -> throw TiebaApiException(
+							TiebaApiException.TRANSPORT,
+							answer.message,
+						)
+					}
+				}
+			} catch (failure: Exception) {
+				if (failure is kotlinx.coroutines.CancellationException) throw failure
+				_state.value = _state.value.copy(
+					tiebaLoginQr = null,
+					tiebaLoginRunning = false,
+					tiebaLoginStatus = context.getString(
+						R.string.settings_tieba_login_failed,
+						failure.message ?: failure.javaClass.simpleName,
+					),
+					tiebaLoginStatusIsError = true,
+				)
+				Diag.w("tieba", "login failed", failure)
+			}
+		}
+	}
+
+	/** Close the dialog and stop polling; a link that already exists is kept. */
+	fun cancelTiebaLogin() {
+		tiebaLoginJob?.cancel()
+		tiebaLoginJob = null
+		_state.value = _state.value.copy(
+			tiebaLoginQr = null,
+			tiebaLoginRunning = false,
+			tiebaLoginStatus = null,
+			tiebaLoginStatusIsError = false,
+		)
+	}
+
+	/**
+	 * Forget the linked Baidu account.
+	 *
+	 * Thread pages after the first stop rendering; the forum list and a
+	 * thread's first page are unaffected.
+	 */
+	fun unlinkTieba() {
+		tiebaLoginJob?.cancel()
+		tiebaLoginJob = null
+		secure.remove(SecureStore.KEY_TIEBA_SESSION)
+		_state.value = _state.value.copy(
+			tiebaLoggedIn = false,
+			tiebaLoginName = "",
+			tiebaLoginQr = null,
+			tiebaLoginRunning = false,
+			tiebaLoginStatus = context.getString(R.string.settings_tieba_login_unlinked_status),
+			tiebaLoginStatusIsError = false,
+		)
+		Diag.i("tieba", "account unlinked")
+	}
+
+	private fun renderTiebaQr(qr: TiebaQr) {
+		val image = runCatching {
+			BitmapFactory.decodeByteArray(qr.image, 0, qr.image.size)
+		}.getOrNull()
+		if (image == null) {
+			_state.value = _state.value.copy(
+				tiebaLoginQr = null,
+				tiebaLoginRunning = false,
+				tiebaLoginStatus = context.getString(R.string.settings_tieba_login_image_failed),
+				tiebaLoginStatusIsError = true,
+			)
+			return
+		}
+		_state.value = _state.value.copy(
+			tiebaLoginQr = image,
+			tiebaLoginRunning = true,
+			tiebaLoginStatus = context.getString(R.string.settings_tieba_login_waiting),
+			tiebaLoginStatusIsError = false,
+		)
+	}
+
 	private companion object {
 		/** A QR rotates after about three minutes; this is ~15 minutes of tries. */
 		const val MAX_QR_ROTATIONS = 5
+
+		/** Bilibili polls every couple of seconds; Tieba's poll is a 30s long poll. */
+		const val MAX_TIEBA_QR_WAITS = 6
+		const val MAX_TIEBA_QR_ROTATIONS = 4
 	}
 
 	fun setDemoMode(enabled: Boolean) {

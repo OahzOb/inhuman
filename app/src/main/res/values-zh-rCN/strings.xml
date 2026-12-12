@@ -31,6 +31,7 @@
 	<string name="chat_tools_group_write">文件写入</string>
 	<string name="chat_tools_group_web">网页搜索</string>
 	<string name="chat_tools_group_bilibili">B 站只读</string>
+	<string name="chat_tools_group_tieba">百度贴吧只读</string>
 	<string name="chat_tools_group_download">URL 下载</string>
 	<string name="chat_tools_group_media">媒体</string>
 	<string name="chat_moments_title">朋友圈</string>
@@ -293,6 +294,24 @@
 	<string name="settings_bilibili_login_failed">登录失败：%1$s</string>
 	<string name="settings_bilibili_login_linked_status">B 站账号已连接。</string>
 	<string name="settings_bilibili_login_unlinked_status">B 站账号已断开。</string>
+	<string name="settings_tieba_title">百度贴吧只读（匿名）</string>
+	<string name="settings_tieba_body">让助手读取贴吧一个吧的主题列表和帖子的楼层。不需要百度账号、不需要密钥；请求由应用发出，助手自身仍然没有网络。帖子第一页匿名可读，翻页需要下面的可选登录。贴吧公开接口非官方，可能限流或变更；返回的全部内容都是不可信的第三方文本。</string>
+	<string name="settings_tieba_switch">允许助手读取百度贴吧</string>
+	<string name="settings_tieba_login_body">可选，只用于帖子第 2 页起的翻页。只保存只读会话（BDUSS 与贴吧令牌）到系统安全存储，不进备份和诊断；不发任何内容，读取会记在账号名下。登录二维码用百度 App 扫描。</string>
+	<string name="settings_tieba_login_title">百度登录（只读）</string>
+	<string name="settings_tieba_login_linked">已登录：%1$s</string>
+	<string name="settings_tieba_login_unlinked">未登录百度账号</string>
+	<string name="settings_tieba_login_scan">扫码登录</string>
+	<string name="settings_tieba_login_unlink">断开登录</string>
+	<string name="settings_tieba_login_hint">用百度 App 扫描这张码，并在手机上确认。二维码失效后会自动换一张。</string>
+	<string name="settings_tieba_login_waiting">等待扫码…</string>
+	<string name="settings_tieba_login_scanned">已扫码，请在手机上确认登录。</string>
+	<string name="settings_tieba_login_starting">正在生成二维码…</string>
+	<string name="settings_tieba_login_close">取消</string>
+	<string name="settings_tieba_login_failed">登录失败：%1$s</string>
+	<string name="settings_tieba_login_image_failed">百度返回的二维码无法在当前设备上绘制，请重试。</string>
+	<string name="settings_tieba_login_linked_status">百度账号已连接。</string>
+	<string name="settings_tieba_login_unlinked_status">百度账号已断开。</string>
 	<string name="settings_media_title">媒体工具</string>
 	<string name="settings_media_body">图片、视频、语音、转写和决策都是第三方付费调用。每一项都可以沿用助手的服务商、选择已配置的服务商，或填写单独的通义兼容 API。语音合成和音频转写也可以用已配置的 DeepSeek 服务商，它的 ASR/TTS 接口不需要模型。密钥加密保存。</string>
 	<string name="settings_media_image">图片生成</string>
@@ -821,6 +840,7 @@
 	<string name="agents_help_body">标记为“写入”的工具会修改对话文件夹里的文件。用过这类工具的回合不能重新生成，因为重放会再写一次。</string>
 	<string name="agents_suggestions_excluded">“全部”不会包含 suggest_replies，请单独勾选。</string>
 	<string name="agents_bilibili_excluded">“全部”不会包含 B 站只读工具，请单独勾选；还需要在设置里打开全局开关。</string>
+	<string name="agents_tieba_excluded">“全部”不会包含贴吧只读工具，请单独勾选；还需要在设置里打开全局开关。</string>
 	<string name="agents_bilibili_login_required">视频字幕和 B 站 AI 总结需要先在设置里登录 B 站；其他 B 站只读工具不需要登录。</string>
 	<string name="agents_suggestions_title">建议回复</string>
 	<string name="agents_suggestions_body">suggest_replies 会在回答后额外请求一次这里选定的模型，调用和结果都会留在对话记录里。点一条只填进输入框，绝不自动发送。没在上面的列表里勾选时，这个助手不会使用它。</string>
@@ -1270,6 +1290,8 @@
 	<string name="tool_blurb_move_file">移动或重命名文件夹里的内容</string>
 	<string name="tool_blurb_delete_file">从文件夹中删除</string>
 	<string name="tool_blurb_run_javascript">在隔离、无网络的沙箱里运行一段短 JavaScript 计算</string>
+	<string name="tool_blurb_tieba_forum">读取百度贴吧一个吧的主题列表</string>
+	<string name="tool_blurb_tieba_thread">读取百度贴吧一个帖子的第一页楼层</string>
 	<string name="chat_rename">重命名对话</string>
 	<string name="chat_workspace_instructions_pinned">工作区指令：AGENTS.md（%1$d 字符，已固定）</string>
 	<string name="chat_workspace_instructions_unpinned">工作区指令：尚未固定</string>
@@ -1459,10 +1481,16 @@
 	<string name="chat_allow_local_fetch">允许本机网页抓取</string>
 	<string name="chat_trial_consent_title">允许在这段对话里试跑、排练和预览吗？</string>
 	<string name="chat_trial_consent_body">工坊助手想试跑草稿、排练场景，或者看一眼渲染出来的页面：可能用一段系统提示词草稿回答测试消息，可能让模拟玩家和角色跑几轮，也可能让视觉模型描述一张渲染图。一次授权最多 %1$d 次模型请求，使用 %2$s；每次请求消耗一次，草稿和图片都不会保存，请求会计入你的服务商用量。</string>
+	<string name="chat_trial_consent_body_unlimited">同样的试跑、排练和预览，但不限制请求次数：允许之后，工坊助手可以继续用 %1$s 回答测试消息、跑场景回合和预览页面，直到你在聊天菜单里撤销预算。每次请求仍会计入你的服务商用量，草稿和图片都不会保存，也不会新增任何工具、文件或网络路径。</string>
 	<string name="chat_trial_consent_understand">我明白试跑、排练和预览会消耗服务商的请求</string>
+	<string name="chat_trial_grant_pick">一次授权覆盖多少次请求？</string>
+	<string name="chat_trial_grant_requests">%1$d 次请求</string>
+	<string name="chat_trial_grant_unlimited">不限制次数</string>
 	<string name="chat_page_preview_tool_title">页面预览</string>
 	<string name="chat_allow_trial">允许 %1$d 次请求</string>
+	<string name="chat_allow_trial_unlimited">允许且不限制次数</string>
 	<string name="chat_revoke_trial">撤销试跑预算（剩 %1$d 次）</string>
+	<string name="chat_revoke_trial_unlimited">撤销试跑预算（不限制次数）</string>
 	<string name="chat_rehearsal_title">试跑场景</string>
 	<string name="chat_shared_conversations">告诉工坊助手可以读哪几段对话</string>
 	<string name="chat_shared_conversations_none">未分享任何对话</string>
@@ -1694,6 +1722,8 @@
 	<string name="settings_status_download_disabled">URL 下载已禁用。已有的下载授权已被撤销。</string>
 	<string name="settings_status_bilibili_enabled">B 站只读工具已启用。助手仍须单独选择它们。</string>
 	<string name="settings_status_bilibili_disabled">B 站只读工具已关闭。</string>
+	<string name="settings_status_tieba_enabled">贴吧只读工具已启用。助手仍须单独选择它们。</string>
+	<string name="settings_status_tieba_disabled">贴吧只读工具已关闭。</string>
 	<string name="settings_error_provider_name">请给服务商起个名字。</string>
 	<string name="settings_error_base_url_missing">请输入 API 基础 URL。</string>
 	<string name="settings_error_base_url_https">基础 URL 必须使用 https；HTTP 会以明文发送密钥。</string>
@@ -1985,7 +2015,7 @@
 	<string name="settings_key_cleared">已删除保存的密钥。</string>
 	<!-- 设置搜索关键词：区块内部的东西，用用户会输入的说法。 -->
 	<string name="settings_keywords_models">API 密钥 OAuth 登录 服务商 模型 端点</string>
-	<string name="settings_keywords_web">搜索 抓取 网页 密钥 付费 媒体 图片 视频 语音 朗读 音色 自动朗读 B站 弹幕 登录 扫码 转写 决策 本机 免费 引擎 渲染</string>
+	<string name="settings_keywords_web">搜索 抓取 网页 密钥 付费 媒体 图片 视频 语音 朗读 音色 自动朗读 B站 弹幕 登录 扫码 转写 决策 本机 免费 引擎 渲染 百度 贴吧 贴吧只读</string>
 	<string name="settings_keywords_runtime">演示模式 SSH 远程 主机 地址簿 下载 URL 沙箱 javascript 执行</string>
 	<string name="settings_keywords_limits">工具轮次 调用上限 压缩 快照 保留 回退</string>
 	<string name="settings_keywords_usage">用量 token 花费 整理 统计</string>

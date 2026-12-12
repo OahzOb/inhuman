@@ -7,6 +7,7 @@ import com.inhuman.core.ai.Role
 import com.inhuman.core.ai.Tool
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.common.diag.Diag
+import com.inhuman.core.data.db.TrialBudget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -16,19 +17,24 @@ import kotlinx.serialization.json.JsonObject
 internal const val TRIAL_TOOL_NAME = "trial_run"
 
 /**
- * How many provider requests one authorization buys.
+ * The counted grant sizes one authorization may buy.
  *
- * The user agreed to twenty-four on 2026-12-01, when the workshop gained the
- * scene rehearsal: a prompt trial spends one, while a scene rehearsal spends
- * about two per round (the simulated player's request and the character's
- * request). The grant is sized for roughly three three-round rehearsals, or a
- * mix of rehearsals and prompt trials; the dialogue names this number and the
- * accounting spends exactly one per request.
- *
- * It is a constant, not a setting: the number the dialog names must be the
- * number the accounting uses, and a Settings row would let the two drift.
+ * The user picks one in the consent dialogue, which also always offers an
+ * uncapped grant; [TRIAL_DEFAULT_GRANT_REQUESTS] is preselected. Constants, not
+ * a Settings row: the number the dialogue names must be the number the
+ * accounting stores, and a second place to edit would let the two drift. The
+ * grant used to be a single constant (24 since 2026-12-01), sized for roughly
+ * three three-round scene rehearsals or a mix of rehearsals and prompt trials;
+ * 100 is the same argument with room for a long authoring session.
  */
-internal const val TRIAL_REQUESTS_PER_GRANT = 24
+internal val TRIAL_GRANT_CHOICES = listOf(
+	/** Preselected: the grant every workshop trial used before the choice existed. */
+	24,
+	100,
+)
+
+/** The counted grant the dialogue preselects. */
+internal const val TRIAL_DEFAULT_GRANT_REQUESTS = 24
 
 /** A draft beyond this is not a prompt an ordinary assistant editor would hold. */
 private const val TRIAL_MAX_PROMPT_CHARS = 16_000
@@ -74,11 +80,12 @@ private const val TRIAL_ECHO_CHARS = 4_000
  *
  * ## Budget
  *
- * The user authorizes [TRIAL_REQUESTS_PER_GRANT] requests once per
- * conversation (the gate in `ChatViewModel.gateEngineCall` asks). Each call
- * spends one before the request is made: a provider failure still cost a
- * request, and pretending otherwise would let a retry loop spend without a
- * cap. The result says how many are left.
+ * The user authorizes a counted or an uncapped number of requests once per
+ * conversation (the gate in `ChatViewModel.gateEngineCall` asks, and the
+ * dialogue's chosen grant is what gets stored). Each call spends one before
+ * the request is made: a provider failure still cost a request, and pretending
+ * otherwise would let a retry loop spend without a cap. The result says what is
+ * left -- a count, or that the user removed the cap.
  */
 internal class TrialRunTool(
 	private val provider: ChatProvider,
@@ -93,11 +100,12 @@ internal class TrialRunTool(
 	/** What the conversation's own turns send (`thinking` / effort). */
 	private val reasoning: AuxiliaryReasoning,
 	/**
-	 * Spend one authorized request and return the remaining count, or null when
-	 * nothing is authorized. The host owns the counter and its persistence; the
-	 * tool only asks, so a refusal cannot leave the count half-spent.
+	 * Spend one authorized request and return the grant that is left, or null
+	 * when nothing is authorized. The host owns the counter and its
+	 * persistence; the tool only asks, so a refusal cannot leave the count
+	 * half-spent. An uncapped grant comes back unchanged.
 	 */
-	private val takeBudget: suspend () -> Int?,
+	private val takeBudget: suspend () -> TrialBudget?,
 ) : Tool {
 
 	override val name: String = TRIAL_TOOL_NAME
@@ -168,9 +176,9 @@ internal class TrialRunTool(
 			is RehearsalModelChoice.Refused -> return ToolResult.error(choice.message)
 		}
 		Diag.i("trial", "request model=$model promptChars=${prompt.length} messageChars=${message.length}")
-		val leftAfter = takeBudget()
+		val budgetAfter = takeBudget()
 			?: return ToolResult.error(
-				"The trial budget for this conversation is used up. Do not retry: ask the " +
+				"The rehearsal budget for this conversation is used up. Do not retry: ask the " +
 					"user to authorize another round, and keep the draft unchanged until then.",
 			)
 
@@ -195,27 +203,26 @@ internal class TrialRunTool(
 			}
 		} catch (e: TimeoutCancellationException) {
 			Diag.w("trial", "request timed out")
-			return failed("the request timed out after ${TRIAL_TIMEOUT_MS / 1000}s", leftAfter)
+			return failed("the request timed out after ${TRIAL_TIMEOUT_MS / 1000}s", budgetAfter)
 		} catch (e: CancellationException) {
 			throw e
 		} catch (e: Exception) {
 			Diag.w("trial", "request failed: ${e.javaClass.simpleName}")
-			return failed("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim(), leftAfter)
+			return failed("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim(), budgetAfter)
 		}
 
 		answer.failure?.let { failure ->
 			Diag.w("trial", "provider refused the trial request")
-			return failed(failure, leftAfter)
+			return failed(failure, budgetAfter)
 		}
 
-		Diag.i("trial", "ok replyChars=${answer.text.length} left=$leftAfter")
-		return ToolResult.ok(format(prompt, message, answer, leftAfter, model))
+		Diag.i("trial", "ok replyChars=${answer.text.length} left=${budgetAfter.describeLeft()}")
+		return ToolResult.ok(format(prompt, message, answer, budgetAfter, model))
 	}
 
-	private fun failed(reason: String, leftAfter: Int): ToolResult = ToolResult.error(
+	private fun failed(reason: String, budgetAfter: TrialBudget): ToolResult = ToolResult.error(
 		"trial_run failed: $reason\n\n" +
-			"The request was made, so it spent one; budget left: " +
-			"$leftAfter of $TRIAL_REQUESTS_PER_GRANT.\n" +
+			"The request was made, so it spent one; ${budgetAfter.describeLeft()}.\n" +
 			"The draft was not saved.",
 	)
 
@@ -223,11 +230,11 @@ internal class TrialRunTool(
 		prompt: String,
 		message: String,
 		answer: AuxiliaryAnswer,
-		leftAfter: Int,
+		budgetAfter: TrialBudget,
 		model: String,
 	): String = buildString {
 		val origin = if (allowedModels.isEmpty()) "inherited" else "configured"
-		appendLine("trial_run · $model ($origin) · 1 request · budget left: $leftAfter of $TRIAL_REQUESTS_PER_GRANT")
+		appendLine("trial_run · $model ($origin) · 1 request · ${budgetAfter.describeLeft()}")
 		appendLine("(a simulation: one reply to one message, no tools, ${reasoning.asked}. Not proof of quality.)")
 		appendLine()
 		appendLine("### system (the draft, as sent)")
@@ -271,6 +278,20 @@ internal sealed interface RehearsalModelChoice {
 	data class Chosen(val model: String) : RehearsalModelChoice
 
 	data class Refused(val message: String) : RehearsalModelChoice
+}
+
+/**
+ * How a spent grant reads in a result line.
+ *
+ * The result names what is left, not "of N": the grant size is the user's
+ * choice and no longer a constant, and the original size is not stored, so a
+ * "7 of 24" line could only be wrong once someone picks 100. An uncapped grant
+ * says so rather than printing a count it does not have.
+ */
+internal fun TrialBudget.describeLeft(): String = when (this) {
+	TrialBudget.None -> "no requests left"
+	is TrialBudget.Remaining -> "$requests request(s) left"
+	TrialBudget.Unlimited -> "no limit"
 }
 
 internal fun chooseRehearsalModel(

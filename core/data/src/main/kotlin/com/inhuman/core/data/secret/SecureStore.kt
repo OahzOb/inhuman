@@ -314,6 +314,28 @@ class SecureStore(
 		const val KEY_BILIBILI_SESSION = "bilibili.session"
 
 		/**
+		 * Whether the anonymous Tieba read tools may be offered.
+		 *
+		 * **Off unless stored as "1".** The same shape as the Bilibili switch:
+		 * it makes `tieba_forum`/`tieba_thread` visible to the pickers, and each
+		 * assistant still has to select one. Reading a third-party site is an
+		 * external data path the user chooses, not a default.
+		 */
+		const val KEY_TIEBA_TOOL_ENABLED = "tieba.tool_enabled"
+
+		/**
+		 * The optional read-only Baidu account session, as one JSON document.
+		 *
+		 * Written only by Settings after a QR confirmation and removed by
+		 * "unlink". It holds `BDUSS` and the Tieba `STOKEN` (read paths only) and
+		 * **not** the write/CSRF material; backups exclude this store,
+		 * diagnostics never see it, and the Tieba client reads it per request so
+		 * unlinking takes effect immediately. It is what makes thread pages
+		 * after the first render.
+		 */
+		const val KEY_TIEBA_SESSION = "tieba.session"
+
+		/**
 		 * When the last encrypted backup was written, in epoch milliseconds.
 		 *
 		 * Not a secret; stored here with the other small preferences. `"0"` or

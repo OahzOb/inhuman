@@ -44,6 +44,7 @@ fun toolFamilyTitle(family: ToolFamily): String = stringResource(
 		ToolFamily.Write -> R.string.chat_tools_group_write
 		ToolFamily.Web -> R.string.chat_tools_group_web
 		ToolFamily.Bilibili -> R.string.chat_tools_group_bilibili
+		ToolFamily.Tieba -> R.string.chat_tools_group_tieba
 		ToolFamily.Download -> R.string.chat_tools_group_download
 		ToolFamily.Media -> R.string.chat_tools_group_media
 		ToolFamily.SshRead -> R.string.chat_tools_group_ssh_read

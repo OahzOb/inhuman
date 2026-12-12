@@ -55,12 +55,25 @@
 		android:usesCleartextTraffic="true"
 		android:theme="@style/Theme.Inhuman">
 
+		<!--
+			Rotation is handled here instead of by recreation. Every screen's
+			dialog, sheet and draft state is plain `remember` in the composition
+			(that is the right shape for a question being asked right now), so a
+			rotation that recreated the Activity dismissed all of them: a
+			half-typed rename, an open approval or consent dialog, the assistant
+			prompt editor. Re-measuring the composition keeps them; the root's
+			rememberSaveable navigation flags still cover process death.
+			Do not add `uiMode`, `fontScale` or `locale`: those changes must
+			recreate the Activity so resources and the theme are re-read.
+			`docs/07-gotchas.md` B61 is the bug this prevents.
+		-->
 		<activity
 			android:name=".MainActivity"
 			android:exported="true"
 			android:launchMode="singleTop"
 			android:windowSoftInputMode="adjustResize"
-			android:theme="@style/Theme.Inhuman">
+			android:theme="@style/Theme.Inhuman"
+			android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|navigation">
 			<intent-filter>
 				<action android:name="android.intent.action.MAIN" />
 				<category android:name="android.intent.category.LAUNCHER" />

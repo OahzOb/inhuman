@@ -539,9 +539,12 @@ the LaTeX rewrite can flush an unfinished formula.
 channel is a queue with no replay, and a rebuilt composition starts with an empty
 streaming state — so `MarkdownText` appends the message's text through a
 `DeltaCursor` before it starts following the channel; the cursor emits only what
-the renderer does not already have. The cursor's rewind cases have unit tests, but
-the composition itself has no device observation, because this happens inside a
-stream.
+the renderer does not already have. Since the manifest handles rotation in place
+(`docs/07-gotchas.md` B61) a rotation no longer rebuilds the composition at all,
+but the cursor still covers every other rebuild (reopening a conversation, a
+restored process, branch switch), so it is not redundant. The cursor's rewind
+cases have unit tests, but the composition itself has no device observation,
+because this happens inside a stream.
 
 **Table cells wrap rather than truncate.** The renderer's 0.45.0 defaults are
 `maxLines = 1` and `TextOverflow.Ellipsis` for every cell, so with its fixed
@@ -1385,9 +1388,12 @@ file. The switch itself never writes a pin.
 A non-scene workshop conversation also gets `trial_run` (`docs/03-ai-provider.md`,
 `docs/13-product.md` #13): it runs one system-prompt draft against one user
 message through the turn's provider and returns the rendered system, the reply
-and the usage. The first call in a conversation asks once for 24 model requests,
-persisted in `conversations.trialBudgetRemaining` (schema v31); the chat menu
-shows **Revoke rehearsal budget** while any are left. The model defaults to inheriting the assistant; the assistant editor's
+and the usage. The first call in a conversation asks once, and the dialogue
+lets the user choose the grant -- 24 model requests (the default), 100, or no
+limit at all -- persisted in `conversations.trialBudgetRemaining` /
+`trialBudgetUnlimited` (schema v31 and v39); the chat menu shows **Revoke
+rehearsal budget** while a counted batch has any left or an uncapped grant is
+in force. The model defaults to inheriting the assistant; the assistant editor's
 **Rehearsal models** list can pin one model or offer a candidate list, and the
 agent may only choose inside that list. The draft is not saved and the request
 carries `tools = emptyList()` -- `docs/07-gotchas.md` A37.

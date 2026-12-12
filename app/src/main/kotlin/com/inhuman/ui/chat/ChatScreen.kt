@@ -187,6 +187,7 @@ import com.inhuman.core.data.WorkspaceChange
 import com.inhuman.core.data.db.ApprovalDecision
 import com.inhuman.core.data.db.SessionMode
 import com.inhuman.core.data.db.SharedConversation
+import com.inhuman.core.data.db.TrialBudget
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayCast
 import com.inhuman.core.engine.roleplay.RoleplayCastMember
@@ -799,6 +800,7 @@ fun ChatScreen(
 	val localSearchEnabled by fieldOf(viewModel.state, false) { it.localSearchEnabled }
 	val localFetchEnabled by fieldOf(viewModel.state, false) { it.localFetchEnabled }
 	val bilibiliLoggedIn by fieldOf(viewModel.state, false) { it.bilibiliLoggedIn }
+	val tiebaEnabled by fieldOf(viewModel.state, false) { it.tiebaEnabled }
 	val agentTools by fieldOf(viewModel.state, null) { it.agentTools }
 	val conversationTools by fieldOf(viewModel.state, null) { it.conversationTools }
 	val configuredMediaTools by fieldOf(viewModel.state, null) { it.configuredMediaTools }
@@ -817,6 +819,7 @@ fun ChatScreen(
 		suggestionsEnabled,
 		bilibiliEnabled,
 		bilibiliLoggedIn,
+		tiebaEnabled,
 		downloadEnabled,
 		localSearchEnabled,
 		localFetchEnabled,
@@ -830,6 +833,7 @@ fun ChatScreen(
 			suggestionsEnabled = suggestionsEnabled,
 			bilibiliEnabled = bilibiliEnabled,
 			bilibiliLoggedIn = bilibiliLoggedIn,
+			tiebaEnabled = tiebaEnabled,
 			downloadEnabled = downloadEnabled,
 			visionEnabled = visionEnabled,
 			localSearchEnabled = localSearchEnabled,
@@ -851,7 +855,7 @@ fun ChatScreen(
 	val pendingDownloadConsent by fieldOf(viewModel.state, null) { it.pendingDownloadConsent }
 	val pendingLocalFetchConsent by fieldOf(viewModel.state, null) { it.pendingLocalFetchConsent }
 	val pendingTrialConsent by fieldOf(viewModel.state, null) { it.pendingTrialConsent }
-	val trialBudgetRemaining by fieldOf(viewModel.state, 0) { it.trialBudgetRemaining }
+	val trialBudget by fieldOf(viewModel.state, TrialBudget.None) { it.trialBudget }
 	val localFetchAllowed by fieldOf(viewModel.state, false) { it.localFetchAllowed }
 	val workspaceName by fieldOf(viewModel.state, "") { it.workspaceName }
 	val workspaceId by fieldOf(viewModel.state, null) { it.workspaceId }
@@ -2160,7 +2164,10 @@ fun ChatScreen(
 									.padding(end = comfortableGutter(), bottom = 4.dp),
 							)
 						}
-						if (sceneSkin != null) SceneTheme(sceneSkin) { turnChip() } else turnChip()
+						// The page is immersive here, so the chip is already inside
+						// the scene's theme: `immersivePage` is that skin's own flag
+						// and the smart cast is what proves it non-null.
+						SceneTheme(sceneSkin) { turnChip() }
 					}
 				}
 			}
@@ -3218,7 +3225,7 @@ fun ChatScreen(
 				showChatMenu = false
 				viewModel.revokeLocalFetchAccess()
 			},
-			trialBudgetRemaining = trialBudgetRemaining,
+			trialBudget = trialBudget,
 			onRevokeTrial = {
 				showChatMenu = false
 				viewModel.revokeTrialBudget()
@@ -5160,10 +5167,18 @@ private fun LocalFetchConsentDialog(
 @Composable
 private fun TrialConsentDialog(
 	consent: TrialConsent,
-	onAllow: () -> Unit,
+	onAllow: (TrialBudget) -> Unit,
 	onDeny: () -> Unit,
 ) {
 	var understood by remember { mutableStateOf(false) }
+	// The grant is the user's choice, made here. The first counted size is the
+	// default, which is the grant every trial used before the choice existed;
+	// "no limit" is one more option, never a hidden default.
+	var choice by remember {
+		mutableStateOf<TrialBudget>(
+			TrialBudget.Remaining(consent.choices.firstOrNull() ?: TRIAL_DEFAULT_GRANT_REQUESTS),
+		)
+	}
 	AlertDialog(
 		onDismissRequest = onDeny,
 		title = { Text(stringResource(R.string.chat_trial_consent_title)) },
@@ -5176,12 +5191,41 @@ private fun TrialConsentDialog(
 				verticalArrangement = Arrangement.spacedBy(12.dp),
 			) {
 				Text(
-					text = stringResource(
-						R.string.chat_trial_consent_body,
-						consent.requests,
-						consent.model,
-					),
+					text = when (val selected = choice) {
+						is TrialBudget.Remaining -> stringResource(
+							R.string.chat_trial_consent_body,
+							selected.requests,
+							consent.model,
+						)
+
+						else -> stringResource(
+							R.string.chat_trial_consent_body_unlimited,
+							consent.model,
+						)
+					},
 					style = MaterialTheme.typography.bodyLarge,
+				)
+				Text(
+					text = stringResource(R.string.chat_trial_grant_pick),
+					style = MaterialTheme.typography.labelLarge,
+				)
+				// One chip per line rather than a row: "24 requests", "100
+				// requests" and "No limit" together overflow a phone's dialogue
+				// width, and a stacked list also says the three are alternatives
+				// to pick one of.
+				consent.choices.forEach { requests ->
+					FilterChip(
+						selected = choice == TrialBudget.Remaining(requests),
+						onClick = { choice = TrialBudget.Remaining(requests) },
+						label = { Text(stringResource(R.string.chat_trial_grant_requests, requests)) },
+						modifier = Modifier.fillMaxWidth(),
+					)
+				}
+				FilterChip(
+					selected = choice is TrialBudget.Unlimited,
+					onClick = { choice = TrialBudget.Unlimited },
+					label = { Text(stringResource(R.string.chat_trial_grant_unlimited)) },
+					modifier = Modifier.fillMaxWidth(),
 				)
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Checkbox(
@@ -5197,8 +5241,17 @@ private fun TrialConsentDialog(
 			}
 		},
 		confirmButton = {
-			TextButton(onClick = onAllow, enabled = understood) {
-				Text(stringResource(R.string.chat_allow_trial, consent.requests))
+			TextButton(onClick = { onAllow(choice) }, enabled = understood) {
+				Text(
+					when (val selected = choice) {
+						is TrialBudget.Remaining -> stringResource(
+							R.string.chat_allow_trial,
+							selected.requests,
+						)
+
+						else -> stringResource(R.string.chat_allow_trial_unlimited)
+					},
+				)
 			}
 		},
 		dismissButton = {
@@ -5396,7 +5449,7 @@ private fun ChatWorkbenchDialog(
 	onRevokeSsh: () -> Unit,
 	onRevokeDownload: () -> Unit,
 	onRevokeLocalFetch: () -> Unit,
-	trialBudgetRemaining: Int,
+	trialBudget: TrialBudget,
 	onRevokeTrial: () -> Unit,
 	onOpenSessionMemory: () -> Unit,
 	onOpenSnapshots: () -> Unit,
@@ -5689,11 +5742,18 @@ private fun ChatWorkbenchDialog(
 						onClick = onRevokeLocalFetch,
 					)
 				}
-				if (trialBudgetRemaining > 0) {
-					ChatWorkbenchRow(
-						title = stringResource(R.string.chat_revoke_trial, trialBudgetRemaining),
+				when (trialBudget) {
+					is TrialBudget.Remaining -> ChatWorkbenchRow(
+						title = stringResource(R.string.chat_revoke_trial, trialBudget.requests),
 						onClick = onRevokeTrial,
 					)
+
+					TrialBudget.Unlimited -> ChatWorkbenchRow(
+						title = stringResource(R.string.chat_revoke_trial_unlimited),
+						onClick = onRevokeTrial,
+					)
+
+					TrialBudget.None -> Unit
 				}
 				if (isWorkshop && !roleplayActive) {
 					ChatWorkbenchRow(

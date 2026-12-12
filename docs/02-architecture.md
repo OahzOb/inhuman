@@ -131,15 +131,31 @@ a new ViewModel.
 
 Two details that are easy to break:
 
-- **The flags are `rememberSaveable`, not `remember`.** The Activity declares no
-  `android:configChanges`, so rotation destroys and recreates it. Plain
-  `remember` does not survive that — a rotation while reading a reply used to
-  drop the user back to the list while the turn kept running and billing with
-  nothing on screen to show it (`MainActivity.kt:91-98`).
+- **The flags are `rememberSaveable`, not `remember`.** The Activity declares
+  `android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|navigation"`,
+  so a rotation re-measures the composition instead of recreating it; that is
+  what keeps open dialogs, sheets, drafts and scroll positions. `rememberSaveable`
+  covers the case no configuration attribute can: process death and a restored
+  process, where the user must come back to the conversation they were in rather
+  than the list (`MainActivity.kt:91-98`). Both were written after the same
+  report -- a rotation used to drop the reader to the list while the turn kept
+  running and billing with nothing on screen to show it (`docs/07-gotchas.md`
+  B61 covers the dialog half of it).
 - **Dialog flags and the file browser's depth are deliberately *not* saved.** A
-  dialog is a question being asked right now; restoring a screen into "a dialog
-  is open" would leave Back pointing at something that is not there
-  (`MainActivity.kt:110-123`).
+  dialog is a question being asked right now; its data (a pending call, a
+  candidate list, a typed name) is transient Compose state, so a Bundle could
+  restore only the flag and not the question. Configuration changes keep the
+  composition -- and therefore the dialog -- alive; a restored process drops it,
+  which is honest (`MainActivity.kt:110-126`). Do not remove the manifest's
+  `configChanges` because "rememberSaveable should be enough": every dialog flag
+  in `ChatScreen`, `FilesScreen` and `AgentsScreen` is plain `remember`, and a
+  rotation would dismiss all of them.
+
+**Do not add `uiMode`, `fontScale`, `locale` or `density` to `configChanges`.**
+Those changes must recreate the Activity so resources, the theme and the
+Keystore-backed preferences are re-read; only the axes that a Compose layout
+already answers by re-measuring (orientation, window size, keyboard, navigation)
+are handled in place.
 
 Back is handled by a **single** `BackHandler` at the root, registered once, with
 an explicit ordering: dialog → directory level → settings/agents → conversation
@@ -422,6 +438,7 @@ update/log scripts build an APK or serve it.
 | `comfyui-autostart.vbs` | Logon launcher for the script above, run by the `inhuman comfyui` scheduled task. Window style 0, so nothing flashes at logon. |
 | `device-flow.ps1` | End-to-end on a real device: clear app data, enter the API key from `C:\android-toolchain\.deepseek-key`, create a file through the agent, then ask it to delete one. It reports whether the approval dialog appeared — by default it will not, since deletion asks nothing — and dumps the transcript either way. |
 | `verify-features.ps1`, `verify-agents.ps1`, `verify-model-picker.ps1`, `verify-regenerate-guard.ps1`, `verify-back-and-delete.ps1`, `verify-migration.ps1` | Feature verification flows, each asserting on dumped UI state. |
+| `verify-tieba.ps1` | The Tieba surface on a device: settings search reaches the section, the switch is idempotently set, the QR dialog draws a live Baidu QR, and the assistant editor shows the `Baidu Tieba reads` family with `tieba_forum` / `tieba_thread` once expanded. Cross-checks the live endpoints from the host for the client itself: `TiebaLiveTest` (skipped unless `INHUMAN_TIEBA_LIVE=1`). |
 | `verify-skins.ps1` | Drives the three workbench skins on a device with **proof at every step**: each chip tap is verified by the skin's layout fingerprint (chip-gap 135/143/130px per skin, re-read from the dump, retried on mismatch), the window override is asserted to have taken and each shot's pixel size must equal it, dark mode is proven by shot brightness and its restore asserted, and the comparison crops are chosen by pixel-diff scan. Exists because HyperOS drops synthetic taps intermittently (a dropped tap once labelled a screenshot with a skin it did not show) and Compose chips never report `selected` to uiautomator. `-Serial`, `-SkipRequest`. |
 | `inspect-agent-state.ps1`, `measure-screen.ps1`, `measure-usage.ps1` | Read-only probes: what the UI currently says, what fits on a screen, what a turn cost. |
 | `seed-and-verify-migration.ps1` | Seeds an old database and checks the migration against it. |

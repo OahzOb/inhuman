@@ -210,4 +210,32 @@ class ToolCatalogVisibilityTest {
 		).map { it.name }
 		assertTrue("bili_transcript" in withLogin)
 	}
+
+	@Test
+	fun tiebaToolsAreAbsentUntilTheSwitchIsOnAndAreOptIn() {
+		val off = ToolCatalog.visible(includeSsh = false).map { it.name }
+		assertFalse("tieba_forum" in off)
+		assertFalse("tieba_thread" in off)
+
+		val on = ToolCatalog.visible(includeSsh = false, includeTieba = true).map { it.name }
+		assertTrue("tieba_forum" in on)
+		assertTrue("tieba_thread" in on)
+
+		val tieba = ToolCatalog.all.filter { it.gatedByTieba }
+		assertEquals(
+			setOf("tieba_forum", "tieba_thread"),
+			tieba.map { it.name }.toSet(),
+		)
+		tieba.forEach { entry ->
+			assertTrue("${entry.name} must be opt-in", entry.optIn)
+			assertFalse("${entry.name} must not be paid", entry.paid)
+			assertFalse("${entry.name} must not be remote", entry.remote)
+			assertFalse("${entry.name} must not mutate", entry.mutates)
+			assertFalse("${entry.name} is a read, not a workspace write", entry.workspaceBound)
+		}
+
+		assertFalse("a null selection must not inherit a new external read", ToolCatalog.permits(null, "tieba_forum"))
+		assertFalse(ToolCatalog.permits(emptyList(), "tieba_thread"))
+		assertTrue(ToolCatalog.permits(listOf("tieba_thread"), "tieba_thread"))
+	}
 }

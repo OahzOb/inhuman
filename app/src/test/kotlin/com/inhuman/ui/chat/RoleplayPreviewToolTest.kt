@@ -5,6 +5,7 @@ import com.inhuman.core.ai.ChatRequest
 import com.inhuman.core.ai.FinishReason
 import com.inhuman.core.ai.RemoteModel
 import com.inhuman.core.ai.StreamChunk
+import com.inhuman.core.data.db.TrialBudget
 import com.inhuman.core.engine.roleplay.SceneFront
 import com.inhuman.core.engine.roleplay.StageDensity
 import com.inhuman.core.engine.roleplay.StageGround
@@ -61,7 +62,7 @@ class RoleplayPreviewToolTest {
 	private fun tool(
 		renderer: ScenePageRenderer,
 		provider: ChatProvider = FakeProvider(),
-		budget: Int? = 5,
+		budget: TrialBudget? = TrialBudget.Remaining(5),
 		spent: AtomicInteger = AtomicInteger(),
 		reasoning: AuxiliaryReasoning = AuxiliaryReasoning(thinking = false, effort = null),
 	): RoleplayPreviewTool = RoleplayPreviewTool(

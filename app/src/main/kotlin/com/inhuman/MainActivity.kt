@@ -387,15 +387,18 @@ private fun InhumanRoot(
 	//
 	// ## Why these are `rememberSaveable` and not `remember`
 	//
-	// The Activity declares no `android:configChanges`, so a rotation destroys
-	// and recreates it. Plain `remember` does not survive that, so turning a
-	// tablet on its side while reading a reply dropped the user back to the
-	// conversation list -- and because the view model is keyed and outlives the
-	// Activity, the turn they were reading kept running and billing with
-	// nothing on screen to show it.
+	// The Activity declares `android:configChanges` for rotation, so a rotation
+	// re-measures this composition instead of recreating it -- and the flags
+	// below would survive a rotation either way. `rememberSaveable` is for the
+	// case no configuration attribute can cover: process death and a restored
+	// process. Turning a tablet on its side used to recreate the Activity
+	// before that attribute existed, which dropped the user back to the
+	// conversation list while the view model -- and the turn it was running --
+	// outlived the screen with nothing to show it; restoring from a Bundle is
+	// the same bug in a form the manifest cannot fix.
 	//
-	// The same applies to the flags below: a rotation with the Files browser
-	// open should leave it open.
+	// The same applies to the flags below: coming back from a restored process
+	// with the Files browser open should leave it open.
 	var openConversationId by rememberSaveable { mutableStateOf<String?>(null) }
 	/** A message to reveal after opening from search or a notification. */
 	var chatFocusMessageId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -570,8 +573,12 @@ private fun InhumanRoot(
 	// the screen and discard whatever the dialog was asking about.
 	//
 	// Dialog flags are deliberately *not* saved: a dialog is a question being
-	// asked right now, and restoring a screen into "a dialog is open" after a
-	// rotation would leave Back pointing at something that is not there.
+	// asked right now, and its data (a pending call, a candidate, a typed name)
+	// is transient Compose state that a Bundle cannot carry. A rotation keeps
+	// them because the composition survives (`android:configChanges`); a
+	// restored process drops them, which is the honest outcome -- there is no
+	// question left to restore. Saving only the flag would leave Back pointing
+	// at a dialog that is not there.
 	var chatDialogOpen by remember { mutableStateOf(false) }
 	var filesDialogOpen by remember { mutableStateOf(false) }
 

@@ -1,0 +1,113 @@
+{
+ "error_code": 0,
+ "error_msg": "",
+ "forum": {
+  "id": 3193775,
+  "name": "原神",
+  "first_class": "游戏",
+  "second_class": "手机游戏",
+  "slogan": "找回遗落的命运吧",
+  "member_num": 2864317,
+  "thread_num": 1615792,
+  "post_num": 70561137
+ },
+ "page": {
+  "total_count": 1615792,
+  "total_page": 53860,
+  "has_more": 1,
+  "has_prev": 0,
+  "cur_good_id": 0,
+  "page_size": 30,
+  "offset": 0,
+  "current_page": 1
+ },
+ "thread_list": [
+  {
+   "id": 11232082531,
+   "title": "贴吧年度评选提报即将开启",
+   "reply_num": 62,
+   "view_num": 5376,
+   "agree_num": 44,
+   "create_time": 1795684770,
+   "last_time_int": 1796976212,
+   "is_top": 1,
+   "is_good": 0,
+   "is_excellent_thread": 0,
+   "author": {
+    "name_show": "贴吧用户_7QC47SV",
+    "un": null
+   },
+   "first_post_content": [
+    {
+     "type": 0,
+     "text": "2026贴吧23周年年度评选将于 11月26日—12月14日 开启提名，设有年度新势力吧、年度神梗、年度整活、年度闪光身影四大赛道。\n📅 提名时间：11月26日—12月14日\n🎁 提名参与福利：从提名信息填写完整、推荐内容真实的吧友中抽取50名，赠送贴吧周边礼盒一份！\n活动链接："
+    },
+    {
+     "type": 1,
+     "text": "网页链接",
+     "link": "https://tieba.baidu.com/mo/q/hybrid-usergrow-activity/23rdSubmitPage?nonavigationbar=1&customfullscreen=1&loadingSignal=1&adjustKeyboard=1"
+    },
+    {
+     "type": 3,
+     "src": "https://tiebapic.baidu.com/forum/pic/item/c2997f4a20a44623ddc7d36bde22720e0df3d7e2.jpg",
+     "bsize": "560,646",
+     "origin_src": "https://tiebapic.baidu.com/forum/pic/item/c2997f4a20a44623ddc7d36bde22720e0df3d7e2.jpg?tbpicau=2026-12-22-05_9a3d620793fc51dd5f8e2256f0d5b57d",
+     "origin_size": 545706
+    },
+    {
+     "type": 3,
+     "src": "https://tiebapic.baidu.com/forum/pic/item/8f1f762309f790524e1231374af3d7ca7acbd5e2.jpg",
+     "bsize": "560,583",
+     "origin_src": "https://tiebapic.baidu.com/forum/pic/item/8f1f762309f790524e1231374af3d7ca7acbd5e2.jpg?tbpicau=2026-12-22-05_337de7d54b4690aff34410d00c2bd3a3",
+     "origin_size": 1723875
+    }
+   ]
+  },
+  {
+   "id": 11281536025,
+   "title": "璃月加强来了",
+   "reply_num": 69,
+   "view_num": 2938,
+   "agree_num": 67,
+   "create_time": 1796984164,
+   "last_time_int": 1796991166,
+   "is_top": 0,
+   "is_good": 0,
+   "is_excellent_thread": 0,
+   "author": {
+    "name_show": "我是你唯一爱你",
+    "un": null
+   },
+   "first_post_content": [
+    {
+     "type": 0,
+     "text": "如何评价？"
+    },
+    {
+     "origin_size": 188602,
+     "type": 3,
+     "src": "https://tiebapic.baidu.com/forum/pic/item/3194370828381f305fddf8a3ef014c086f06f034.jpg",
+     "bsize": "560,1202",
+     "origin_src": "https://tiebapic.baidu.com/forum/pic/item/3194370828381f305fddf8a3ef014c086f06f034.jpg?tbpicau=2026-12-22-05_cc5a0e393989afe42a9d352833ecd508"
+    }
+   ]
+  },
+  {
+   "id": 11280543283,
+   "title": "冰神要是伤害干不过米姓小男孩，不就搞笑了？",
+   "reply_num": 78,
+   "view_num": 3269,
+   "agree_num": 205,
+   "create_time": 1796963203,
+   "last_time_int": 1796990672,
+   "is_top": 0,
+   "is_good": 0,
+   "is_excellent_thread": 0,
+   "author": {
+    "name_show": "光暗的交错",
+    "un": null
+   },
+   "first_post_content": null
+  }
+ ]
+}

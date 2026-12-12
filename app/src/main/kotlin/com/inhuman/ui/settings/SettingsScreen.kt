@@ -1012,6 +1012,127 @@ fun SettingsScreen(
 						},
 					)
 				}
+
+				// Anonymous Tieba reads. Same disclosure shape as Bilibili: the
+				// app contacts a third-party site on the assistant's behalf,
+				// anonymously and read-only. The login below is only for thread
+				// pages after the first; it is not a gate on the tools.
+				Hairline(Modifier.padding(vertical = 10.dp))
+				Eyebrow(stringResource(R.string.settings_tieba_title))
+				Text(
+					text = stringResource(R.string.settings_tieba_body),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.toggleable(
+							value = state.tiebaEnabled,
+							role = Role.Switch,
+							onValueChange = viewModel::setTiebaEnabled,
+						),
+					horizontalArrangement = Arrangement.SpaceBetween,
+					verticalAlignment = Alignment.Top,
+				) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text(
+							text = stringResource(R.string.settings_tieba_switch),
+							style = MaterialTheme.typography.titleMedium,
+							color = MaterialTheme.colorScheme.onBackground,
+						)
+					}
+					WorkbenchSwitch(
+						checked = state.tiebaEnabled,
+						onCheckedChange = null,
+						modifier = Modifier.padding(start = 12.dp),
+					)
+				}
+
+				Hairline(Modifier.padding(vertical = 6.dp))
+				Text(
+					text = if (state.tiebaLoggedIn) {
+						stringResource(R.string.settings_tieba_login_linked, state.tiebaLoginName)
+					} else {
+						stringResource(R.string.settings_tieba_login_unlinked)
+					},
+					style = MaterialTheme.typography.titleSmall,
+					color = MaterialTheme.colorScheme.onBackground,
+				)
+				Text(
+					text = stringResource(R.string.settings_tieba_login_body),
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					if (state.tiebaLoggedIn) {
+						OutlinedButton(
+							onClick = viewModel::unlinkTieba,
+							shape = MaterialTheme.shapes.small,
+						) { Text(stringResource(R.string.settings_tieba_login_unlink)) }
+					} else {
+						Button(
+							onClick = viewModel::beginTiebaLogin,
+							enabled = state.tiebaEnabled && !state.tiebaLoginRunning,
+							shape = MaterialTheme.shapes.small,
+						) { Text(stringResource(R.string.settings_tieba_login_scan)) }
+					}
+				}
+				state.tiebaLoginStatus
+					?.takeIf { state.tiebaLoginQr == null }
+					?.let { status ->
+						Text(
+							text = status,
+							style = MaterialTheme.typography.labelSmall,
+							color = if (state.tiebaLoginStatusIsError) {
+								MaterialTheme.colorScheme.error
+							} else {
+								MaterialTheme.colorScheme.primary
+							},
+						)
+					}
+
+				state.tiebaLoginQr?.let { qr ->
+					AlertDialog(
+						onDismissRequest = viewModel::cancelTiebaLogin,
+						title = { Text(stringResource(R.string.settings_tieba_login_title)) },
+						text = {
+							Column(
+								modifier = Modifier
+									.heightIn(max = dialogBodyMaxHeight(320.dp))
+									.verticalScroll(rememberScrollState()),
+								horizontalAlignment = Alignment.CenterHorizontally,
+								verticalArrangement = Arrangement.spacedBy(10.dp),
+							) {
+								Image(
+									bitmap = qr.asImageBitmap(),
+									contentDescription = stringResource(R.string.settings_tieba_login_title),
+									modifier = Modifier.size(220.dp),
+								)
+								Text(
+									text = state.tiebaLoginStatus
+										?: stringResource(R.string.settings_tieba_login_waiting),
+									style = MaterialTheme.typography.bodySmall,
+									color = if (state.tiebaLoginStatusIsError) {
+										MaterialTheme.colorScheme.error
+									} else {
+										MaterialTheme.colorScheme.onSurfaceVariant
+									},
+								)
+								Text(
+									text = stringResource(R.string.settings_tieba_login_hint),
+									style = MaterialTheme.typography.labelSmall,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+								)
+							}
+						},
+						confirmButton = {
+							TextButton(onClick = viewModel::cancelTiebaLogin) {
+								Text(stringResource(R.string.settings_tieba_login_close))
+							}
+						},
+					)
+				}
 			}
 			}
 
@@ -1670,6 +1791,7 @@ fun SettingsScreen(
 					suggestionsEnabled = state.suggestionsEnabled,
 					bilibiliEnabled = state.bilibiliEnabled,
 					bilibiliLoggedIn = state.bilibiliLoggedIn,
+					tiebaEnabled = state.tiebaEnabled,
 					downloadEnabled = state.downloadEnabled,
 					localSearchEnabled = state.localWebSearchEnabled,
 					localFetchEnabled = state.localWebFetchEnabled,
@@ -4075,6 +4197,7 @@ private fun ApprovalRulesSection(
 	suggestionsEnabled: Boolean,
 	bilibiliEnabled: Boolean,
 	bilibiliLoggedIn: Boolean,
+	tiebaEnabled: Boolean,
 	downloadEnabled: Boolean,
 	localSearchEnabled: Boolean,
 	localFetchEnabled: Boolean,
@@ -4093,6 +4216,7 @@ private fun ApprovalRulesSection(
 		includeSuggestions = suggestionsEnabled,
 		includeBilibili = bilibiliEnabled,
 		includeBilibiliLogin = bilibiliLoggedIn,
+		includeTieba = tiebaEnabled,
 		includeDownload = downloadEnabled,
 		includeLocalSearch = localSearchEnabled,
 		includeLocalFetch = localFetchEnabled,

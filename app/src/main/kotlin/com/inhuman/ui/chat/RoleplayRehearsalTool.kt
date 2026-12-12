@@ -11,6 +11,7 @@ import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.ai.ToolSpec
 import com.inhuman.core.common.diag.Diag
 import com.inhuman.core.data.db.AgentEntity
+import com.inhuman.core.data.db.TrialBudget
 import com.inhuman.core.engine.roleplay.RoleplayCodec
 import com.inhuman.core.engine.roleplay.RoleplayPrompt
 import com.inhuman.core.engine.roleplay.RoleplayScene
@@ -129,11 +130,12 @@ internal class RoleplayRehearsalTool(
 	/** What the conversation's own turns send (`thinking` / effort). */
 	private val reasoning: AuxiliaryReasoning,
 	/**
-	 * Spend one authorized request and return the remaining count, or null when
-	 * nothing is authorized. The host owns the counter and its persistence; the
-	 * tool only asks, so a refusal cannot leave the count half-spent.
+	 * Spend one authorized request and return the grant that is left, or null
+	 * when nothing is authorized. The host owns the counter and its
+	 * persistence; the tool only asks, so a refusal cannot leave the count
+	 * half-spent. An uncapped grant comes back unchanged.
 	 */
-	private val takeBudget: suspend () -> Int?,
+	private val takeBudget: suspend () -> TrialBudget?,
 	/** The assistant list, for the `character` source; loaded per call. */
 	private val loadAgents: suspend () -> List<AgentEntity>,
 ) : Tool {
@@ -322,18 +324,19 @@ internal class RoleplayRehearsalTool(
 	 *
 	 * Every provider request spends a budget unit *before* it is made. A null
 	 * unit means the authorization is used up: the run stops with what it has
-	 * and never asks the same failed request again.
+	 * and never asks the same failed request again. An uncapped grant comes
+	 * back unchanged, so the loop keeps running until its own round limit.
 	 */
 	private suspend fun runSession(session: Session) {
 		session.childMessages += ChatMessage(Role.System, childSystem(session))
 		session.childMessages += ChatMessage(Role.User, childOpening(session))
 
 		while (session.entries.size < session.rounds) {
-			val leftForPlayer = takeBudget() ?: run {
+			val budgetForPlayer = takeBudget() ?: run {
 				session.stopReason = "rehearsal budget exhausted after ${session.requests} request(s)"
 				return
 			}
-			session.lastLeft = leftForPlayer
+			session.lastBudget = budgetForPlayer
 			session.requests++
 			val playerTurn = streamTurn(
 				request = ChatRequest(
@@ -399,12 +402,12 @@ internal class RoleplayRehearsalTool(
 					)
 					continue
 				}
-				val leftForCharacter = takeBudget() ?: run {
+				val budgetForCharacter = takeBudget() ?: run {
 					session.stopReason =
 						"rehearsal budget exhausted after ${session.requests} request(s)"
 					return
 				}
-				session.lastLeft = leftForCharacter
+				session.lastBudget = budgetForCharacter
 				session.requests++
 				val replyTurn = streamTurn(characterRequest(session, line), withToolCalls = false)
 				replyTurn.failure?.let {
@@ -426,7 +429,8 @@ internal class RoleplayRehearsalTool(
 				Diag.i(
 					"rehearse",
 					"round=${session.entries.size} requests=${session.requests} " +
-						"left=${session.lastLeft} playerChars=${line.length} replyChars=${reply.length}",
+						"left=${session.lastBudget?.describeLeft()} playerChars=${line.length} " +
+						"replyChars=${reply.length}",
 				)
 			}
 		}
@@ -582,12 +586,12 @@ internal class RoleplayRehearsalTool(
 
 	private fun format(session: Session): String {
 		val text = buildString {
-			val left = session.lastLeft?.toString() ?: "none"
+			val left = session.lastBudget?.describeLeft() ?: "none"
 			appendLine(
 				"$RP_REHEARSE_TOOL_NAME · player ${session.playerModel} / character " +
 					"${session.characterModel} (${session.characterOrigin}) · " +
 					"${session.entries.size} round(s) · ${session.requests} request(s) · " +
-					"budget left: $left of $TRIAL_REQUESTS_PER_GRANT",
+					"budget: $left",
 			)
 			appendLine(
 				"(a simulation: the player is a separate model whose only tool stages the " +
@@ -662,7 +666,7 @@ internal class RoleplayRehearsalTool(
 		var stopReason: String = "the player stopped"
 		var failure: String? = null
 		var requests: Int = 0
-		var lastLeft: Int? = null
+		var lastBudget: TrialBudget? = null
 	}
 
 	private data class Entry(val player: String, val reply: String)

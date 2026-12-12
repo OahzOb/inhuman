@@ -83,6 +83,12 @@ class CurrentSchemaMigrationTest {
 			// v37 added the archive marker; every existing row starts in the
 			// home list, and a null is what says so.
 			assertEquals(null, canary?.archivedAt)
+			// v39 added the uncapped rehearsal grant. An upgraded conversation
+			// keeps the counted grant it had (here: none), so the flag is off
+			// and the count stays zero -- an uncapped spend is never an upgrade
+			// default.
+			assertEquals(0, canary?.trialBudgetRemaining)
+			assertEquals(false, canary?.trialBudgetUnlimited)
 		} finally {
 			db.close()
 		}

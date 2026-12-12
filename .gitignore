@@ -13,6 +13,10 @@ build/
 dist/
 logs/
 
+# Runtime logs the tools write next to themselves (comfyui-service.ps1 keeps its
+# restart/idle record here). Machine state, not source.
+tools/*.log
+
 # Release signing material. The keystore and its password must never enter the
 # repository; losing them means no future update can be installed over this one.
 keystore/

@@ -31,6 +31,7 @@
 	<string name="chat_tools_group_write">Write files</string>
 	<string name="chat_tools_group_web">Web search</string>
 	<string name="chat_tools_group_bilibili">Bilibili reads</string>
+	<string name="chat_tools_group_tieba">Baidu Tieba reads</string>
 	<string name="chat_tools_group_download">URL download</string>
 	<string name="chat_tools_group_media">Media</string>
 	<string name="chat_moments_title">Moments</string>
@@ -308,6 +309,24 @@
 	<string name="settings_bilibili_login_failed">Login failed: %1$s</string>
 	<string name="settings_bilibili_login_linked_status">Bilibili account linked.</string>
 	<string name="settings_bilibili_login_unlinked_status">Bilibili account unlinked.</string>
+	<string name="settings_tieba_title">Baidu Tieba reads (anonymous)</string>
+	<string name="settings_tieba_body">Lets assistants read a forum\'s thread list and a thread\'s floors from Baidu Tieba. No Baidu account, no key; the app sends the requests and the assistant still has no network. The first page of a thread is readable without an account; later pages need the optional login below. Tieba\'s public interface is unofficial and it can rate-limit or change, and everything it returns is untrusted third-party text.</string>
+	<string name="settings_tieba_switch">Allow assistants to read Baidu Tieba</string>
+	<string name="settings_tieba_login_body">Optional, and only for thread pages after the first. It stores the read-only session (BDUSS and the Tieba token) in the system secret store, excluded from backups and diagnostics; nothing is posted, and reads carry the account identity. The login QR is scanned in Baidu\'s own app.</string>
+	<string name="settings_tieba_login_title">Baidu login (read-only)</string>
+	<string name="settings_tieba_login_linked">Linked as %1$s</string>
+	<string name="settings_tieba_login_unlinked">No Baidu account linked</string>
+	<string name="settings_tieba_login_scan">Scan QR to link</string>
+	<string name="settings_tieba_login_unlink">Unlink</string>
+	<string name="settings_tieba_login_hint">Scan this code in the Baidu app and confirm on your phone. The code is replaced when it stops being useful.</string>
+	<string name="settings_tieba_login_waiting">Waiting for the scan…</string>
+	<string name="settings_tieba_login_scanned">Scanned — confirm the login on your phone.</string>
+	<string name="settings_tieba_login_starting">Preparing the QR…</string>
+	<string name="settings_tieba_login_close">Cancel</string>
+	<string name="settings_tieba_login_failed">Login failed: %1$s</string>
+	<string name="settings_tieba_login_image_failed">Baidu returned a QR this device could not draw. Try again.</string>
+	<string name="settings_tieba_login_linked_status">Baidu account linked.</string>
+	<string name="settings_tieba_login_unlinked_status">Baidu account unlinked.</string>
 	<string name="settings_media_title">Media tools</string>
 	<string name="settings_media_body">Image, video, speech, transcription and decision calls are paid third-party services. Each can keep using the assistant\'s provider, use a configured provider, or use a separate Qwen-compatible API. Speech and transcription also work through a configured DeepSeek profile, whose ASR/TTS endpoints take no model. Keys are stored encrypted.</string>
 	<string name="settings_media_image">Image generation</string>
@@ -841,6 +860,7 @@
 	<string name="agents_help_body">Tools marked “writes” change files in the conversation\'s folder. A reply that used one cannot be regenerated, because replaying the turn would write a second time.</string>
 	<string name="agents_suggestions_excluded">suggest_replies is never included by “all”; select it explicitly.</string>
 	<string name="agents_bilibili_excluded">Bilibili read tools are never included by “all”; select them explicitly. They also require the global switch in Settings.</string>
+	<string name="agents_tieba_excluded">Baidu Tieba tools are never included by “all”; select them explicitly. They also require the global switch in Settings.</string>
 	<string name="agents_bilibili_login_required">Video transcripts and Bilibili AI summaries need the optional Bilibili login in Settings; the other Bilibili reads work without it.</string>
 	<string name="agents_suggestions_title">Follow-up suggestions</string>
 	<string name="agents_suggestions_body">suggest_replies sends one extra request after the answer, to the model chosen here, and keeps the call and its result in the transcript. The chips only fill the composer; they never send. Off for this assistant until you tick it in the list above.</string>
@@ -1292,6 +1312,8 @@
 	<string name="tool_blurb_move_file">Move or rename something in the folder</string>
 	<string name="tool_blurb_delete_file">Delete from the folder</string>
 	<string name="tool_blurb_run_javascript">Run a short JavaScript calculation in an isolated, no-network sandbox</string>
+	<string name="tool_blurb_tieba_forum">Read a Baidu Tieba forum\'s thread list</string>
+	<string name="tool_blurb_tieba_thread">Read one page of a Baidu Tieba thread</string>
 	<string name="chat_rename">Rename conversation</string>
 	<string name="chat_workspace_instructions_pinned">Workspace instructions: AGENTS.md (%1$d chars, pinned)</string>
 	<string name="chat_workspace_instructions_unpinned">Workspace instructions: not pinned yet</string>
@@ -1484,10 +1506,16 @@
 	<string name="chat_allow_local_fetch">Allow local page fetches</string>
 	<string name="chat_trial_consent_title">Allow rehearsal and preview runs in this conversation?</string>
 	<string name="chat_trial_consent_body">The workshop agent wants to rehearse a draft, try a prompt, or look at a rendered page: it may answer a test message with a system-prompt draft, let a simulated player talk to the character for a few rounds, or ask a vision model what a rendered page looks like. One authorization covers up to %1$d model requests on %2$s; each request spends one, nothing is saved, and the requests are billed to your provider account.</string>
+	<string name="chat_trial_consent_body_unlimited">The same rehearsals, with no request cap: after you allow it, the workshop agent may keep answering test messages, replaying scene rounds and asking for page previews on %1$s until you revoke the budget from the chat menu. Every request is billed to your provider account, nothing is saved, and no tool, file or network path is added.</string>
 	<string name="chat_trial_consent_understand">I understand these runs spend requests on my provider account</string>
+	<string name="chat_trial_grant_pick">How many requests should one authorization cover?</string>
+	<string name="chat_trial_grant_requests">%1$d requests</string>
+	<string name="chat_trial_grant_unlimited">No limit</string>
 	<string name="chat_page_preview_tool_title">Page preview</string>
 	<string name="chat_allow_trial">Allow %1$d requests</string>
+	<string name="chat_allow_trial_unlimited">Allow without a limit</string>
 	<string name="chat_revoke_trial">Revoke rehearsal budget (%1$d left)</string>
+	<string name="chat_revoke_trial_unlimited">Revoke rehearsal budget (no limit)</string>
 	<string name="chat_rehearsal_title">Scene rehearsal</string>
 	<string name="chat_shared_conversations">Share conversations with the workshop agent</string>
 	<string name="chat_shared_conversations_none">No conversations shared</string>
@@ -1721,6 +1749,8 @@
 	<string name="settings_status_download_disabled">URL downloads disabled. Existing download consents were revoked.</string>
 	<string name="settings_status_bilibili_enabled">Bilibili read tools enabled. An assistant must still select them.</string>
 	<string name="settings_status_bilibili_disabled">Bilibili read tools disabled.</string>
+	<string name="settings_status_tieba_enabled">Baidu Tieba read tools enabled. An assistant must still select them.</string>
+	<string name="settings_status_tieba_disabled">Baidu Tieba read tools disabled.</string>
 	<string name="settings_error_provider_name">Give the provider a name.</string>
 	<string name="settings_error_base_url_missing">Enter the API base URL.</string>
 	<string name="settings_error_base_url_https">The base URL must be an https URL; HTTP would send the key in clear text.</string>
@@ -2015,7 +2045,7 @@
 	<string name="settings_key_cleared">Saved key deleted.</string>
 	<!-- Settings search keywords: the things inside a section, by the name a person uses. -->
 	<string name="settings_keywords_models">API key OAuth sign in provider model endpoint</string>
-	<string name="settings_keywords_web">search fetch web key paid media image video speech read aloud voice auto-read Bilibili danmaku login QR transcribe decision local free DuckDuckGo engine render</string>
+	<string name="settings_keywords_web">search fetch web key paid media image video speech read aloud voice auto-read Bilibili danmaku login QR transcribe decision local free DuckDuckGo engine render Baidu Tieba tieba 贴吧</string>
 	<string name="settings_keywords_runtime">demo mode SSH remote host address book download URL sandbox javascript execution</string>
 	<string name="settings_keywords_limits">tool rounds call limit compaction snapshot retention rewind</string>
 	<string name="settings_keywords_usage">usage token spend maintenance statistics</string>

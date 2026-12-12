@@ -8,6 +8,7 @@ import com.inhuman.core.ai.Role
 import com.inhuman.core.ai.StreamChunk
 import com.inhuman.core.ai.ToolResult
 import com.inhuman.core.data.db.AgentEntity
+import com.inhuman.core.data.db.TrialBudget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -117,7 +118,7 @@ class RoleplayRehearsalToolTest {
 
 	private fun tool(
 		provider: ChatProvider,
-		budget: () -> Int? = { 23 },
+		budget: () -> TrialBudget? = { TrialBudget.Remaining(23) },
 		allowedModels: List<String> = emptyList(),
 		agents: List<AgentEntity> = emptyList(),
 		reasoning: AuxiliaryReasoning = AuxiliaryReasoning(thinking = false, effort = null),
@@ -174,14 +175,17 @@ class RoleplayRehearsalToolTest {
 			),
 		)
 		var left = 23
-		val out = execute(tool(provider, budget = { left -= 1; left }), cardArguments(rounds = 2))
+		val out = execute(
+			tool(provider, budget = { left -= 1; TrialBudget.Remaining(left) }),
+			cardArguments(rounds = 2),
+		)
 
 		assertFalse(out.content, out.isError)
 		assertTrue(out.content, "1. player: I heard you were looking for me." in out.content)
 		assertTrue(out.content, "character: The smuggler does not look up." in out.content)
 		assertTrue(out.content, "2. player: Then who is the debt owed to?" in out.content)
 		assertTrue(out.content, "character: Not to you." in out.content)
-		assertTrue(out.content, "budget left: 19 of 24" in out.content)
+		assertTrue(out.content, "budget: 19 request(s) left" in out.content)
 		assertTrue(out.content, "simulation" in out.content)
 		assertTrue(out.content, "not simulated" in out.content)
 
@@ -327,13 +331,13 @@ class RoleplayRehearsalToolTest {
 		var taken = 0
 		val provider = FakeProvider()
 		val both = execute(
-			tool(provider, budget = { taken++; 23 }),
+			tool(provider, budget = { taken++; TrialBudget.Remaining(23) }),
 			buildJsonObject {
 				put("character", "Aria")
 				put("card", defaultCard())
 			},
 		)
-		val neither = execute(tool(provider, budget = { taken++; 23 }), buildJsonObject {})
+		val neither = execute(tool(provider, budget = { taken++; TrialBudget.Remaining(23) }), buildJsonObject {})
 
 		assertTrue(both.isError)
 		assertTrue(both.content, "exactly one" in both.content)
@@ -350,14 +354,27 @@ class RoleplayRehearsalToolTest {
 		)
 		var left = 1
 		val out = execute(
-			tool(provider, budget = { if (left > 0) { left--; left } else null }),
+			tool(
+				provider,
+				budget = {
+					if (left > 0) {
+						left -= 1
+						// The host returns what one spend leaves: the last unit
+						// leaves None, which is not the same as "nothing
+						// authorized" (null) before the request was made.
+						if (left > 0) TrialBudget.Remaining(left) else TrialBudget.None
+					} else {
+						null
+					}
+				},
+			),
 			cardArguments(),
 		)
 
 		assertFalse(out.isError)
 		assertTrue(out.content, "budget exhausted after 1 request" in out.content)
 		assertTrue(out.content, "0 round(s)" in out.content)
-		assertTrue(out.content, "budget left: 0 of 24" in out.content)
+		assertTrue(out.content, "budget: no requests left" in out.content)
 		assertEquals(1, provider.childRequests.size)
 		assertTrue(provider.characterRequests.isEmpty())
 	}
@@ -381,7 +398,7 @@ class RoleplayRehearsalToolTest {
 	fun `an over-long goal is refused before anything is spent`() {
 		var taken = 0
 		val out = execute(
-			tool(FakeProvider(), budget = { taken++; 23 }),
+			tool(FakeProvider(), budget = { taken++; TrialBudget.Remaining(23) }),
 			cardArguments(goal = "x".repeat(1_201)),
 		)
 
@@ -440,7 +457,7 @@ class RoleplayRehearsalToolTest {
 	fun `a model outside the user's list is refused without spending`() {
 		var taken = 0
 		val out = execute(
-			tool(FakeProvider(), budget = { taken++; 23 }, allowedModels = listOf("m1")),
+			tool(FakeProvider(), budget = { taken++; TrialBudget.Remaining(23) }, allowedModels = listOf("m1")),
 			cardArguments(model = "m9"),
 		)
 

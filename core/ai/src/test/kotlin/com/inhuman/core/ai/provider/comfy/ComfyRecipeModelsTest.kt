@@ -17,7 +17,7 @@ class ComfyRecipeModelsTest {
 
 	private fun workflow(json: String) = Json.parseToJsonElement(json).let {
 		check(it is kotlinx.serialization.json.JsonObject)
-		it as kotlinx.serialization.json.JsonObject
+		it
 	}
 
 	@Test

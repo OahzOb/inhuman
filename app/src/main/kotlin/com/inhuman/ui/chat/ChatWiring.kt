@@ -6,12 +6,14 @@ import com.inhuman.AppCapabilities
 import com.inhuman.TurnNotifications
 import com.inhuman.TurnStatus
 import com.inhuman.core.ai.bilibili.BilibiliCredentials
+import com.inhuman.core.ai.tieba.TiebaCredentials
 import com.inhuman.core.ai.ssh.SshClient
 import com.inhuman.core.ai.ssh.SshLimits
 import com.inhuman.core.data.AgentRepository
 import com.inhuman.core.data.ConversationRepository
 import com.inhuman.core.data.secret.SecureStore
 import com.inhuman.web.BilibiliReadProvider
+import com.inhuman.web.TiebaReadProvider
 import com.inhuman.web.LocalWebProviders
 import com.inhuman.web.WebToolProviders
 import com.inhuman.web.WebViewPageRenderer
@@ -71,6 +73,12 @@ fun chatViewModel(
 		bilibiliLoggedIn = {
 			BilibiliCredentials.fromStoredJson(secure.get(SecureStore.KEY_BILIBILI_SESSION)) != null
 		},
+		tiebaReadService = {
+			TiebaReadProvider.service {
+				TiebaCredentials.fromStoredJson(secure.get(SecureStore.KEY_TIEBA_SESSION))
+			}
+		},
+		tiebaEnabled = { secure.get(SecureStore.KEY_TIEBA_TOOL_ENABLED) == "1" },
 		sshTransport = ssh,
 		sshFileTransport = ssh,
 		sshToolEnabled = { secure.get(SecureStore.KEY_SSH_TOOL_ENABLED) == "1" },

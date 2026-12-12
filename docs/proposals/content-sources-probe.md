@@ -154,4 +154,27 @@ sign = md5(按 key 排序的 "k1=v1k2=v2..." + "tiebaclient!!!")
 - `tieba_probe.py` / `tieba_mobile.py` / `tieba_detail.py` / `tieba_*.json`
 - `stability_probe.py` / `inspect_pages.py` / `stability_probe.json` / `inspect_pages.json`
 - `cdp_probe.mjs` / `cdp_anon.json` / `cdp_x_anon.json`
+- 贴吧复测（2026-12-11）：`tieba_recon.py` / `tieba_recon2.py` / `tieba_recon3.py` /
+  `tieba_recon4.py`、`baidu_login_probe.py` / `baidu_login_probe2.py`，原始响应在
+  `tieba-recon/`；`make_tieba_fixtures.py` 从原始响应生成提交进仓库的两个测试 fixture。
 - Edge 探测 profile：`edge-profile/`（登录后含 cookie，**探测结束即删**）
+
+---
+
+## 8. 2026-12-11 复测：贴吧（v1 实现前）
+
+贴吧 v1 实现前重新跑了一遍匿名路径（宿主直连、无代理、请求间隔 1.5 s，未遇到
+验证码），结论与原第一轮一致，并补了两个新发现：
+
+| 检查 | 结果 |
+| --- | --- |
+| 吧内列表 `POST c.tieba.baidu.com/c/f/frs/page`（`kw=原神`，固定盐 MD5 签名） | `error_code=0`，约 83 KB/页；`pn=1` 14 条（含置顶/广告）、`pn=2` 30 条，**两页零重叠**，`page.total_page` 正常 |
+| 旧 JSON 帖子接口 `POST c/f/pb/page` | **已不可用**：普通、未删除的帖子也返回 `350004 贴子可能已被删除`；换 tid/参数/是否带 cookie 都一样。v1 不用它 |
+| 移动端帖子页 `GET tieba.baidu.com/mo/q/m/threadPage?kz=<tid>&pn=1&rn=30` | 200，约 190 KB，29–30 个 `j_post_list_item`；`is_login:false`，无验证码 |
+| 匿名翻页 `pn=2` | **不生效**：与 `pn=1` 内容相同（仅广告差异），页内 `total_page:2, total_num:60`。翻页需要登录 |
+| 楼层解析形状 | `<li class="…j_post_list_item" tid= fn= data-info="{…name_show,floor_num,pid…}">`；正文 `div.content[ lz="1" ]`；时间 `span.list_item_time`；标题在 `<title>`；页配置在脚本里（`current_page` / `total_page` / `total_num` / `is_login`） |
+| 二维码登录握手（不扫码，只验证端点） | `getqrcode?lp=pc` 返回 `sign` + `imgurl`（PNG 768 B）；`channel/unicast` 是约 30 s 长轮询（等待时读超时是正常的）；`qrbdusslogin?bduss=<v>` 端点存在，未确认时返回 `code 310005 验证信息已过期` |
+
+据此确定 v1 的形状：列表匿名可翻页；帖子匿名只读第 1 页；可选百度扫码登录
+（`BDUSS` + 贴吧 `STOKEN`）解锁第 2 页及以后。实现、工具描述与不变量见
+`docs/03-ai-provider.md` §「Baidu Tieba reads」与 `docs/07-gotchas.md` A66。

@@ -131,6 +131,20 @@ object ToolCatalog {
 		 */
 		val gatedByBilibili: Boolean = false,
 		/**
+		 * Whether the tool belongs to the anonymous Tieba read capability.
+		 *
+		 * The same shape and the same reasons as [gatedByBilibili]: read-only,
+		 * free and account-free, so it is neither [paid] nor [remote]; still a
+		 * new external data path the user must switch on in Settings, and
+		 * [optIn] so a null "all tools" selection cannot inherit it.
+		 *
+		 * The optional Baidu login is not a gate on the tools themselves: page
+		 * one of a thread and the forum list are readable anonymously, and only
+		 * a later page needs the login (the client refuses it with a sentence
+		 * that names the fix).
+		 */
+		val gatedByTieba: Boolean = false,
+		/**
 		 * Whether the tool belongs to the app's own (keyless) web search.
 		 *
 		 * The request is made by the app from the device's network, not by a
@@ -413,6 +427,23 @@ object ToolCatalog {
 			optIn = true,
 			gatedByBilibili = true,
 		),
+		// Anonymous, read-only Tieba. Same shape as the Bilibili entries above:
+		// the app makes the request, the model gets text, and the capability is
+		// off until the user switches it on and an assistant selects it.
+		Entry(
+			"tieba_forum",
+			"Read a Baidu Tieba forum's thread list, anonymously",
+			mutates = false,
+			optIn = true,
+			gatedByTieba = true,
+		),
+		Entry(
+			"tieba_thread",
+			"Read a Baidu Tieba thread's floors (page 1 anonymously; later pages need the Baidu login)",
+			mutates = false,
+			optIn = true,
+			gatedByTieba = true,
+		),
 		Entry(
 			"decide",
 			"Classify or score a state with a typed decision model",
@@ -686,6 +717,16 @@ object ToolCatalog {
 		 */
 		includeBilibiliLogin: Boolean = false,
 		/**
+		 * Whether the global Tieba read switch is on.
+		 *
+		 * Off means the Tieba read tools are absent from the pickers, the
+		 * approval table and `unavailable_tools`, not a greyed row -- the same
+		 * rule [includeBilibili] and the remote tools follow. Off is the default
+		 * so a caller that has not wired the switch cannot offer a row that
+		 * would do nothing.
+		 */
+		includeTieba: Boolean = false,
+		/**
 		 * Whether the global URL-download switch is on.
 		 *
 		 * Off means `download_url` is absent from the pickers, the approval
@@ -759,6 +800,7 @@ object ToolCatalog {
 				(includeSuggestions || entry.name != "suggest_replies") &&
 				(includeBilibili || !entry.gatedByBilibili) &&
 				(includeBilibiliLogin || !entry.bilibiliLoginRequired) &&
+				(includeTieba || !entry.gatedByTieba) &&
 				(includeDownload || !entry.gatedByDownload) &&
 				(includeLocalSearch || !entry.gatedByLocalSearch) &&
 				(includeLocalFetch || !entry.gatedByLocalFetch) &&

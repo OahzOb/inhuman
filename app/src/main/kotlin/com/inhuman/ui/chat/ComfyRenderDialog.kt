@@ -131,7 +131,6 @@ internal fun ComfyRenderDialog(
 		if (recipe.isBlank() || list.none { it.name == recipe }) {
 			recipe = list.firstOrNull()?.name.orEmpty()
 		}
-		Unit
 	}
 
 	AlertDialog(

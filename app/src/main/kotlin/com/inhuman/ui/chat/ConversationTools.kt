@@ -38,6 +38,12 @@ internal fun conversationToolPlan(
 	/** False hides `bili_transcript`; the anonymous Bilibili reads stay. */
 	bilibiliLoggedIn: Boolean = false,
 	/**
+	 * False hides the Tieba read rows. The stored names stay in the
+	 * conversation, so switching the capability back on restores a selection
+	 * without asking the user to remember it.
+	 */
+	tiebaEnabled: Boolean = false,
+	/**
 	 * False hides `download_url`. The stored name stays in the conversation, so
 	 * switching the capability back on restores a selection without asking the
 	 * user to remember it.
@@ -85,6 +91,7 @@ internal fun conversationToolPlan(
 		includeSuggestions = suggestionsEnabled,
 		includeBilibili = bilibiliEnabled,
 		includeBilibiliLogin = bilibiliLoggedIn,
+		includeTieba = tiebaEnabled,
 		includeDownload = downloadEnabled,
 		includeVision = visionEnabled,
 		includeLocalSearch = localSearchEnabled,

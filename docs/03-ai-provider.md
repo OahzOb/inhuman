@@ -1263,20 +1263,33 @@ against.
 executes one completion with the draft as the system message and the case as
 the user message.
 
-- `tools = emptyList()`, `thinking = false`, no workspace, no files and no
-  network beyond the completion; the subject is the assistant's own provider
-  and model.
-- The request spends one unit of the conversation's trial budget
-  (`conversations.trialBudgetRemaining`, schema v31): the first rehearsal in a
-  conversation asks once for 24 requests (`TRIAL_REQUESTS_PER_GRANT`), each call
-  spends one *before* the request is made, a failed request still counts, and
-  the chat menu can revoke what is left. A malformed call spends nothing.
+- `tools = emptyList()`, no workspace, no files and no network beyond the
+  completion; the subject is the assistant's own provider and model. The
+  conversation's own `thinking`/effort travel with the request -- a helper that
+  quietly sets its own "off" is a second knob, and on a provider whose wire
+  format has no such field it is a knob that does nothing (`docs/07-gotchas.md`
+  A50).
+- The request spends one unit of the conversation's rehearsal budget
+  (`conversations.trialBudgetRemaining` plus `trialBudgetUnlimited`, schema v31
+  and v39): the first rehearsal in a conversation asks once, and the dialogue
+  offers the grant itself -- **24 requests** (the default), **100**, or **no
+  limit at all**. Each call spends one *before* the request is made, a failed
+  request still counts, an uncapped grant never runs out, and the chat menu can
+  revoke either kind. A malformed call spends nothing. The counted sizes are
+  constants (`TRIAL_GRANT_CHOICES`), not a Settings row: the number the dialogue
+  names must be the number the accounting stores, and two places to edit would
+  let them drift.
 - **The model is the user's choice, not the agent's.** The assistant editor's
   **Rehearsal models** list defaults to empty, which means inherit the
   assistant's own model. One entry pins the trial to that model; several are a
   candidate list, and the tool's optional `model` argument may name one of
   them (the first is the default). A model outside the list is refused before
   anything is spent. The agent can only choose inside the user's list.
+- **Demo mode resolves its own model.** Its provider row has no model id to
+  inherit, so the tool and the consent dialogue both take the demo provider's
+  model (`DemoProvider.listModels`). Without that shared fallback the offline
+  verification path had no trial at all with the default assistant, even though
+  the demo script exists precisely to exercise it.
 - The draft is never persisted. The result is a normal tool result: the
   rendered system (truncated echo), the user message, the reply and the usage,
   labelled as a simulation.
@@ -1306,8 +1319,9 @@ subagent-shaped runtime in the app, and it is scoped to this job:
   `AGENTS.md`, the opening, the stage which never reaches the prompt anyway)
   and labels the player's closing observation as an observation, not evidence.
 - Every provider request (player and character) spends one budget unit before
-  it is made. The player always uses the conversation's model; the character
-  uses the rehearsal list/inherit rule above.
+  it is made, from the same grant `trial_run` uses -- whichever the user chose
+  there, counted or uncapped. The player always uses the conversation's model;
+  the character uses the rehearsal list/inherit rule above.
 - Demo mode does not register it: `DemoProvider` has no player script, so the
   tool is absent rather than present-and-failing.
 - Implementation: `app/.../ui/chat/RoleplayRehearsalTool.kt`;
@@ -1928,6 +1942,106 @@ endpoint set's risk control blocks. It opens with an eight-second grace pause
 for the same reason. A `-509` during a deliberate run means the probe was
 throttled; run it again later rather than adding a retry loop — the retry loop is
 the behaviour the live test exists to measure.
+
+## Baidu Tieba reads: anonymous, read-only, app-proxied
+
+The two `tieba_*` tools are the third "app reads something external for the
+assistant" path, after the paid web tools and the anonymous Bilibili set. They
+have no key and no account by default, and the code is `TiebaClient`
+(`core/ai/src/main/kotlin/com/inhuman/core/ai/tieba/TiebaClient.kt`) behind the
+`TiebaReadService` interface, with the pure parsing in `TiebaParsers.kt` and the
+QR login in `TiebaAuth.kt`.
+
+**Two different endpoint shapes, on purpose.**
+
+| Read | Endpoint | Shape |
+| --- | --- | --- |
+| forum list | `POST https://c.tieba.baidu.com/c/f/frs/page` | signed JSON; anonymous and paginated |
+| thread | `GET https://tieba.baidu.com/mo/q/m/threadPage?kz=<tid>&pn=<page>&rn=30` | mobile web page, parsed with jsoup |
+
+The signed call uses the classic client signature
+`md5(sorted("k1=v1k2=v2…") + "tiebaclient!!!")`; `TiebaSigner` also sends the
+mobile client identity (`_client_id`, `_client_version`, `_phone_imei`) the
+endpoint expects. The values are hashed **before** URL-encoding, and a known
+vector is pinned in `TiebaSignerTest`.
+
+The JSON thread endpoint (`c/f/pb/page`) was retired by the server: it answers
+`error_code 350004` ("thread may have been deleted") for ordinary live threads,
+so the client does not call it at all. The mobile page is the endpoint that
+works; it carries the floors as `<li class="j_post_list_item">` nodes with author
+metadata in `data-info`, the content in `div.content`, the server's own time
+string in `span.list_item_time`, and the page config (`current_page`,
+`total_page`, `total_num`, `is_login`) in an inline script. `TiebaParsers` reads
+all of that, turns `<br>` into newlines and images into `[图片]`, and drops
+scripts/styles so the model receives plain text.
+
+**The anonymous limit is stated.** Anonymous callers are served page 1 only:
+`pn` is ignored server-side, and the page says `total_page: 2` while rendering
+page one again. `TiebaClient.thread` therefore refuses `page > 1` without the
+linked Baidu session, and when a signed-in server still renders a different page
+than requested, `TiebaThread.returnedPage` lets the tool state both numbers
+instead of presenting page one as page two. The forum list has no such limit:
+page 2 is a different page of threads, and the tool takes `page` 1-5.
+
+**The tools and their caps.** `tieba_forum` returns at most 30 threads with
+title, author, reply/view counts and the opening post's first 160 characters, and
+names each `tid`. `tieba_thread` returns at most 30 floors with floor number,
+author, the server's time string and the text (1,200 characters per floor, a
+24,000-character result cap with a stated truncation marker). Neither accepts a
+URL — the arguments are a forum display name, a numeric `tid` and a page.
+
+**Pacing and refusals.** Requests are at least 1.5 seconds apart (Baidu's risk
+control is stickier than Bilibili's: a captcha page here can last). A
+verification page is recognised by its markers only when the page also lacks the
+thread page's own scaffolding, so a normal page that merely contains login/captcha
+strings in its scripts is not misreported. `TiebaErrors` turns the server's
+`error_code`, a risk-control page, a transport failure and the app's own
+"needs login" refusal into one sentence each. The content is untrusted
+third-party text; the tool descriptions say so.
+
+**Registration is two gates, the same shape as Bilibili.** The entries are
+`gatedByTieba` and `optIn`: while the Settings switch is off they are absent from
+every picker, request, approval table and gap report; while on, the assistant
+must still select one, and `null` ("all tools") never includes them. They are
+neither `paid` nor `remote`.
+
+### The optional read-only Baidu login
+
+Only thread pages after the first need it. `TiebaAuth` runs Baidu's QR handshake
+with no webview and no password field:
+
+1. `GET passport.baidu.com/v2/api/getqrcode?lp=pc` hands out a `sign` and the PNG
+   of the QR; the settings dialog draws those bytes directly.
+2. `GET passport.baidu.com/channel/unicast?channel_id=<sign>&callback=` is a long
+   poll (about 30 seconds; a read timeout is the normal waiting case). Its body
+   may be JSONP-wrapped, and `channel_v` is itself a JSON string: `status != 0`
+   means scanned, `status == 0` carries the one-time `v` token.
+3. `GET passport.baidu.com/v3/login/main/qrbdusslogin?bduss=<v>` (the parameter
+   is named `bduss`, the value is `v`) returns `code 110000` plus
+   `data.session.bduss`, `data.session.stokenList` (an HTML-escaped JSON array;
+   the `tb#` entry is Tieba's) and `data.userName`.
+
+The protocol parsing is a pure object (`TiebaQrProtocol`) so tests pin the JSONP
+trim, the state mapping, the escaped token list and the refusal shapes without a
+network. What is stored is `BDUSS` and the Tieba `STOKEN` as one JSON document
+under `SecureStore.KEY_TIEBA_SESSION`; the write/CSRF material is **not** stored,
+because the app has no Tieba write path. Backups exclude the secret store,
+diagnostics never see it, and the client reads the document per request so
+unlinking takes effect on the next call.
+
+**Tests.** `TiebaParsersTest` runs against two fixtures captured from the live
+endpoints on 2026-12-11 (the forum JSON and a 30-floor mobile page);
+`TiebaQrProtocolTest` and `TiebaSignerTest` are offline; `TiebaToolsTest` covers
+argument rejection, caps, the truncation marker, the page-2 refusal and the
+result wording against a fake service; `TiebaLiveTest` is the networked
+anonymous test and skips unless `INHUMAN_TIEBA_LIVE=1`
+(`INHUMAN_TIEBA_SESSION` points at a gitignored JSON file with `bduss`/`stoken`
+to prove the linked path).
+
+```powershell
+$env:INHUMAN_TIEBA_LIVE = '1'
+.\gradlew.bat :core:ai:test --tests '*TiebaLiveTest'
+```
 
 ## The SSH tools: read-only, transfer and exec, an address book and an information tool
 

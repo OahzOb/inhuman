@@ -34,6 +34,7 @@ enum class ToolFamily {
 	Write,
 	Web,
 	Bilibili,
+	Tieba,
 	Download,
 	Media,
 	SshRead,
@@ -50,6 +51,7 @@ fun toolFamilyOf(entry: ToolCatalog.Entry): ToolFamily = when {
 	// switch but does not connect.
 	entry.remote || entry.gatedBySsh -> ToolFamily.SshRead
 	entry.gatedByBilibili -> ToolFamily.Bilibili
+	entry.gatedByTieba -> ToolFamily.Tieba
 	entry.gatedByDownload -> ToolFamily.Download
 	entry.gatedByMediaConfig -> ToolFamily.Media
 	// The ComfyUI pair makes images too, and a user looking for "where do I turn

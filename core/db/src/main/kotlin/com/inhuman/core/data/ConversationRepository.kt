@@ -15,10 +15,12 @@ import com.inhuman.core.data.db.SessionMode
 import com.inhuman.core.data.db.SharedConversation
 import com.inhuman.core.data.db.SharedConversationsColumn
 import com.inhuman.core.data.db.ToolsColumn
+import com.inhuman.core.data.db.TrialBudget
 import com.inhuman.core.data.db.UnreadState
 import com.inhuman.core.data.db.UsageRow
 import com.inhuman.core.data.db.WorkspaceEntity
 import com.inhuman.core.data.db.WorkspaceKinds
+import com.inhuman.core.data.db.trialBudgetOf
 import com.inhuman.core.files.SessionWorkspace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -707,12 +709,28 @@ class ConversationRepository(
 	/** Turning the global local-fetch switch off revokes every conversation's consent. */
 	suspend fun clearAllLocalFetchAllowed() = db.conversations().clearAllLocalFetchAllowed()
 
-	/** The conversation's remaining `trial_run` requests; zero means not authorized. */
-	suspend fun trialBudgetRemaining(id: String): Int? =
-		db.conversations().trialBudgetRemaining(id)
+	/**
+	 * The conversation's rehearsal budget; [TrialBudget.None] means not
+	 * authorized and the next rehearsal asks.
+	 *
+	 * Read through [trialBudgetOf] rather than the columns: a row written by an
+	 * older version has no unlimited flag, and "which of the two numbers is the
+	 * grant" must have one answer.
+	 */
+	suspend fun trialBudget(id: String): TrialBudget =
+		db.conversations().trialBudget(id)
+			?.let { trialBudgetOf(it.trialBudgetRemaining, it.trialBudgetUnlimited) }
+			?: TrialBudget.None
 
-	suspend fun setTrialBudgetRemaining(id: String, remaining: Int) =
-		db.conversations().setTrialBudgetRemaining(id, remaining.coerceAtLeast(0))
+	/** Record the grant the user chose, or revoke it with [TrialBudget.None]. */
+	suspend fun setTrialBudget(id: String, budget: TrialBudget) {
+		when (budget) {
+			TrialBudget.None -> db.conversations().setTrialBudget(id, 0, false)
+			TrialBudget.Unlimited -> db.conversations().setTrialBudget(id, 0, true)
+			is TrialBudget.Remaining ->
+				db.conversations().setTrialBudget(id, budget.requests.coerceAtLeast(0), false)
+		}
+	}
 
 	/**
 	 * Replace the set of saved hosts this conversation may use.

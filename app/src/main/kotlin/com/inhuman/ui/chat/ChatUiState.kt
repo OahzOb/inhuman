@@ -5,6 +5,7 @@ import com.inhuman.core.data.SnapshotStats
 import com.inhuman.core.data.SnapshotTurn
 import com.inhuman.core.data.WorkspaceChange
 import com.inhuman.core.data.db.SessionMode
+import com.inhuman.core.data.db.TrialBudget
 import com.inhuman.core.engine.roleplay.RoleplayScene
 import com.inhuman.ui.ssh.SshHostSummary
 
@@ -217,8 +218,8 @@ data class ChatUiState(
 	/** Whether this conversation may fetch pages from this device without asking again. */
 	val localFetchAllowed: Boolean = false,
 
-	/** Rehearsal requests this conversation may still make; 0 means not authorized. */
-	val trialBudgetRemaining: Int = 0,
+	/** The workshop's rehearsal authorization: counted, uncapped or absent. */
+	val trialBudget: TrialBudget = TrialBudget.None,
 	/** Whether the global local-search switch is on; off hides `web_search_local`. */
 	val localSearchEnabled: Boolean = false,
 	/** Whether the global local-fetch switch is on; off hides `web_fetch_local`. */
@@ -259,6 +260,13 @@ data class ChatUiState(
 	 * always fail is worse than an absent one).
 	 */
 	val bilibiliLoggedIn: Boolean = false,
+	/**
+	 * Whether the anonymous Tieba read tools are switched on globally.
+	 *
+	 * Off hides them from every picker and from the request; on still requires
+	 * the assistant's explicit selection. See [com.inhuman.core.ai.tools.ToolCatalog.Entry.gatedByTieba].
+	 */
+	val tiebaEnabled: Boolean = false,
 	/**
 	 * The conversation's stored tool selection.
 	 *

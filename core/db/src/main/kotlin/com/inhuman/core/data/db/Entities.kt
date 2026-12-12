@@ -524,15 +524,32 @@ data class ConversationEntity(
 	/**
 	 * How many `trial_run` requests this conversation may still make.
 	 *
-	 * A budget, not a consent flag: the user authorizes eight requests at the
-	 * first trial in a conversation, each request spends one, and zero means
-	 * the next call asks again. Zero is also the upgrade default -- an
-	 * existing conversation has never been asked, and "not answered" is not a
-	 * grant. The number is per conversation for the same reason the consent
+	 * A budget, not a consent flag: the user authorizes a number of requests
+	 * at the first rehearsal in a conversation, each request spends one, and
+	 * zero means the next call asks again. Zero is also the upgrade default --
+	 * an existing conversation has never been asked, and "not answered" is not
+	 * a grant. The number is per conversation for the same reason the consent
 	 * flags are: a rehearsal is spent in the thread that asked for it.
+	 *
+	 * Only meaningful while [trialBudgetUnlimited] is off; read the pair
+	 * through `TrialBudget`/`trialBudgetOf`, never this field alone.
 	 */
 	@ColumnInfo(defaultValue = "0")
 	val trialBudgetRemaining: Int = 0,
+
+	/**
+	 * Whether this conversation's rehearsal budget has no request cap.
+	 *
+	 * A separate column, not a sentinel count: "no limit" is a different
+	 * authorization from a number, and a negative or maximum count in
+	 * [trialBudgetRemaining] would be a value every `> 0` check and every
+	 * `remaining - 1` silently misreads. Additive and defaulted off, so an
+	 * upgraded conversation keeps the counted grant it has (or the absence of
+	 * one) -- an uncapped spend is a choice the user makes in the consent
+	 * dialogue, never an upgrade default.
+	 */
+	@ColumnInfo(defaultValue = "0")
+	val trialBudgetUnlimited: Boolean = false,
 
 	/**
 	 * The saved SSH hosts this conversation may use, as ids.

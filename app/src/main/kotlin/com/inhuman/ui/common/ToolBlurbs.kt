@@ -56,5 +56,7 @@ fun toolBlurb(entry: ToolCatalog.Entry): String = when (entry.name) {
 	"move_file" -> stringResource(R.string.tool_blurb_move_file)
 	"delete_file" -> stringResource(R.string.tool_blurb_delete_file)
 	"run_javascript" -> stringResource(R.string.tool_blurb_run_javascript)
+	"tieba_forum" -> stringResource(R.string.tool_blurb_tieba_forum)
+	"tieba_thread" -> stringResource(R.string.tool_blurb_tieba_thread)
 	else -> entry.blurb
 }
